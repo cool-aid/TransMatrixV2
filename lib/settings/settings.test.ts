@@ -125,6 +125,7 @@ describe('lib/settings validation', () => {
     expect(isValidLocalServerUrl('https://localhost:8443/v1/')).toBe(true);
     expect(isValidLocalServerUrl('http://127.0.0.1:1234/v1')).toBe(true);
     expect(isValidLocalServerUrl('  HTTP://LOCALHOST:1234/v1/  ')).toBe(true);
+    expect(isValidLocalServerUrl('http://localhost:1234/v1/@local')).toBe(true);
 
     expect(isValidLocalServerUrl('https://api.openai.com/v1')).toBe(false);
     expect(isValidLocalServerUrl('http://192.168.1.5:1234/v1')).toBe(false);
@@ -293,6 +294,57 @@ describe('lib/settings storage', () => {
     await saveSettings({ thinkingMode: 'always' });
     await Promise.resolve();
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('guards subscribeSettings against out-of-order resolutions and storage rejections', async () => {
+    const mock = createChromeMock({ sourceLanguage: 'auto' });
+    vi.stubGlobal('chrome', mock.chromeMock);
+
+    const pendingReads: {
+      first?: (val: Record<string, unknown>) => void;
+      second?: (val: Record<string, unknown>) => void;
+    } = {};
+    mock.spies.get
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            pendingReads.first = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            pendingReads.second = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new Error('Storage read failed'));
+
+    const onChange = vi.fn();
+    const unsubscribe = subscribeSettings(onChange);
+
+    mock.emitChange({ sourceLanguage: { oldValue: 'auto', newValue: 'en' } }, 'sync');
+    mock.emitChange({ sourceLanguage: { oldValue: 'en', newValue: 'ja' } }, 'sync');
+
+    // Newer read resolves first
+    pendingReads.second?.({ sourceLanguage: 'ja' });
+    await vi.waitFor(() => {
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+    expect(onChange.mock.calls[0]?.[0]).toMatchObject({ sourceLanguage: 'ja' });
+
+    // Stale first read resolves later and must be ignored
+    pendingReads.first?.({ sourceLanguage: 'en' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    // Storage rejection is swallowed cleanly without unhandled rejection
+    mock.emitChange({ sourceLanguage: { oldValue: 'ja', newValue: 'fr' } }, 'sync');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
   });
 
   it('initializeSettingsOnInstall applies full defaults on fresh install', async () => {

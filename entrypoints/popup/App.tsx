@@ -19,6 +19,9 @@ export function App() {
   const mountedRef = useRef(true);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveSeqRef = useRef(0);
+  const inFlightSavesRef = useRef(0);
+  const lastSavedSettingsRef = useRef<Settings | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -26,6 +29,7 @@ export function App() {
     void loadSettings()
       .then((loaded) => {
         if (mountedRef.current) {
+          lastSavedSettingsRef.current = loaded;
           setSettings(loaded);
         }
       })
@@ -36,7 +40,8 @@ export function App() {
       });
 
     const unsubscribe = subscribeSettings((updated) => {
-      if (mountedRef.current) {
+      if (mountedRef.current && inFlightSavesRef.current === 0) {
+        lastSavedSettingsRef.current = updated;
         setSettings(updated);
       }
     });
@@ -51,29 +56,53 @@ export function App() {
   }, []);
 
   const persistPatch = useCallback((partial: Partial<Settings>) => {
+    const seq = ++saveSeqRef.current;
+    inFlightSavesRef.current += 1;
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+
     setSettings((prev) => (prev ? { ...prev, ...partial } : prev));
     setSaveStatus('saving');
 
     saveQueueRef.current = saveQueueRef.current
+      .catch(() => undefined)
       .then(async () => {
-        const saved = await saveSettings(partial);
-        if (!mountedRef.current) {
-          return;
-        }
-        setSettings((prev) => (prev ? { ...prev, ...saved, ...partial } : saved));
-        setSaveStatus('saved');
-        if (saveTimerRef.current !== null) {
-          clearTimeout(saveTimerRef.current);
-        }
-        saveTimerRef.current = setTimeout(() => {
-          if (mountedRef.current) {
-            setSaveStatus('idle');
+        try {
+          const saved = await saveSettings(partial);
+          lastSavedSettingsRef.current = saved;
+          if (!mountedRef.current || seq !== saveSeqRef.current) {
+            return;
           }
-        }, 1600);
-      })
-      .catch(() => {
-        if (mountedRef.current) {
+          setSettings(saved);
+          setSaveStatus('saved');
+          if (saveTimerRef.current !== null) {
+            clearTimeout(saveTimerRef.current);
+          }
+          saveTimerRef.current = setTimeout(() => {
+            if (mountedRef.current && seq === saveSeqRef.current) {
+              setSaveStatus('idle');
+            }
+          }, 1600);
+        } catch {
+          if (!mountedRef.current || seq !== saveSeqRef.current) {
+            return;
+          }
           setSaveStatus('error');
+          try {
+            const persisted = await loadSettings();
+            lastSavedSettingsRef.current = persisted;
+            if (mountedRef.current && seq === saveSeqRef.current) {
+              setSettings(persisted);
+            }
+          } catch {
+            if (mountedRef.current && seq === saveSeqRef.current && lastSavedSettingsRef.current) {
+              setSettings(lastSavedSettingsRef.current);
+            }
+          }
+        } finally {
+          inFlightSavesRef.current = Math.max(0, inFlightSavesRef.current - 1);
         }
       });
   }, []);

@@ -32,7 +32,6 @@ export function createThinkingStreamParser(
 ): ThinkingStreamParser {
   let buffer = '';
   let inThinkTag = false;
-  let inReasoningChannel = false;
   let currentlyThinking = false;
 
   const setThinking = (active: boolean): void => {
@@ -44,7 +43,6 @@ export function createThinkingStreamParser(
 
   const emitContent = (text: string): void => {
     if (!text) return;
-    inReasoningChannel = false;
     setThinking(false);
     callbacks.onContentDelta(text);
   };
@@ -58,7 +56,6 @@ export function createThinkingStreamParser(
         if (closeIdx !== -1) {
           buffer = buffer.slice(closeIdx + CLOSE_THINK_TAG.length);
           inThinkTag = false;
-          inReasoningChannel = false;
           setThinking(false);
           continue;
         }
@@ -112,7 +109,6 @@ export function createThinkingStreamParser(
   return {
     pushReasoning(chunk: string): void {
       if (!chunk) return;
-      inReasoningChannel = true;
       setThinking(true);
     },
 
@@ -131,7 +127,6 @@ export function createThinkingStreamParser(
         buffer = '';
         emitContent(remaining);
       }
-      inReasoningChannel = false;
       setThinking(false);
     },
   };

@@ -4,6 +4,7 @@ import {
   handleInstalled,
   handleRuntimeMessage,
   handleStreamPort,
+  resetBackgroundSessionCache,
   setupBackground,
 } from '@/entrypoints/background';
 import { CONTEXT_MENU_ID, DEFAULT_SETTINGS } from '@/lib/constants';
@@ -11,6 +12,7 @@ import { LOCAL_STREAM_PORT } from '@/lib/messaging/protocol';
 
 function createChromeMock(initialSyncStorage: Record<string, unknown> = {}) {
   const syncStore: Record<string, unknown> = { ...initialSyncStorage };
+  const sessionStore: Record<string, unknown> = {};
 
   const installedListeners: Array<(details: chrome.runtime.InstalledDetails) => void> = [];
   const startupListeners: Array<() => void> = [];
@@ -58,6 +60,17 @@ function createChromeMock(initialSyncStorage: Record<string, unknown> = {}) {
           Object.assign(syncStore, items);
         }),
       },
+      session: {
+        get: vi.fn(async (key?: string) => {
+          if (typeof key === 'string') {
+            return key in sessionStore ? { [key]: sessionStore[key] } : {};
+          }
+          return { ...sessionStore };
+        }),
+        set: vi.fn(async (items: Record<string, unknown>) => {
+          Object.assign(sessionStore, items);
+        }),
+      },
     },
   };
 
@@ -66,6 +79,7 @@ function createChromeMock(initialSyncStorage: Record<string, unknown> = {}) {
   return {
     chromeMock,
     syncStore,
+    sessionStore,
     installedListeners,
     startupListeners,
     clickedListeners,
@@ -109,6 +123,7 @@ describe('background service worker', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
+    resetBackgroundSessionCache();
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
   });
@@ -210,7 +225,7 @@ describe('background service worker', () => {
     expect(chromeMock.tabs.sendMessage).not.toHaveBeenCalled();
   });
 
-  it('handles LOCAL_LIST_MODELS, LOCAL_TEST_CONNECTION, and LOCAL_CHAT_COMPLETION messages', async () => {
+  it('handles LOCAL_LIST_MODELS and LOCAL_TEST_CONNECTION messages', async () => {
     createChromeMock();
 
     fetchMock.mockResolvedValueOnce(
@@ -258,33 +273,6 @@ describe('background service worker', () => {
       selectedModel: 'qwen3.5-4b',
       modelLoaded: true,
     });
-
-    fetchMock.mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          choices: [{ message: { content: '<think>plan</think>Hola' } }],
-        }),
-        { status: 200 },
-      ),
-    );
-    const chatResponse = await new Promise((resolve) => {
-      const keepOpen = handleRuntimeMessage(
-        {
-          type: 'LOCAL_CHAT_COMPLETION',
-          payload: {
-            requestId: 'chat-1',
-            serverUrl: 'http://localhost:1234/v1',
-            model: 'qwen3.5-4b',
-            messages: [{ role: 'user', content: 'Hi' }],
-            enableThinking: false,
-          },
-        },
-        {},
-        resolve,
-      );
-      expect(keepOpen).toBe(true);
-    });
-    expect(chatResponse).toEqual({ ok: true, content: 'Hola', thinking: 'plan' });
 
     expect(handleRuntimeMessage({ type: 'UNKNOWN' }, {}, vi.fn())).toBe(false);
   });
@@ -412,5 +400,53 @@ describe('background service worker', () => {
     expect(chromeMock.contextMenus.onClicked.addListener).toHaveBeenCalledTimes(1);
     expect(chromeMock.runtime.onMessage.addListener).toHaveBeenCalledTimes(1);
     expect(chromeMock.runtime.onConnect.addListener).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores and retrieves session cache entries in memory and survives worker restarts via chrome.storage.session', async () => {
+    const { chromeMock } = createChromeMock();
+
+    const missResponse = await new Promise((resolve) => {
+      const keepOpen = handleRuntimeMessage(
+        { type: 'SESSION_CACHE_GET', key: 'missing-key' },
+        {},
+        resolve,
+      );
+      expect(keepOpen).toBe(true);
+    });
+    expect(missResponse).toEqual({ ok: true, entry: null });
+
+    const setResponse = await new Promise((resolve) => {
+      const keepOpen = handleRuntimeMessage(
+        {
+          type: 'SESSION_CACHE_SET',
+          key: 'k-cross-tab',
+          entry: {
+            detectedSourceLanguage: 'en',
+            translations: { zh: '你好', ja: 'こんにちは' },
+          },
+        },
+        {},
+        resolve,
+      );
+      expect(keepOpen).toBe(true);
+    });
+    expect(setResponse).toEqual({ ok: true });
+    expect(chromeMock.storage.session.set).toHaveBeenCalled();
+
+    // Simulate MV3 service worker idle restart: clear in-memory cache while preserving session storage
+    resetBackgroundSessionCache();
+
+    const hydratedHit = await new Promise((resolve) => {
+      handleRuntimeMessage({ type: 'SESSION_CACHE_GET', key: 'k-cross-tab' }, {}, resolve);
+    });
+    expect(hydratedHit).toEqual({
+      ok: true,
+      entry: {
+        detectedSourceLanguage: 'en',
+        translations: { zh: '你好', ja: 'こんにちは' },
+        alignmentResult: null,
+        grammarExplanations: {},
+      },
+    });
   });
 });

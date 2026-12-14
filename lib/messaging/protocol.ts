@@ -1,3 +1,4 @@
+import type { SessionCacheEntry, SessionCacheEntryInput } from '../cache';
 import type { ConnectionTestResult, LocalModelInfo } from '../types';
 
 export const LOCAL_STREAM_PORT = 'transmatrix-local-stream' as const;
@@ -40,8 +41,13 @@ export type RuntimeMessage =
       preferredModel?: string;
     }
   | {
-      type: 'LOCAL_CHAT_COMPLETION';
-      payload: LocalChatCompletionRequest;
+      type: 'SESSION_CACHE_GET';
+      key: string;
+    }
+  | {
+      type: 'SESSION_CACHE_SET';
+      key: string;
+      entry: SessionCacheEntryInput;
     };
 
 export type LocalListModelsResponse =
@@ -50,8 +56,12 @@ export type LocalListModelsResponse =
 
 export type LocalTestConnectionResponse = ConnectionTestResult;
 
-export type LocalChatCompletionResponse =
-  | { ok: true; content: string; thinking?: string }
+export type SessionCacheGetResponse =
+  | { ok: true; entry: SessionCacheEntry | null }
+  | { ok: false; error: string };
+
+export type SessionCacheSetResponse =
+  | { ok: true }
   | { ok: false; error: string };
 
 export type LocalStreamClientMessage =

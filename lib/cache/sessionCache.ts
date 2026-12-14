@@ -189,6 +189,40 @@ export class SessionCache {
     this.entries.clear();
   }
 
+  entriesSnapshot(): Array<[string, SessionCacheEntry]> {
+    return Array.from(this.entries.entries(), ([key, entry]) => [key, cloneEntry(entry)]);
+  }
+
+  loadSnapshot(snapshot: unknown): void {
+    if (!Array.isArray(snapshot) || this._maxEntries === 0) {
+      return;
+    }
+
+    for (const item of snapshot) {
+      if (!Array.isArray(item) || item.length !== 2) continue;
+      const [key, rawEntry] = item;
+      if (typeof key !== 'string' || !key || !rawEntry || typeof rawEntry !== 'object') {
+        continue;
+      }
+      if (this.entries.has(key)) {
+        continue;
+      }
+      const entry = rawEntry as Partial<SessionCacheEntry>;
+      this.set(key, {
+        detectedSourceLanguage: entry.detectedSourceLanguage ?? null,
+        translations:
+          entry.translations && typeof entry.translations === 'object'
+            ? entry.translations
+            : {},
+        alignmentResult: entry.alignmentResult ?? null,
+        grammarExplanations:
+          entry.grammarExplanations && typeof entry.grammarExplanations === 'object'
+            ? entry.grammarExplanations
+            : {},
+      });
+    }
+  }
+
   private touch(key: string, entry: SessionCacheEntry): void {
     this.entries.delete(key);
     this.entries.set(key, entry);

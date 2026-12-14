@@ -7,14 +7,12 @@ export {
 } from './thinkingParser';
 export {
   listLocalModels,
-  runLocalChatCompletion,
   selectDefaultModel,
   streamLocalChatCompletion,
   testLocalConnection,
   type StreamLocalChatCallbacks,
 } from './httpClient';
 export {
-  chatCompletionViaBackground,
   listModelsViaBackground,
   streamChatCompletionViaBackground,
   testConnectionViaBackground,

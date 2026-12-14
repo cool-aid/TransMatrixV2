@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { SUPPORTED_LANGUAGES } from '@/lib/constants';
 import type {
   DownloadProgress,
@@ -78,6 +78,40 @@ export function TranslationWindow({
   onToggleGrammarCollapse,
 }: TranslationWindowProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const suppressMouseDragRef = useRef(false);
+  const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (suppressTimerRef.current !== null) {
+        clearTimeout(suppressTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleHeaderPointerDown = (event: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+    suppressMouseDragRef.current = true;
+    if (suppressTimerRef.current !== null) {
+      clearTimeout(suppressTimerRef.current);
+    }
+    suppressTimerRef.current = setTimeout(() => {
+      suppressTimerRef.current = null;
+      suppressMouseDragRef.current = false;
+    }, 0);
+    onStartDragPointer(event);
+  };
+
+  const handleHeaderMouseDown = (event: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+    if (suppressMouseDragRef.current) {
+      suppressMouseDragRef.current = false;
+      if (suppressTimerRef.current !== null) {
+        clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+      return;
+    }
+    onStartDragMouse(event);
+  };
 
   const activeEngine = sessionState?.activeEngine ?? settings.engineMode;
   const displayModel = sessionState?.modelName || settings.localModel.trim();
@@ -165,8 +199,8 @@ export function TranslationWindow({
       <header
         class="tm-header"
         data-testid="tm-window-header"
-        onPointerDown={onStartDragPointer}
-        onMouseDown={onStartDragMouse}
+        onPointerDown={handleHeaderPointerDown}
+        onMouseDown={handleHeaderMouseDown}
       >
         <div class="tm-header-brand">
           {!imgFailed ? (
@@ -255,9 +289,14 @@ export function TranslationWindow({
                   <span class="tm-row-badge">Original</span>
                   <span class="tm-row-lang-subtle">{sourceLanguageLabel}</span>
                 </div>
-                {sessionState.alignmentStatus === 'loading' && (
+                {sessionState.alignmentStatus === 'thinking' ? (
+                  <span class="tm-status-indicator" role="status" aria-live="polite">
+                    <span class="tm-pulse-dot" aria-hidden="true" />
+                    <span>Thinking…</span>
+                  </span>
+                ) : sessionState.alignmentStatus === 'loading' ? (
                   <span class="tm-aligning-hint">Linking phrases…</span>
-                )}
+                ) : null}
               </div>
               <div class="tm-row-text tm-source-text">
                 <AlignedText

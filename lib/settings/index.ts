@@ -1,4 +1,5 @@
 export {
+  assertLocalServerUrl,
   isSupportedLanguage,
   isValidLocalServerUrl,
   migrateV1Settings,

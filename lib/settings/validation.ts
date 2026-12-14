@@ -62,49 +62,72 @@ export function resolveDefaultGrammarLanguage(uiLanguage?: string): LanguageCode
   return DEFAULT_SETTINGS.grammarLanguage;
 }
 
+const ALLOWED_LOCAL_PROTOCOLS = new Set(['http:', 'https:']);
+const ALLOWED_LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1']);
+
 /**
- * Validates that a local server URL uses http/https, points strictly to localhost or 127.0.0.1,
- * contains no embedded credentials, and has no query string or fragment.
+ * Validates that a local server URL uses http/https, targets localhost or 127.0.0.1,
+ * has no embedded credentials in the authority or query/hash parts, and normalizes trailing slashes.
+ * Throws an Error if any rule is violated.
  */
-export function isValidLocalServerUrl(url: string): boolean {
+export function assertLocalServerUrl(url: string): string {
   if (typeof url !== 'string') {
-    return false;
+    throw new Error('Local server URL must be a string.');
   }
 
   const trimmed = url.trim();
   if (!trimmed) {
-    return false;
+    throw new Error('Local server URL must not be empty.');
   }
 
-  // Reject any '@' in the authority segment (including empty userinfo like http://@localhost).
+  // Reject any '@' in the authority segment (including empty userinfo like http://@localhost)
+  // without falsely rejecting '@' in URL paths.
   if (/^https?:\/\/[^/?#]*@/i.test(trimmed)) {
-    return false;
+    throw new Error('Local server URL must not contain embedded credentials.');
   }
 
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
-    return false;
+    throw new Error(`Invalid local server URL: "${url}"`);
   }
 
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return false;
-  }
-
-  if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
-    return false;
+  if (!ALLOWED_LOCAL_PROTOCOLS.has(parsed.protocol)) {
+    throw new Error(
+      `Local server URL must use http: or https: protocol (received "${parsed.protocol}").`,
+    );
   }
 
   if (parsed.username !== '' || parsed.password !== '') {
-    return false;
+    throw new Error('Local server URL must not contain embedded credentials.');
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (!ALLOWED_LOCAL_HOSTNAMES.has(hostname)) {
+    throw new Error(
+      `Local server URL must target localhost or 127.0.0.1 (received "${parsed.hostname}").`,
+    );
   }
 
   if (parsed.search !== '' || parsed.hash !== '') {
-    return false;
+    throw new Error('Local server URL must not include query parameters or fragments.');
   }
 
-  return true;
+  const normalizedPath = parsed.pathname.replace(/\/+$/, '');
+  return `${parsed.origin}${normalizedPath}`;
+}
+
+/**
+ * Returns true when a local server URL passes `assertLocalServerUrl`.
+ */
+export function isValidLocalServerUrl(url: string): boolean {
+  try {
+    assertLocalServerUrl(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -112,15 +135,7 @@ export function isValidLocalServerUrl(url: string): boolean {
  * Throws if the URL violates the local-only policy.
  */
 export function normalizeLocalServerUrl(url: string): string {
-  if (!isValidLocalServerUrl(url)) {
-    throw new Error(
-      'Invalid local server URL: must use http:// or https:// with hostname localhost or 127.0.0.1 and no credentials.',
-    );
-  }
-
-  const parsed = new URL(url.trim());
-  const normalizedPath = parsed.pathname.replace(/\/+$/, '');
-  return `${parsed.origin}${normalizedPath}`;
+  return assertLocalServerUrl(url);
 }
 
 function sanitizeSourceLanguage(value: unknown): SourceLanguage {

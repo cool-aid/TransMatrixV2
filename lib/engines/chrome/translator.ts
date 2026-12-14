@@ -1,6 +1,37 @@
 import type { DownloadProgress, LanguageCode, TranslateRequest, Translator } from '../../types';
-import { createDownloadMonitor, isUsableAvailability, throwIfAborted } from './shared';
+import {
+  createAbortError,
+  createDownloadMonitor,
+  isUsableAvailability,
+  throwIfAborted,
+} from './shared';
 import { getChromeTranslatorApi, type ChromeTranslatorInstance } from './types';
+
+function raceWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) {
+    return promise;
+  }
+  if (signal.aborted) {
+    return Promise.reject(createAbortError());
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(createAbortError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
 
 function isReadableStream(stream: unknown): stream is ReadableStream<string> {
   return (
@@ -53,11 +84,24 @@ async function* iterateStringStream(
 export class ChromeTranslator implements Translator {
   readonly engine = 'chrome' as const;
   private readonly pendingCache = new Map<string, Promise<ChromeTranslatorInstance>>();
+  private readonly pendingProgressListeners = new Map<
+    string,
+    Set<(progress: DownloadProgress) => void>
+  >();
   private readonly resolvedCache = new Map<string, ChromeTranslatorInstance>();
   private generation = 0;
 
   private getPairKey(source: LanguageCode, target: LanguageCode): string {
     return `${source}->${target}`;
+  }
+
+  private getOrCreateProgressListeners(key: string): Set<(progress: DownloadProgress) => void> {
+    let listeners = this.pendingProgressListeners.get(key);
+    if (!listeners) {
+      listeners = new Set();
+      this.pendingProgressListeners.set(key, listeners);
+    }
+    return listeners;
   }
 
   private async getOrCreateTranslator(
@@ -66,60 +110,84 @@ export class ChromeTranslator implements Translator {
     signal?: AbortSignal,
     onProgress?: (progress: DownloadProgress) => void,
   ): Promise<ChromeTranslatorInstance> {
+    throwIfAborted(signal);
+
     const key = this.getPairKey(sourceLanguage, targetLanguage);
     const resolved = this.resolvedCache.get(key);
     if (resolved) {
       return resolved;
     }
 
-    const pending = this.pendingCache.get(key);
-    if (pending) {
-      return pending;
+    const listeners = this.getOrCreateProgressListeners(key);
+    if (onProgress) {
+      listeners.add(onProgress);
     }
 
-    const api = getChromeTranslatorApi();
-    if (!api || typeof api.availability !== 'function' || typeof api.create !== 'function') {
-      throw new Error('Chrome Translator API is not available.');
+    let pending = this.pendingCache.get(key);
+    if (!pending) {
+      const api = getChromeTranslatorApi();
+      if (!api || typeof api.availability !== 'function' || typeof api.create !== 'function') {
+        if (onProgress) {
+          listeners.delete(onProgress);
+        }
+        throw new Error('Chrome Translator API is not available.');
+      }
+
+      const expectedGeneration = this.generation;
+      const monitor = createDownloadMonitor(
+        'translator',
+        (progress) => {
+          for (const listener of [...listeners]) {
+            listener(progress);
+          }
+        },
+        {
+          source: sourceLanguage,
+          target: targetLanguage,
+        },
+      );
+
+      // Do not bind shared translator creation to the first caller's AbortSignal:
+      // cancelling one session must not reject or wedge subsequent callers for the same pair.
+      const creationPromise = (async () => {
+        const status = await api.availability({ sourceLanguage, targetLanguage });
+        if (!isUsableAvailability(status)) {
+          throw new Error(
+            `Chrome Translator unavailable for ${sourceLanguage} -> ${targetLanguage} (${status}).`,
+          );
+        }
+
+        const instance = await api.create({
+          sourceLanguage,
+          targetLanguage,
+          ...(monitor ? { monitor } : {}),
+        });
+
+        if (this.generation !== expectedGeneration) {
+          instance.destroy?.();
+          throw new Error('ChromeTranslator was disposed during initialization.');
+        }
+
+        this.resolvedCache.set(key, instance);
+        return instance;
+      })();
+
+      const managedPromise = creationPromise.finally(() => {
+        if (this.pendingCache.get(key) === managedPromise) {
+          this.pendingCache.delete(key);
+          this.pendingProgressListeners.delete(key);
+        }
+      });
+
+      this.pendingCache.set(key, managedPromise);
+      pending = managedPromise;
     }
-
-    const expectedGeneration = this.generation;
-    const creationPromise = (async () => {
-      const status = await api.availability({ sourceLanguage, targetLanguage });
-      if (!isUsableAvailability(status)) {
-        throw new Error(
-          `Chrome Translator unavailable for ${sourceLanguage} -> ${targetLanguage} (${status}).`,
-        );
-      }
-      throwIfAborted(signal);
-
-      const monitor = createDownloadMonitor('translator', onProgress, {
-        source: sourceLanguage,
-        target: targetLanguage,
-      });
-
-      const instance = await api.create({
-        sourceLanguage,
-        targetLanguage,
-        ...(signal ? { signal } : {}),
-        ...(monitor ? { monitor } : {}),
-      });
-
-      if (this.generation !== expectedGeneration) {
-        instance.destroy?.();
-        throw new Error('ChromeTranslator was disposed during initialization.');
-      }
-
-      this.resolvedCache.set(key, instance);
-      return instance;
-    })();
-
-    this.pendingCache.set(key, creationPromise);
 
     try {
-      return await creationPromise;
+      return await raceWithSignal(pending, signal);
     } finally {
-      if (this.pendingCache.get(key) === creationPromise) {
-        this.pendingCache.delete(key);
+      if (onProgress) {
+        listeners.delete(onProgress);
       }
     }
   }
@@ -192,6 +260,7 @@ export class ChromeTranslator implements Translator {
     this.resolvedCache.clear();
     const pending = Array.from(this.pendingCache.values());
     this.pendingCache.clear();
+    this.pendingProgressListeners.clear();
 
     for (const instance of resolved) {
       instance.destroy?.();

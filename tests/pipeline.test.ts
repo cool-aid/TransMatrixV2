@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handleRuntimeMessage, handleStreamPort } from '@/entrypoints/background';
+import {
+  handleRuntimeMessage,
+  handleStreamPort,
+  resetBackgroundSessionCache,
+} from '@/entrypoints/background';
 import { DEFAULT_SETTINGS, MAX_SELECTION_LENGTH } from '@/lib/constants';
 import { EngineRegistry, LocalReasoner, resolveEngines } from '@/lib/engines';
 import { createTranslationOrchestrator } from '@/lib/pipeline';
@@ -123,6 +127,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
+    resetBackgroundSessionCache();
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
     setupChromeRuntimeBridge();
@@ -844,5 +849,127 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
         signal: aborted.signal,
       }),
     ).toBeNull();
+  });
+
+  it('transitions alignmentStatus to thinking during local alignment when thinkingMode is always', async () => {
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/models')) {
+        return new Response(JSON.stringify({ data: [{ id: 'qwen3.5-4b' }] }), { status: 200 });
+      }
+      const body = JSON.parse(String(init?.body)) as {
+        response_format?: { json_schema?: { name: string } };
+      };
+      if (body.response_format?.json_schema?.name === 'phrase_alignment') {
+        return new Response(
+          createSseStream([
+            'data: {"choices":[{"delta":{"content":"<think>aligning phrases</think>"}}]}\n\n',
+            `data: {"choices":[{"delta":{"content":${JSON.stringify(
+              JSON.stringify({
+                groups: [{ groupId: 1, phrases: { source: 'Hello', zh: '你好' } }],
+              }),
+            )}}}]}\n\n`,
+            'data: [DONE]\n\n',
+          ]),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"你好"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      );
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const snapshots: TranslationSessionState[] = [];
+    const finalState = await orchestrator.translate(
+      'Hello',
+      createSettings({
+        sourceLanguage: 'en',
+        targetLanguages: ['zh'],
+        engineMode: 'local',
+        thinkingMode: 'always',
+      }),
+      (s) => snapshots.push(s),
+    );
+
+    expect(snapshots.some((s) => s.alignmentStatus === 'thinking')).toBe(true);
+    expect(finalState.alignmentStatus).toBe('done');
+  });
+
+  it('shares cached translations, alignment, and grammar across orchestrator instances via background L2 cache', async () => {
+    const detectSpy = vi.fn(async () => [{ detectedLanguage: 'en', confidence: 0.99 }]);
+    const chromeTranslateSpy = vi.fn(async (text: string) => `CHR:${text}`);
+    const promptSpy = vi.fn(async (userPrompt: string) => {
+      if (userPrompt.includes('Align the following parallel texts')) {
+        return JSON.stringify({
+          groups: [{ groupId: 1, phrases: { source: 'Cross tab', zh: 'CHR:Cross tab' } }],
+        });
+      }
+      return JSON.stringify({
+        points: [
+          {
+            title: 'Noun phrase',
+            explanation: 'Simple noun phrase.',
+            examples: [
+              { sentence: 'Example one', translation: '例一' },
+              { sentence: 'Example two', translation: '例二' },
+            ],
+          },
+        ],
+      });
+    });
+
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({ detect: detectSpy, destroy: vi.fn() })),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({ translate: chromeTranslateSpy, destroy: vi.fn() })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({ prompt: promptSpy, destroy: vi.fn() })),
+    });
+
+    const settings = createSettings({
+      sourceLanguage: 'auto',
+      targetLanguages: ['zh'],
+      engineMode: 'chrome',
+      grammarEnabled: true,
+      grammarLanguage: 'en',
+    });
+
+    const tab1Orchestrator = createTranslationOrchestrator();
+    const tab1Result = await tab1Orchestrator.translate('Cross tab', settings, () => undefined);
+    expect(tab1Result.fromCache).toBe(false);
+    await tab1Orchestrator.explainGrammar('zh', settings, () => undefined);
+
+    expect(detectSpy).toHaveBeenCalledTimes(1);
+    expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
+    expect(promptSpy).toHaveBeenCalledTimes(2);
+
+    // Wait for fire-and-forget SESSION_CACHE_SET microtasks to settle
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // New orchestrator (simulating a new tab or page navigation with empty L1 cache)
+    const tab2Orchestrator = createTranslationOrchestrator();
+    const tab2Result = await tab2Orchestrator.translate('Cross tab', settings, () => undefined);
+
+    expect(tab2Result.fromCache).toBe(true);
+    expect(tab2Result.detectedSourceLanguage).toBe('en');
+    expect(tab2Result.rows[0]?.text).toBe('CHR:Cross tab');
+    expect(tab2Result.alignmentStatus).toBe('done');
+    expect(tab2Result.rows[0]?.grammar.status).toBe('done');
+
+    // No model APIs were re-invoked in tab 2
+    expect(detectSpy).toHaveBeenCalledTimes(1);
+    expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
+    expect(promptSpy).toHaveBeenCalledTimes(2);
   });
 });

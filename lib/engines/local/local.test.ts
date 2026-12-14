@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assertLocalServerUrl,
-  chatCompletionViaBackground,
   createThinkingStreamParser,
   isLocalServerUrl,
   listLocalModels,
   listModelsViaBackground,
   LocalTranslator,
-  runLocalChatCompletion,
   selectDefaultModel,
   shouldEnableThinking,
   streamChatCompletionViaBackground,
@@ -36,6 +34,9 @@ describe('urlValidator', () => {
     expect(assertLocalServerUrl('  http://localhost:1234/v1/  ')).toBe('http://localhost:1234/v1');
     expect(assertLocalServerUrl('https://127.0.0.1:8080/api///')).toBe('https://127.0.0.1:8080/api');
     expect(assertLocalServerUrl('http://LOCALHOST:1234/')).toBe('http://localhost:1234');
+    expect(assertLocalServerUrl('http://localhost:1234/v1/@local')).toBe(
+      'http://localhost:1234/v1/@local',
+    );
     expect(isLocalServerUrl('http://127.0.0.1:1234/v1')).toBe(true);
   });
 
@@ -229,55 +230,6 @@ describe('httpClient', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('runs non-streaming chat completion with enable_thinking, response_format, and <think> stripping', async () => {
-    fetchMock.mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          choices: [
-            {
-              message: {
-                content: '<think>analyze grammar</think>\n{"points":[]}',
-              },
-            },
-          ],
-        }),
-        { status: 200 },
-      ),
-    );
-
-    const req: LocalChatCompletionRequest = {
-      requestId: 'req-1',
-      serverUrl: 'http://localhost:1234/v1/',
-      model: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
-      messages: [{ role: 'user', content: 'Explain' }],
-      enableThinking: true,
-      responseFormat: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'grammar',
-          strict: true,
-          schema: { type: 'object' },
-        },
-      },
-    };
-
-    const result = await runLocalChatCompletion(req);
-    expect(result).toEqual({
-      content: '{"points":[]}',
-      thinking: 'analyze grammar',
-    });
-
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('http://localhost:1234/v1/chat/completions');
-    expect(JSON.parse(init?.body as string)).toEqual({
-      model: req.model,
-      messages: req.messages,
-      stream: false,
-      chat_template_kwargs: { enable_thinking: true },
-      response_format: req.responseFormat,
-    });
-  });
-
   it('streams SSE chunks with split <think> tags and reasoning deltas', async () => {
     const sseBody = createSseStream([
       'data: {"choices":[{"delta":{"reasoning_content":"First "}}]}\n\n',
@@ -407,7 +359,7 @@ describe('proxyClient & LocalTranslator', () => {
     expect(shouldEnableThinking('always', 'grammar')).toBe(true);
   });
 
-  it('proxies listModels, testConnection, and chatCompletion via chrome.runtime.sendMessage', async () => {
+  it('proxies listModels and testConnection via chrome.runtime.sendMessage', async () => {
     const { sendMessage } = setupChromeProxyMock();
 
     sendMessage.mockResolvedValueOnce({ ok: true, models: [{ id: 'qwen3.5-4b' }] });
@@ -428,16 +380,6 @@ describe('proxyClient & LocalTranslator', () => {
     });
     const conn = await testConnectionViaBackground('http://localhost:1234/v1', 'qwen3.5-4b');
     expect(conn.ok).toBe(true);
-
-    sendMessage.mockResolvedValueOnce({ ok: true, content: 'Bonjour' });
-    const completion = await chatCompletionViaBackground({
-      requestId: 'c1',
-      serverUrl: 'http://localhost:1234/v1',
-      model: 'qwen3.5-4b',
-      messages: [{ role: 'user', content: 'Hi' }],
-      enableThinking: false,
-    });
-    expect(completion).toEqual({ content: 'Bonjour' });
   });
 
   it('streams over LOCAL_STREAM_PORT, forwards abort, and cleans up listeners', async () => {

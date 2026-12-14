@@ -213,7 +213,7 @@ export interface TranslationSessionState {
   notices: string[];
   downloadProgress?: DownloadProgress;
   rows: TranslationRowState[];
-  alignmentStatus: 'idle' | 'loading' | 'done' | 'unavailable';
+  alignmentStatus: 'idle' | 'loading' | 'thinking' | 'done' | 'unavailable';
   alignment: AlignmentResult | null;
   reasonerAvailable: boolean;
   fromCache: boolean;

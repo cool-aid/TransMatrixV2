@@ -1,7 +1,6 @@
 import {
   LOCAL_STREAM_PORT,
   type LocalChatCompletionRequest,
-  type LocalChatCompletionResponse,
   type LocalListModelsResponse,
   type LocalStreamClientMessage,
   type LocalStreamServerMessage,
@@ -84,30 +83,6 @@ export async function testConnectionViaBackground(
       error: err instanceof Error ? err.message : String(err),
     };
   }
-}
-
-/**
- * Executes a non-streaming local chat completion through the background service worker.
- */
-export async function chatCompletionViaBackground(
-  req: LocalChatCompletionRequest,
-): Promise<{ content: string; thinking?: string }> {
-  const normalizedUrl = assertLocalServerUrl(req.serverUrl);
-  const response = await sendRuntimeMessage<LocalChatCompletionResponse>({
-    type: 'LOCAL_CHAT_COMPLETION',
-    payload: {
-      ...req,
-      serverUrl: normalizedUrl,
-    },
-  });
-
-  if (!response?.ok) {
-    throw new Error(response?.error ?? 'Local chat completion failed.');
-  }
-
-  return response.thinking
-    ? { content: response.content, thinking: response.thinking }
-    : { content: response.content };
 }
 
 /**
