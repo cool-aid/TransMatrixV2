@@ -21,10 +21,10 @@ export interface SessionCacheEntryInput {
 }
 
 function buildGrammarKey(
-  targetLanguage: LanguageCode,
+  sourceLanguage: LanguageCode,
   explanationLanguage: LanguageCode,
 ): string {
-  return `${targetLanguage}:${explanationLanguage}`;
+  return `${sourceLanguage}:${explanationLanguage}`;
 }
 
 function createEmptyEntry(): SessionCacheEntry {
@@ -162,7 +162,7 @@ export class SessionCache {
     }
     const entry = this.getOrCreateMutable(key);
     const grammarKey = buildGrammarKey(
-      explanation.targetLanguage,
+      explanation.sourceLanguage,
       explanation.explanationLanguage,
     );
     entry.grammarExplanations[grammarKey] = explanation;
@@ -170,7 +170,7 @@ export class SessionCache {
 
   getGrammarExplanation(
     key: string,
-    targetLanguage: LanguageCode,
+    sourceLanguage: LanguageCode,
     explanationLanguage: LanguageCode,
   ): GrammarExplanation | undefined {
     const existing = this.entries.get(key);
@@ -178,7 +178,7 @@ export class SessionCache {
       return undefined;
     }
     this.touch(key, existing);
-    return existing.grammarExplanations[buildGrammarKey(targetLanguage, explanationLanguage)];
+    return existing.grammarExplanations[buildGrammarKey(sourceLanguage, explanationLanguage)];
   }
 
   delete(key: string): boolean {

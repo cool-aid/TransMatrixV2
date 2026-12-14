@@ -315,14 +315,12 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       const body = JSON.parse(String(init?.body)) as {
         model: string;
         messages: Array<{ role: string; content: string }>;
-        chat_template_kwargs: { enable_thinking: boolean };
         response_format?: { type?: string; json_schema?: { name: string } };
       };
 
       const systemText = body.messages[0]?.content ?? '';
 
       if (body.response_format?.json_schema?.name === 'phrase_alignment') {
-        expect(body.chat_template_kwargs.enable_thinking).toBe(false);
         return new Response(
           createSseStream([
             `data: {"choices":[{"delta":{"content":${JSON.stringify(
@@ -337,9 +335,10 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       }
 
       if (systemText.includes('language teacher explaining grammar')) {
-        expect(body.chat_template_kwargs.enable_thinking).toBe(true);
-        // When thinking is enabled, response_format: json_schema is omitted so inline <think> is not blocked.
-        expect(body.response_format).toBeUndefined();
+        expect(body.response_format).toEqual({
+          type: 'json_schema',
+          json_schema: expect.objectContaining({ name: 'grammar_explanation' }),
+        });
         return new Response(
           createSseStream([
             'data: {"choices":[{"delta":{"content":"<think>analyzing</think>"}}]}\n\n',
@@ -364,7 +363,6 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       }
 
       expect(body.model).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
-      expect(body.chat_template_kwargs.enable_thinking).toBe(false);
       return new Response(
         createSseStream([
           'data: {"choices":[{"delta":{"content":"你"}}]}\n\n',
@@ -381,7 +379,6 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       engineMode: 'local',
       localServerUrl: 'http://localhost:1234/v1',
       localModel: '',
-      thinkingMode: 'grammar-only',
       grammarLanguage: 'en',
     });
 
@@ -402,9 +399,9 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
 
     // Grammar explanation in local mode emits thinking -> done
     const grammarStates: TranslationSessionState[] = [];
-    await orchestrator.explainGrammar('zh', localSettings, (s) => grammarStates.push(s));
-    expect(grammarStates.some((s) => s.rows[0]?.grammar.status === 'thinking')).toBe(true);
-    expect(grammarStates.at(-1)?.rows[0]?.grammar.status).toBe('done');
+    await orchestrator.explainGrammar(localSettings, (s) => grammarStates.push(s));
+    expect(grammarStates.some((s) => s.sourceGrammar.status === 'thinking')).toBe(true);
+    expect(grammarStates.at(-1)?.sourceGrammar.status).toBe('done');
 
     // Now test fallback when LM Studio is unreachable -> falls back to Chrome + fallbackNotice
     vi.stubGlobal('Translator', {
@@ -471,8 +468,8 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(finalState.rows[0]).toMatchObject({ status: 'done', text: 'Bonjour' });
 
     const grammarStates: TranslationSessionState[] = [];
-    await orchestrator.explainGrammar('fr', settings, (s) => grammarStates.push(s));
-    expect(grammarStates.at(-1)?.rows[0]?.grammar.status).toBe('error');
+    await orchestrator.explainGrammar(settings, (s) => grammarStates.push(s));
+    expect(grammarStates.at(-1)?.sourceGrammar.status).toBe('error');
   });
 
   it('runs background alignment after translations, populates verified spans, and quietly skips unverified rows', async () => {
@@ -536,7 +533,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(finalState.alignment?.rows.ja).toBeNull();
   });
 
-  it('caches grammar explanations per (targetLanguage, explanationLanguage) and tracks thinking state', async () => {
+  it('caches grammar explanations per (sourceLanguage, explanationLanguage) and tracks thinking state', async () => {
     vi.stubGlobal('Translator', {
       availability: vi.fn(async () => 'available'),
       create: vi.fn(async () => ({
@@ -584,20 +581,19 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(promptSpy).toHaveBeenCalledTimes(1); // alignment only
 
     const states1: TranslationSessionState[] = [];
-    await orchestrator.explainGrammar('fr', settings, (s) => states1.push(s));
+    await orchestrator.explainGrammar(settings, (s) => states1.push(s));
     expect(promptSpy).toHaveBeenCalledTimes(2);
-    expect(states1[0]?.rows[0]?.grammar.status).toBe('loading');
-    expect(states1.at(-1)?.rows[0]?.grammar.status).toBe('done');
+    expect(states1[0]?.sourceGrammar.status).toBe('loading');
+    expect(states1.at(-1)?.sourceGrammar.status).toBe('done');
 
     // Second call with same grammarLanguage hits cache without calling LanguageModel
     const states2: TranslationSessionState[] = [];
-    await orchestrator.explainGrammar('fr', settings, (s) => states2.push(s));
+    await orchestrator.explainGrammar(settings, (s) => states2.push(s));
     expect(promptSpy).toHaveBeenCalledTimes(2);
-    expect(states2.at(-1)?.rows[0]?.grammar.status).toBe('done');
+    expect(states2.at(-1)?.sourceGrammar.status).toBe('done');
 
     // Changing grammarLanguage triggers a fresh LanguageModel call
     await orchestrator.explainGrammar(
-      'fr',
       createSettings({ ...settings, grammarLanguage: 'zh' }),
       () => undefined,
     );
@@ -770,20 +766,19 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     await cancelPromise;
   });
 
-  it('LocalReasoner respects thinkingMode (off vs grammar-only vs always), strips <think>, and returns null on malformed/aborted output', async () => {
-    const capturedThinkingFlags: boolean[] = [];
+  it('LocalReasoner sends json_schema for align and grammar, strips <think>, and returns null on malformed/aborted output', async () => {
     const capturedResponseFormats: Array<unknown> = [];
 
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith('/models')) {
-        return new Response(JSON.stringify({ data: [{ id: 'qwen3.5-4b' }] }), { status: 200 });
+        return new Response(JSON.stringify({ data: [{ id: 'qwen2.5-7b-instruct-uncensored' }] }), {
+          status: 200,
+        });
       }
       const body = JSON.parse(String(init?.body)) as {
-        chat_template_kwargs: { enable_thinking: boolean };
         response_format?: unknown;
       };
-      capturedThinkingFlags.push(body.chat_template_kwargs.enable_thinking);
       capturedResponseFormats.push(body.response_format);
       return new Response(
         createSseStream([
@@ -799,38 +794,31 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       );
     });
 
-    const alwaysReasoner = new LocalReasoner({
+    const reasoner = new LocalReasoner({
       serverUrl: 'http://localhost:1234/v1',
-      modelName: 'qwen3.5-4b',
-      thinkingMode: 'always',
+      modelName: 'qwen2.5-7b-instruct-uncensored',
     });
-    expect(await alwaysReasoner.isAvailable()).toBe(true);
+    expect(await reasoner.isAvailable()).toBe(true);
 
     const thinkingStates: boolean[] = [];
-    const aligned = await alwaysReasoner.align({
+    const aligned = await reasoner.align({
       sourceLanguage: 'en',
       sourceText: 'Hi',
       targets: [{ language: 'zh', text: '嗨' }],
       onThinking: (active) => thinkingStates.push(active),
     });
-    expect(capturedThinkingFlags).toEqual([true]);
-    expect(capturedResponseFormats[0]).toBeUndefined();
+    expect(capturedResponseFormats[0]).toEqual({
+      type: 'json_schema',
+      json_schema: expect.objectContaining({ name: 'phrase_alignment' }),
+    });
     expect(thinkingStates).toEqual([true, false]);
     expect(aligned?.rows.zh?.spans[0]?.text).toBe('嗨');
 
-    const offReasoner = new LocalReasoner({
-      serverUrl: 'http://localhost:1234/v1',
-      modelName: 'qwen3.5-4b',
-      thinkingMode: 'off',
-    });
-    await offReasoner.explainGrammar({
+    await reasoner.explainGrammar({
       sourceLanguage: 'en',
       sourceText: 'Hi',
-      targetLanguage: 'zh',
-      targetText: '嗨',
       explanationLanguage: 'en',
     });
-    expect(capturedThinkingFlags).toEqual([true, false]);
     expect(capturedResponseFormats[1]).toEqual({
       type: 'json_schema',
       json_schema: expect.objectContaining({ name: 'grammar_explanation' }),
@@ -847,7 +835,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       ),
     );
     expect(
-      await offReasoner.align({
+      await reasoner.align({
         sourceLanguage: 'en',
         sourceText: 'Hi',
         targets: [{ language: 'zh', text: '嗨' }],
@@ -858,34 +846,97 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     const aborted = new AbortController();
     aborted.abort();
     expect(
-      await offReasoner.explainGrammar({
+      await reasoner.explainGrammar({
         sourceLanguage: 'en',
         sourceText: 'Hi',
-        targetLanguage: 'zh',
-        targetText: '嗨',
         explanationLanguage: 'en',
         signal: aborted.signal,
       }),
     ).toBeNull();
   });
 
-  it('transitions alignmentStatus to thinking during local alignment when thinkingMode is always', async () => {
+  it('omits destination language rows that match the detected or explicit source language', async () => {
+    const detectSpy = vi.fn(async () => [{ detectedLanguage: 'en', confidence: 0.99 }]);
+    const translateSpy = vi.fn(async (text: string) => `ZH:${text}`);
+
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        detect: detectSpy,
+        destroy: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        translate: translateSpy,
+        destroy: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const state = await orchestrator.translate(
+      'Hello world',
+      createSettings({
+        sourceLanguage: 'auto',
+        targetLanguages: ['en', 'zh'],
+        engineMode: 'chrome',
+      }),
+      () => undefined,
+    );
+
+    expect(state.detectedSourceLanguage).toBe('en');
+    expect(state.rows.map((r) => r.targetLanguage)).toEqual(['zh']);
+    expect(state.rows[0]).toMatchObject({ status: 'done', text: 'ZH:Hello world' });
+    expect(translateSpy).toHaveBeenCalledTimes(1);
+
+    // When all target languages match the detected source language, show a clear notice and 0 rows
+    const sameOnly = await orchestrator.translate(
+      'Only English',
+      createSettings({
+        sourceLanguage: 'auto',
+        targetLanguages: ['en'],
+        engineMode: 'chrome',
+      }),
+      () => undefined,
+    );
+    expect(sameOnly.rows).toEqual([]);
+    expect(sameOnly.notices).toContain('Original text is already in English.');
+  });
+
+  it('pairs TranslateGemma translator with a companion local chat model for alignment and grammar', async () => {
+    const usedModels: Array<{ task: string; model: string }> = [];
+
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith('/models')) {
-        return new Response(JSON.stringify({ data: [{ id: 'qwen3.5-4b' }] }), { status: 200 });
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: 'translategemma-12b-it' },
+              { id: 'qwen2.5-7b-instruct-uncensored' },
+              { id: 'text-embedding-nomic-embed-text-v1.5' },
+            ],
+          }),
+          { status: 200 },
+        );
       }
+
       const body = JSON.parse(String(init?.body)) as {
-        messages: Array<{ role: string; content: string }>;
-        chat_template_kwargs: { enable_thinking: boolean };
+        model: string;
+        prompt?: string;
+        messages?: Array<{ role: string; content: string }>;
         response_format?: { json_schema?: { name: string } };
       };
-      if ((body.messages[0]?.content ?? '').includes('phrase aligner')) {
-        expect(body.chat_template_kwargs.enable_thinking).toBe(true);
-        expect(body.response_format).toBeUndefined();
+
+      if (body.response_format?.json_schema?.name === 'phrase_alignment') {
+        usedModels.push({ task: 'align', model: body.model });
         return new Response(
           createSseStream([
-            'data: {"choices":[{"delta":{"content":"<think>aligning phrases</think>"}}]}\n\n',
             `data: {"choices":[{"delta":{"content":${JSON.stringify(
               JSON.stringify({
                 groups: [{ groupId: 1, phrases: { source: 'Hello', zh: '你好' } }],
@@ -896,9 +947,13 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
           { status: 200 },
         );
       }
+
+      usedModels.push({ task: 'translate', model: body.model });
+      expect(url.endsWith('/completions')).toBe(true);
+      expect(body.prompt).toContain('<start_of_turn>user');
       return new Response(
         createSseStream([
-          'data: {"choices":[{"delta":{"content":"你好"}}]}\n\n',
+          'data: {"choices":[{"text":"你好"}]}\n\n',
           'data: [DONE]\n\n',
         ]),
         { status: 200 },
@@ -906,20 +961,25 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     });
 
     const orchestrator = createTranslationOrchestrator();
-    const snapshots: TranslationSessionState[] = [];
-    const finalState = await orchestrator.translate(
+    const state = await orchestrator.translate(
       'Hello',
       createSettings({
         sourceLanguage: 'en',
         targetLanguages: ['zh'],
         engineMode: 'local',
-        thinkingMode: 'always',
+        localModel: 'translategemma-12b-it',
       }),
-      (s) => snapshots.push(s),
+      () => undefined,
     );
 
-    expect(snapshots.some((s) => s.alignmentStatus === 'thinking')).toBe(true);
-    expect(finalState.alignmentStatus).toBe('done');
+    expect(state.activeEngine).toBe('local');
+    expect(state.modelName).toBe('translategemma-12b-it');
+    expect(state.rows[0]).toMatchObject({ status: 'done', text: '你好' });
+    expect(state.alignmentStatus).toBe('done');
+    expect(usedModels).toEqual([
+      { task: 'translate', model: 'translategemma-12b-it' },
+      { task: 'align', model: 'qwen2.5-7b-instruct-uncensored' },
+    ]);
   });
 
   it('shares cached translations, alignment, and grammar across orchestrator instances via background L2 cache', async () => {
@@ -969,7 +1029,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     const tab1Orchestrator = createTranslationOrchestrator();
     const tab1Result = await tab1Orchestrator.translate('Cross tab', settings, () => undefined);
     expect(tab1Result.fromCache).toBe(false);
-    await tab1Orchestrator.explainGrammar('zh', settings, () => undefined);
+    await tab1Orchestrator.explainGrammar(settings, () => undefined);
 
     expect(detectSpy).toHaveBeenCalledTimes(1);
     expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
@@ -987,7 +1047,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(tab2Result.detectedSourceLanguage).toBe('en');
     expect(tab2Result.rows[0]?.text).toBe('CHR:Cross tab');
     expect(tab2Result.alignmentStatus).toBe('done');
-    expect(tab2Result.rows[0]?.grammar.status).toBe('done');
+    expect(tab2Result.sourceGrammar.status).toBe('done');
 
     // No model APIs were re-invoked in tab 2
     expect(detectSpy).toHaveBeenCalledTimes(1);
@@ -1044,7 +1104,6 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
         sourceLanguage: 'en',
         targetLanguages: ['zh', 'ja', 'ko'],
         engineMode: 'local',
-        thinkingMode: 'off',
       }),
       () => undefined,
     );

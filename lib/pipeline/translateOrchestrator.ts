@@ -9,6 +9,7 @@ import {
   LOCAL_MAX_CONCURRENT_TRANSLATIONS,
   MAX_ALIGNMENT_TOTAL_CHARS,
   MAX_SELECTION_LENGTH,
+  SUPPORTED_LANGUAGES,
 } from '@/lib/constants';
 import { EngineRegistry, isUserActivationError } from '@/lib/engines';
 import type {
@@ -22,7 +23,6 @@ import type {
   EngineResolution,
   LanguageCode,
   Settings,
-  ThinkingMode,
   TranslationRowState,
   TranslationSessionState,
 } from '@/lib/types';
@@ -100,16 +100,14 @@ function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
 function buildEngineCacheKey(
   activeEngine: EngineMode,
   modelName: string | undefined,
-  thinkingMode: ThinkingMode,
 ): string {
-  return `${activeEngine}:${modelName ?? ''}:${thinkingMode}`;
+  return `${activeEngine}:${modelName ?? ''}`;
 }
 
 function cloneRowState(row: TranslationRowState): TranslationRowState {
   return {
     ...row,
     ...(row.downloadProgress ? { downloadProgress: { ...row.downloadProgress } } : {}),
-    grammar: { ...row.grammar },
   };
 }
 
@@ -118,12 +116,25 @@ function cloneSessionState(state: TranslationSessionState): TranslationSessionSt
     ...state,
     ...(state.downloadProgress ? { downloadProgress: { ...state.downloadProgress } } : {}),
     notices: [...state.notices],
+    sourceGrammar: { ...state.sourceGrammar },
     rows: state.rows.map(cloneRowState),
   };
 }
 
 function dedupeLanguages(languages: readonly LanguageCode[]): LanguageCode[] {
   return Array.from(new Set(languages));
+}
+
+function filterTargetLanguages(
+  languages: readonly LanguageCode[],
+  sourceLanguage: LanguageCode | null,
+): LanguageCode[] {
+  if (!sourceLanguage) return [...languages];
+  return languages.filter((lang) => lang !== sourceLanguage);
+}
+
+function getLanguageDisplayName(code: LanguageCode): string {
+  return SUPPORTED_LANGUAGES.find((lang) => lang.code === code)?.name ?? code;
 }
 
 async function readBackgroundSessionCache(key: string): Promise<SessionCacheEntry | null> {
@@ -218,7 +229,13 @@ export class TranslationOrchestrator {
     };
 
     const truncated = truncateSelection(rawText);
-    const targetLanguages = dedupeLanguages(settings.targetLanguages);
+    const configuredTargetLanguages = dedupeLanguages(settings.targetLanguages);
+    const explicitSourceLanguage =
+      settings.sourceLanguage === 'auto' ? null : settings.sourceLanguage;
+    const initialTargetLanguages = filterTargetLanguages(
+      configuredTargetLanguages,
+      explicitSourceLanguage,
+    );
     const notices: string[] = [];
 
     if (truncated.wasTruncated) {
@@ -232,14 +249,14 @@ export class TranslationOrchestrator {
       sourceText: truncated.text,
       wasTruncated: truncated.wasTruncated,
       originalLength: truncated.originalLength,
-      detectedSourceLanguage: settings.sourceLanguage === 'auto' ? null : settings.sourceLanguage,
+      detectedSourceLanguage: explicitSourceLanguage,
       activeEngine: null,
       notices,
-      rows: targetLanguages.map((targetLanguage) => ({
+      sourceGrammar: { status: 'idle' },
+      rows: initialTargetLanguages.map((targetLanguage) => ({
         targetLanguage,
         status: truncated.text.length > 0 ? 'loading' : 'idle',
         text: '',
-        grammar: { status: 'idle' },
       })),
       alignmentStatus: truncated.text.length > 0 ? 'idle' : 'unavailable',
       alignment: null,
@@ -280,12 +297,11 @@ export class TranslationOrchestrator {
     const engineKey = buildEngineCacheKey(
       resolution.activeEngine,
       resolution.modelName,
-      settings.thinkingMode,
     );
     const cacheKey = buildSessionCacheKey({
       text: truncated.text,
       sourceLanguage: settings.sourceLanguage,
-      targetLanguages,
+      targetLanguages: configuredTargetLanguages,
       engineKey,
     });
 
@@ -295,11 +311,18 @@ export class TranslationOrchestrator {
     // Check L1 cache first, then background L2 browser-session cache so repeats across tabs/navigations are instant.
     const hasCompleteEntry = (
       entry: SessionCacheEntry | undefined | null,
-    ): entry is SessionCacheEntry =>
-      entry !== undefined &&
-      entry !== null &&
-      targetLanguages.every((lang) => typeof entry.translations[lang] === 'string') &&
-      (settings.sourceLanguage !== 'auto' || entry.detectedSourceLanguage !== null);
+    ): entry is SessionCacheEntry => {
+      if (entry === undefined || entry === null) return false;
+      const resolvedSource =
+        settings.sourceLanguage === 'auto'
+          ? entry.detectedSourceLanguage
+          : settings.sourceLanguage;
+      if (settings.sourceLanguage === 'auto' && resolvedSource === null) {
+        return false;
+      }
+      const requiredTargets = filterTargetLanguages(configuredTargetLanguages, resolvedSource);
+      return requiredTargets.every((lang) => typeof entry.translations[lang] === 'string');
+    };
 
     let cached = this.cache.get(cacheKey);
     if (!hasCompleteEntry(cached)) {
@@ -321,28 +344,35 @@ export class TranslationOrchestrator {
     }
 
     if (hasCompleteEntry(cached)) {
-      state.detectedSourceLanguage =
+      const resolvedSource =
         settings.sourceLanguage === 'auto'
           ? cached.detectedSourceLanguage
           : settings.sourceLanguage;
+      const effectiveCachedTargets = filterTargetLanguages(
+        configuredTargetLanguages,
+        resolvedSource,
+      );
+      const cachedSourceGrammar = resolvedSource
+        ? this.cache.getGrammarExplanation(cacheKey, resolvedSource, settings.grammarLanguage)
+        : undefined;
+      state.detectedSourceLanguage = resolvedSource;
       state.fromCache = true;
-      state.alignment = cached.alignmentResult;
-      state.alignmentStatus = cached.alignmentResult ? 'done' : 'unavailable';
-      state.rows = targetLanguages.map((targetLanguage) => {
-        const cachedGrammar = this.cache.getGrammarExplanation(
-          cacheKey,
-          targetLanguage,
-          settings.grammarLanguage,
+      state.alignment = effectiveCachedTargets.length > 0 ? cached.alignmentResult : null;
+      state.alignmentStatus =
+        effectiveCachedTargets.length > 0 && cached.alignmentResult ? 'done' : 'unavailable';
+      state.sourceGrammar = cachedSourceGrammar
+        ? { status: 'done', data: cachedSourceGrammar }
+        : { status: 'idle' };
+      state.rows = effectiveCachedTargets.map((targetLanguage) => ({
+        targetLanguage,
+        status: 'done',
+        text: cached.translations[targetLanguage] ?? '',
+      }));
+      if (effectiveCachedTargets.length === 0 && resolvedSource) {
+        state.notices.push(
+          `Original text is already in ${getLanguageDisplayName(resolvedSource)}.`,
         );
-        return {
-          targetLanguage,
-          status: 'done',
-          text: cached.translations[targetLanguage] ?? '',
-          grammar: cachedGrammar
-            ? { status: 'done', data: cachedGrammar }
-            : { status: 'idle' },
-        };
-      });
+      }
 
       emit(state);
       return cloneSessionState(state);
@@ -428,6 +458,28 @@ export class TranslationOrchestrator {
         emit(state);
         return cloneSessionState(state);
       }
+    }
+
+    // Omit any destination language that matches the resolved source language.
+    const targetLanguages = filterTargetLanguages(configuredTargetLanguages, sourceLanguage);
+    state.rows = state.rows.filter((row) => row.targetLanguage !== sourceLanguage);
+
+    if (targetLanguages.length === 0) {
+      state.alignmentStatus = 'unavailable';
+      state.alignment = null;
+      state.notices.push(
+        `Original text is already in ${getLanguageDisplayName(sourceLanguage)}.`,
+      );
+      writeBackgroundSessionCache(cacheKey, {
+        detectedSourceLanguage: sourceLanguage,
+        translations: {},
+      });
+      emit(state);
+      return cloneSessionState(state);
+    }
+
+    if (targetLanguages.length !== configuredTargetLanguages.length) {
+      emit(state);
     }
 
     // Execute target translations with per-row error isolation (parallel for Chrome; bounded for Local).
@@ -608,7 +660,6 @@ export class TranslationOrchestrator {
   }
 
   async explainGrammar(
-    targetLanguage: LanguageCode,
     settings: Settings,
     onStateChange: (state: TranslationSessionState) => void,
   ): Promise<void> {
@@ -622,8 +673,8 @@ export class TranslationOrchestrator {
       return;
     }
 
-    const row = state.rows.find((r) => r.targetLanguage === targetLanguage);
-    if (!row || row.status !== 'done') {
+    const sourceLanguage = state.detectedSourceLanguage;
+    if (!sourceLanguage || !state.sourceText.trim()) {
       return;
     }
 
@@ -637,7 +688,7 @@ export class TranslationOrchestrator {
 
     let cachedGrammar = this.cache.getGrammarExplanation(
       cacheKey,
-      targetLanguage,
+      sourceLanguage,
       settings.grammarLanguage,
     );
     if (!cachedGrammar) {
@@ -649,20 +700,20 @@ export class TranslationOrchestrator {
         this.cache.set(cacheKey, l2Entry);
         cachedGrammar = this.cache.getGrammarExplanation(
           cacheKey,
-          targetLanguage,
+          sourceLanguage,
           settings.grammarLanguage,
         );
       }
     }
     if (cachedGrammar) {
-      row.grammar = { status: 'done', data: cachedGrammar };
+      state.sourceGrammar = { status: 'done', data: cachedGrammar };
       emit();
       return;
     }
 
     const reasoner = resolution.reasoner;
     if (!reasoner) {
-      row.grammar = {
+      state.sourceGrammar = {
         status: 'error',
         error: 'Grammar explanation is unavailable without a reasoning model.',
       };
@@ -670,26 +721,21 @@ export class TranslationOrchestrator {
       return;
     }
 
-    const sourceLanguage = state.detectedSourceLanguage;
-    if (!sourceLanguage) {
-      return;
-    }
-
-    row.grammar = { status: 'loading' };
+    state.sourceGrammar = { status: 'loading' };
     emit();
 
     try {
       const explanation = await reasoner.explainGrammar({
         sourceLanguage,
         sourceText: state.sourceText,
-        targetLanguage,
-        targetText: row.text,
         explanationLanguage: settings.grammarLanguage,
         signal,
         onThinking: (isThinking) => {
           if (!isCurrentSession()) return;
-          if (row.grammar.status === 'done' || row.grammar.status === 'error') return;
-          row.grammar = { status: isThinking ? 'thinking' : 'loading' };
+          if (state.sourceGrammar.status === 'done' || state.sourceGrammar.status === 'error') {
+            return;
+          }
+          state.sourceGrammar = { status: isThinking ? 'thinking' : 'loading' };
           emit();
         },
         onProgress: (progress) => {
@@ -704,15 +750,15 @@ export class TranslationOrchestrator {
       state.downloadProgress = undefined;
 
       if (explanation) {
-        row.grammar = { status: 'done', data: explanation };
+        state.sourceGrammar = { status: 'done', data: explanation };
         this.cache.setGrammarExplanation(cacheKey, explanation);
         writeBackgroundSessionCache(cacheKey, {
           grammarExplanations: {
-            [`${explanation.targetLanguage}:${explanation.explanationLanguage}`]: explanation,
+            [`${explanation.sourceLanguage}:${explanation.explanationLanguage}`]: explanation,
           },
         });
       } else {
-        row.grammar = {
+        state.sourceGrammar = {
           status: 'error',
           error: 'Failed to generate grammar explanation.',
         };
@@ -721,7 +767,7 @@ export class TranslationOrchestrator {
     } catch (err) {
       if (!isCurrentSession()) return;
       state.downloadProgress = undefined;
-      row.grammar = {
+      state.sourceGrammar = {
         status: 'error',
         error: getErrorMessage(err),
       };

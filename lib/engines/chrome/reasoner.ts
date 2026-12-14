@@ -118,7 +118,7 @@ export class ChromeReasoner implements Reasoner {
   }
 
   async explainGrammar(request: ExplainGrammarRequest): Promise<GrammarExplanation | null> {
-    if (!request.targetText.trim()) {
+    if (!request.sourceText.trim()) {
       return null;
     }
 
@@ -134,7 +134,7 @@ export class ChromeReasoner implements Reasoner {
     try {
       const validated = parseAndValidateGrammarPayload(rawOutput);
       return {
-        targetLanguage: request.targetLanguage,
+        sourceLanguage: request.sourceLanguage,
         explanationLanguage: request.explanationLanguage,
         points: validated.points,
       };

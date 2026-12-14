@@ -35,7 +35,7 @@ export function GrammarSection({
             Grammar explanations
           </label>
           <p class="field-hint">
-            Show an Explain grammar button on each translation row.
+            Show an Explain grammar button for the original text.
           </p>
         </div>
 

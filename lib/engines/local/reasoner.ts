@@ -14,16 +14,13 @@ import type {
   ExplainGrammarRequest,
   GrammarExplanation,
   Reasoner,
-  ThinkingMode,
 } from '@/lib/types';
 import { streamChatCompletionViaBackground, testConnectionViaBackground } from './proxyClient';
 import { stripThinkingBlocks } from './thinkingParser';
-import { shouldEnableThinking } from './translator';
 
 export interface LocalReasonerOptions {
   serverUrl: string;
   modelName: string;
-  thinkingMode: ThinkingMode;
 }
 
 function createRequestId(): string {
@@ -40,12 +37,10 @@ export class LocalReasoner implements Reasoner {
   readonly engine = 'local' as const;
   readonly modelName: string;
   private readonly serverUrl: string;
-  private readonly thinkingMode: ThinkingMode;
 
   constructor(options: LocalReasonerOptions) {
     this.serverUrl = options.serverUrl;
     this.modelName = options.modelName;
-    this.thinkingMode = options.thinkingMode;
   }
 
   async isAvailable(): Promise<boolean> {
@@ -60,7 +55,6 @@ export class LocalReasoner implements Reasoner {
   private async runStructuredStream(
     messages: LocalChatMessage[],
     responseFormat: LocalJsonSchemaFormat | undefined,
-    enableThinking: boolean,
     options?: {
       signal?: AbortSignal;
       onThinking?: (isThinking: boolean) => void;
@@ -78,7 +72,6 @@ export class LocalReasoner implements Reasoner {
           serverUrl: this.serverUrl,
           model: this.modelName,
           messages,
-          enableThinking,
           ...(responseFormat ? { responseFormat } : {}),
         },
         {
@@ -110,21 +103,17 @@ export class LocalReasoner implements Reasoner {
 
     const messages = buildAlignmentMessages(request);
     const schema = buildAlignmentJsonSchema(request.targets.map((target) => target.language));
-    const enableThinking = shouldEnableThinking(this.thinkingMode, 'align');
 
     const rawOutput = await this.runStructuredStream(
       messages,
-      enableThinking
-        ? undefined
-        : {
-            type: 'json_schema',
-            json_schema: {
-              name: 'phrase_alignment',
-              strict: true,
-              schema,
-            },
-          },
-      enableThinking,
+      {
+        type: 'json_schema',
+        json_schema: {
+          name: 'phrase_alignment',
+          strict: true,
+          schema,
+        },
+      },
       {
         signal: request.signal,
         onThinking: request.onThinking,
@@ -150,26 +139,22 @@ export class LocalReasoner implements Reasoner {
   }
 
   async explainGrammar(request: ExplainGrammarRequest): Promise<GrammarExplanation | null> {
-    if (!request.targetText.trim() || request.signal?.aborted) {
+    if (!request.sourceText.trim() || request.signal?.aborted) {
       return null;
     }
 
     const messages = buildGrammarMessages(request);
-    const enableThinking = shouldEnableThinking(this.thinkingMode, 'grammar');
 
     const rawOutput = await this.runStructuredStream(
       messages,
-      enableThinking
-        ? undefined
-        : {
-            type: 'json_schema',
-            json_schema: {
-              name: 'grammar_explanation',
-              strict: true,
-              schema: GRAMMAR_JSON_SCHEMA,
-            },
-          },
-      enableThinking,
+      {
+        type: 'json_schema',
+        json_schema: {
+          name: 'grammar_explanation',
+          strict: true,
+          schema: GRAMMAR_JSON_SCHEMA,
+        },
+      },
       {
         signal: request.signal,
         onThinking: request.onThinking,
@@ -183,7 +168,7 @@ export class LocalReasoner implements Reasoner {
     try {
       const validated = parseAndValidateGrammarPayload(rawOutput);
       return {
-        targetLanguage: request.targetLanguage,
+        sourceLanguage: request.sourceLanguage,
         explanationLanguage: request.explanationLanguage,
         points: validated.points,
       };

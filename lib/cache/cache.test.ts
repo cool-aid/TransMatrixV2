@@ -126,12 +126,12 @@ describe('lib/cache SessionCache', () => {
     };
 
     const grammarEn: GrammarExplanation = {
-      targetLanguage: 'zh',
+      sourceLanguage: 'en',
       explanationLanguage: 'en',
       points: [{ title: 'Greeting', explanation: 'Standard morning greeting', examples: [] }],
     };
     const grammarJa: GrammarExplanation = {
-      targetLanguage: 'zh',
+      sourceLanguage: 'en',
       explanationLanguage: 'ja',
       points: [{ title: '挨拶', explanation: '朝の挨拶表現', examples: [] }],
     };
@@ -148,8 +148,8 @@ describe('lib/cache SessionCache', () => {
     expect(cache.getTranslation(key, 'ja')).toBe('おはようございます');
     expect(cache.getTranslation(key, 'ko')).toBeUndefined();
     expect(cache.getAlignmentResult(key)).toEqual(alignment);
-    expect(cache.getGrammarExplanation(key, 'zh', 'en')).toEqual(grammarEn);
-    expect(cache.getGrammarExplanation(key, 'zh', 'ja')).toEqual(grammarJa);
+    expect(cache.getGrammarExplanation(key, 'en', 'en')).toEqual(grammarEn);
+    expect(cache.getGrammarExplanation(key, 'en', 'ja')).toEqual(grammarJa);
     expect(cache.getGrammarExplanation(key, 'ja', 'en')).toBeUndefined();
 
     const entry = cache.get(key);

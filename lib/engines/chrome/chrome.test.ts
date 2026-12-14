@@ -444,8 +444,10 @@ describe('ChromeReasoner', () => {
       { groupId: 1, start: 0, end: 3, text: '我喜欢' },
       { groupId: 2, start: 3, end: 5, text: '音乐' },
     ]);
-    // Unverified row is quietly skipped without breaking valid rows.
-    expect(alignment?.rows.ja).toBeNull();
+    // Partially verified row keeps the valid phrase spans instead of dropping the whole row.
+    expect(alignment?.rows.ja?.spans).toEqual([
+      { groupId: 2, start: 2, end: 4, text: '音楽' },
+    ]);
   });
 
   it('explains grammar with GRAMMAR_JSON_SCHEMA and destroys temporary session', async () => {
@@ -477,10 +479,8 @@ describe('ChromeReasoner', () => {
 
     const reasoner = new ChromeReasoner();
     const grammar = await reasoner.explainGrammar({
-      sourceLanguage: 'en',
-      sourceText: 'Please close the door.',
-      targetLanguage: 'zh',
-      targetText: '请把门关上。',
+      sourceLanguage: 'zh',
+      sourceText: '请把门关上。',
       explanationLanguage: 'en',
     });
 
@@ -490,7 +490,7 @@ describe('ChromeReasoner', () => {
     );
     expect(destroyMock).toHaveBeenCalledTimes(1);
     expect(grammar).toEqual({
-      targetLanguage: 'zh',
+      sourceLanguage: 'zh',
       explanationLanguage: 'en',
       points: [
         {
@@ -528,8 +528,6 @@ describe('ChromeReasoner', () => {
       await reasoner.explainGrammar({
         sourceLanguage: 'en',
         sourceText: 'Hello',
-        targetLanguage: 'zh',
-        targetText: '你好',
         explanationLanguage: 'en',
       }),
     ).toBeNull();

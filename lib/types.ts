@@ -22,15 +22,12 @@ export interface LanguageInfo {
 
 export type EngineMode = 'chrome' | 'local';
 
-export type ThinkingMode = 'off' | 'grammar-only' | 'always';
-
 export interface Settings {
   sourceLanguage: SourceLanguage;
   targetLanguages: LanguageCode[];
   engineMode: EngineMode;
   localServerUrl: string;
   localModel: string;
-  thinkingMode: ThinkingMode;
   grammarEnabled: boolean;
   grammarLanguage: LanguageCode;
 }
@@ -96,7 +93,7 @@ export interface GrammarPoint {
 }
 
 export interface GrammarExplanation {
-  targetLanguage: LanguageCode;
+  sourceLanguage: LanguageCode;
   explanationLanguage: LanguageCode;
   points: GrammarPoint[];
 }
@@ -151,8 +148,6 @@ export interface AlignRequest {
 export interface ExplainGrammarRequest {
   sourceLanguage: LanguageCode;
   sourceText: string;
-  targetLanguage: LanguageCode;
-  targetText: string;
   explanationLanguage: LanguageCode;
   signal?: AbortSignal;
   onThinking?: (isThinking: boolean) => void;
@@ -199,7 +194,6 @@ export interface TranslationRowState {
   text: string;
   error?: string;
   downloadProgress?: DownloadProgress;
-  grammar: RowGrammarState;
 }
 
 export interface TranslationSessionState {
@@ -213,6 +207,7 @@ export interface TranslationSessionState {
   notices: string[];
   needsUserActivation?: boolean;
   downloadProgress?: DownloadProgress;
+  sourceGrammar: RowGrammarState;
   rows: TranslationRowState[];
   alignmentStatus: 'idle' | 'loading' | 'thinking' | 'done' | 'unavailable';
   alignment: AlignmentResult | null;
