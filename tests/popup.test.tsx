@@ -1,0 +1,467 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RuntimeMessage } from '@/lib/messaging/protocol';
+import { App } from '../entrypoints/popup/App';
+
+type StorageChangedListener = (
+  changes: Record<string, chrome.storage.StorageChange>,
+  areaName: string,
+) => void;
+
+interface MockChromeOptions {
+  initialSync?: Record<string, unknown>;
+  uiLanguage?: string;
+  onSendMessage?: (message: RuntimeMessage) => unknown | Promise<unknown>;
+}
+
+function setupChromeMock({
+  initialSync = {},
+  uiLanguage = 'en-US',
+  onSendMessage,
+}: MockChromeOptions = {}) {
+  const syncStore: Record<string, unknown> = { ...initialSync };
+  const listeners = new Set<StorageChangedListener>();
+
+  const get = vi.fn(async (keys?: string | string[] | Record<string, unknown> | null) => {
+    if (keys === null || keys === undefined) {
+      return { ...syncStore };
+    }
+    if (typeof keys === 'string') {
+      return keys in syncStore ? { [keys]: syncStore[keys] } : {};
+    }
+    if (Array.isArray(keys)) {
+      const out: Record<string, unknown> = {};
+      for (const k of keys) {
+        if (k in syncStore) {
+          out[k] = syncStore[k];
+        }
+      }
+      return out;
+    }
+    const out: Record<string, unknown> = { ...keys };
+    for (const k of Object.keys(keys)) {
+      if (k in syncStore) {
+        out[k] = syncStore[k];
+      }
+    }
+    return out;
+  });
+
+  const set = vi.fn(async (items: Record<string, unknown>) => {
+    const changes: Record<string, chrome.storage.StorageChange> = {};
+    for (const [key, newValue] of Object.entries(items)) {
+      const oldValue = syncStore[key];
+      syncStore[key] = newValue;
+      changes[key] = { oldValue, newValue };
+    }
+    for (const listener of listeners) {
+      listener(changes, 'sync');
+    }
+  });
+
+  const addListener = vi.fn((listener: StorageChangedListener) => {
+    listeners.add(listener);
+  });
+
+  const removeListener = vi.fn((listener: StorageChangedListener) => {
+    listeners.delete(listener);
+  });
+
+  const getUILanguage = vi.fn(() => uiLanguage);
+
+  const sendMessage = vi.fn(async (message: RuntimeMessage) => {
+    if (onSendMessage) {
+      return await onSendMessage(message);
+    }
+    if (message.type === 'LOCAL_LIST_MODELS') {
+      return {
+        ok: true,
+        models: [
+          { id: 'llama-3.2-3b-instruct' },
+          { id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' },
+        ],
+      };
+    }
+    if (message.type === 'LOCAL_TEST_CONNECTION') {
+      return {
+        ok: true,
+        reachable: true,
+        models: [{ id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' }],
+        selectedModel: message.preferredModel ?? 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
+        modelLoaded: true,
+      };
+    }
+    return { ok: false, error: 'Unhandled message' };
+  });
+
+  vi.stubGlobal('chrome', {
+    storage: {
+      sync: { get, set },
+      onChanged: { addListener, removeListener },
+    },
+    i18n: {
+      getUILanguage,
+    },
+    runtime: {
+      sendMessage,
+    },
+  });
+
+  return {
+    syncStore,
+    spies: { get, set, addListener, removeListener, getUILanguage, sendMessage },
+  };
+}
+
+describe('TransMatrix popup UI', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it('loads persisted settings and renders header icon and controls', async () => {
+    setupChromeMock({
+      initialSync: {
+        sourceLanguage: 'en',
+        targetLanguages: ['fr', 'de'],
+        engineMode: 'chrome',
+        grammarEnabled: true,
+        grammarLanguage: 'es',
+      },
+    });
+
+    render(<App />);
+
+    const sourceSelect = (await screen.findByLabelText('Source language')) as HTMLSelectElement;
+    expect(sourceSelect.value).toBe('en');
+
+    const icon = screen.getByAltText('TransMatrix') as HTMLImageElement;
+    expect(icon.getAttribute('src')).toBe('/icon/48.png');
+    expect(screen.getByRole('heading', { name: 'TransMatrix' })).toBeTruthy();
+
+    const targetGroup = screen.getByRole('group', { name: 'Target languages' });
+    expect(
+      within(targetGroup).getByRole('button', { name: /French/i }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      within(targetGroup).getByRole('button', { name: /German/i }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      within(targetGroup).getByRole('button', { name: /Japanese/i }).getAttribute('aria-pressed'),
+    ).toBe('false');
+
+    expect(
+      screen.getByRole('radio', { name: 'Chrome Built-in' }).getAttribute('aria-checked'),
+    ).toBe('true');
+
+    const grammarSwitch = screen.getByRole('switch', { name: /Grammar explanations/i });
+    expect(grammarSwitch.getAttribute('aria-checked')).toBe('true');
+
+    const grammarLangSelect = screen.getByLabelText('Explanation language') as HTMLSelectElement;
+    expect(grammarLangSelect.value).toBe('es');
+  });
+
+  it('persists source language changes immediately and enforces 1-to-3 target language bounds', async () => {
+    const { syncStore, spies } = setupChromeMock({
+      initialSync: {
+        sourceLanguage: 'auto',
+        targetLanguages: ['zh', 'ja'],
+      },
+    });
+
+    render(<App />);
+
+    const sourceSelect = (await screen.findByLabelText('Source language')) as HTMLSelectElement;
+    fireEvent.change(sourceSelect, { target: { value: 'en' } });
+
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ sourceLanguage: 'en' });
+    });
+    expect(syncStore.sourceLanguage).toBe('en');
+
+    const targetGroup = screen.getByRole('group', { name: 'Target languages' });
+
+    // Remove Japanese -> down to 1 language (['zh'])
+    fireEvent.click(within(targetGroup).getByRole('button', { name: /Japanese/i }));
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ targetLanguages: ['zh'] });
+    });
+
+    // Try removing the last remaining language -> blocked with inline feedback
+    spies.set.mockClear();
+    fireEvent.click(within(targetGroup).getByRole('button', { name: /Chinese/i }));
+    expect(screen.getByText('Select at least 1 target language.')).toBeTruthy();
+    expect(spies.set).not.toHaveBeenCalled();
+
+    // Add Korean and French -> up to 3 languages
+    fireEvent.click(within(targetGroup).getByRole('button', { name: /Korean/i }));
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ targetLanguages: ['zh', 'ko'] });
+    });
+
+    fireEvent.click(within(targetGroup).getByRole('button', { name: /French/i }));
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ targetLanguages: ['zh', 'ko', 'fr'] });
+    });
+
+    // Try adding a 4th language -> blocked with inline feedback
+    spies.set.mockClear();
+    fireEvent.click(within(targetGroup).getByRole('button', { name: /Spanish/i }));
+    expect(screen.getByText('You can select up to 3 target languages.')).toBeTruthy();
+    expect(spies.set).not.toHaveBeenCalled();
+  });
+
+  it('switches to Local Mode, fetches models, auto-selects qwen3.5-4b, and allows selecting another model', async () => {
+    const { syncStore, spies } = setupChromeMock({
+      initialSync: {
+        engineMode: 'chrome',
+        localServerUrl: 'http://localhost:1234/v1',
+        localModel: '',
+      },
+    });
+
+    render(<App />);
+
+    const localRadio = await screen.findByRole('radio', { name: 'Local Mode (LM Studio)' });
+    fireEvent.click(localRadio);
+
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ engineMode: 'local' });
+    });
+
+    await waitFor(() => {
+      expect(spies.sendMessage).toHaveBeenCalledWith({
+        type: 'LOCAL_LIST_MODELS',
+        serverUrl: 'http://localhost:1234/v1',
+      });
+    });
+
+    const modelSelect = (await screen.findByLabelText('Loaded Model')) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(modelSelect.value).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
+      expect(syncStore.localModel).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
+    });
+
+    // User picks another loaded model
+    fireEvent.change(modelSelect, { target: { value: 'llama-3.2-3b-instruct' } });
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ localModel: 'llama-3.2-3b-instruct' });
+    });
+    expect(syncStore.localModel).toBe('llama-3.2-3b-instruct');
+  });
+
+  it('rejects non-localhost URLs and accepts localhost / 127.0.0.1 updates', async () => {
+    const { syncStore, spies } = setupChromeMock({
+      initialSync: {
+        engineMode: 'local',
+        localServerUrl: 'http://localhost:1234/v1',
+        localModel: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
+      },
+    });
+
+    render(<App />);
+
+    const urlInput = (await screen.findByLabelText('Local Server URL')) as HTMLInputElement;
+    await waitFor(() => {
+      expect(spies.sendMessage).toHaveBeenCalledWith({
+        type: 'LOCAL_LIST_MODELS',
+        serverUrl: 'http://localhost:1234/v1',
+      });
+    });
+
+    spies.set.mockClear();
+    spies.sendMessage.mockClear();
+
+    // Remote URL rejected
+    fireEvent.input(urlInput, { target: { value: 'https://example.com/v1' } });
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Server address must use localhost or 127.0.0.1',
+    );
+    expect(spies.set).not.toHaveBeenCalled();
+
+    // Clicking Test connection refuses to send background message while URL is invalid
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(spies.sendMessage).not.toHaveBeenCalled();
+
+    // Valid 127.0.0.1 URL with trailing slash is normalized, saved, and refreshes models
+    fireEvent.input(urlInput, { target: { value: 'http://127.0.0.1:8080/v1/' } });
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ localServerUrl: 'http://127.0.0.1:8080/v1' });
+    });
+    expect(syncStore.localServerUrl).toBe('http://127.0.0.1:8080/v1');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await waitFor(() => {
+      expect(spies.sendMessage).toHaveBeenCalledWith({
+        type: 'LOCAL_LIST_MODELS',
+        serverUrl: 'http://127.0.0.1:8080/v1',
+      });
+    });
+  });
+
+  it('displays connection test success, model-not-loaded warning, and unreachable error states', async () => {
+    let testResponse: unknown = {
+      ok: true,
+      reachable: true,
+      models: [{ id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' }],
+      selectedModel: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
+      modelLoaded: true,
+    };
+
+    const { spies } = setupChromeMock({
+      initialSync: {
+        engineMode: 'local',
+        localServerUrl: 'http://localhost:1234/v1',
+        localModel: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
+      },
+      onSendMessage: (msg) => {
+        if (msg.type === 'LOCAL_LIST_MODELS') {
+          return {
+            ok: true,
+            models: [{ id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' }],
+          };
+        }
+        if (msg.type === 'LOCAL_TEST_CONNECTION') {
+          return testResponse;
+        }
+        return { ok: false, error: 'Unknown' };
+      },
+    });
+
+    render(<App />);
+
+    const testBtn = await screen.findByRole('button', { name: 'Test connection' });
+    fireEvent.click(testBtn);
+
+    await waitFor(() => {
+      expect(spies.sendMessage).toHaveBeenCalledWith({
+        type: 'LOCAL_TEST_CONNECTION',
+        serverUrl: 'http://localhost:1234/v1',
+        preferredModel: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
+      });
+    });
+    expect(
+      await screen.findByText(/Connected — lmstudio-community\/Qwen3\.5-4B-MLX-4bit is loaded/i),
+    ).toBeTruthy();
+
+    // Reachable, model not loaded warning
+    testResponse = {
+      ok: false,
+      reachable: true,
+      models: [{ id: 'other-model' }],
+      selectedModel: null,
+      modelLoaded: false,
+      error: 'Model "lmstudio-community/Qwen3.5-4B-MLX-4bit" is not loaded on the local server.',
+    };
+    fireEvent.click(testBtn);
+    expect(
+      await screen.findByText(/is not loaded on the local server/i),
+    ).toBeTruthy();
+
+    // Unreachable error
+    testResponse = {
+      ok: false,
+      reachable: false,
+      models: [],
+      selectedModel: null,
+      modelLoaded: false,
+      error: 'Failed to fetch: connection refused',
+    };
+    fireEvent.click(testBtn);
+    expect(await screen.findByText('Failed to fetch: connection refused')).toBeTruthy();
+  });
+
+  it('shows fallback message when local server fails to list models or has none loaded', async () => {
+    let listResponse: unknown = { ok: false, error: 'Connection refused' };
+
+    setupChromeMock({
+      initialSync: {
+        engineMode: 'local',
+        localServerUrl: 'http://localhost:1234/v1',
+      },
+      onSendMessage: (msg) => {
+        if (msg.type === 'LOCAL_LIST_MODELS') {
+          return listResponse;
+        }
+        return { ok: false, error: 'Unknown' };
+      },
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('Connection refused')).toBeTruthy();
+
+    // Now server responds with empty models list on Refresh
+    listResponse = { ok: true, models: [] };
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    expect(
+      await screen.findByText('No models loaded in LM Studio. Load a model and click Refresh.'),
+    ).toBeTruthy();
+  });
+
+  it('changes Qwen Thinking Mode and persists immediately', async () => {
+    const { syncStore, spies } = setupChromeMock({
+      initialSync: {
+        engineMode: 'local',
+        thinkingMode: 'grammar-only',
+      },
+    });
+
+    render(<App />);
+
+    const alwaysRadio = await screen.findByRole('radio', { name: 'Always' });
+    const offRadio = screen.getByRole('radio', { name: 'Off' });
+    const grammarOnlyRadio = screen.getByRole('radio', { name: 'Grammar only' });
+
+    expect(grammarOnlyRadio.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText(/Never thinks before answering/i)).toBeTruthy();
+    expect(screen.getByText(/Thinks only for grammar explanations/i)).toBeTruthy();
+    expect(screen.getByText(/Thinks for translations, word matching, and grammar/i)).toBeTruthy();
+
+    fireEvent.click(alwaysRadio);
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ thinkingMode: 'always' });
+    });
+    expect(syncStore.thinkingMode).toBe('always');
+
+    fireEvent.click(offRadio);
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ thinkingMode: 'off' });
+    });
+    expect(syncStore.thinkingMode).toBe('off');
+  });
+
+  it('toggles grammar explanations and defaults explanation language to browser UI language', async () => {
+    const { syncStore, spies } = setupChromeMock({
+      initialSync: {},
+      uiLanguage: 'ja-JP',
+    });
+
+    render(<App />);
+
+    const grammarSwitch = await screen.findByRole('switch', { name: /Grammar explanations/i });
+    expect(grammarSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByLabelText('Explanation language')).toBeNull();
+
+    // Enable grammar explanations -> Explanation language appears defaulted to 'ja'
+    fireEvent.click(grammarSwitch);
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ grammarEnabled: true });
+    });
+    expect(syncStore.grammarEnabled).toBe(true);
+
+    const explanationSelect = (await screen.findByLabelText(
+      'Explanation language',
+    )) as HTMLSelectElement;
+    expect(explanationSelect.value).toBe('ja');
+
+    // Change explanation language -> persisted immediately
+    fireEvent.change(explanationSelect, { target: { value: 'fr' } });
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ grammarLanguage: 'fr' });
+    });
+    expect(syncStore.grammarLanguage).toBe('fr');
+  });
+});
