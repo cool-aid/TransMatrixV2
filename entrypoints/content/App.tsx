@@ -1,0 +1,591 @@
+import type { JSX } from 'preact';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { DEFAULT_SETTINGS } from '@/lib/constants';
+import type { RuntimeMessage } from '@/lib/messaging/protocol';
+import {
+  TranslationOrchestrator,
+  createTranslationOrchestrator,
+} from '@/lib/pipeline';
+import { loadSettings, saveSettings, subscribeSettings } from '@/lib/settings';
+import type {
+  EngineMode,
+  LanguageCode,
+  Settings,
+  TranslationSessionState,
+} from '@/lib/types';
+import { FloatingTrigger } from './components/FloatingTrigger';
+import { TranslationWindow } from './components/TranslationWindow';
+import {
+  DEFAULT_WINDOW_HEIGHT,
+  DEFAULT_WINDOW_WIDTH,
+  type SelectionRect,
+  VIEWPORT_MARGIN,
+  type ViewportPoint,
+  clampPosition,
+  computeTriggerPosition,
+  computeWindowPosition,
+  getViewportSize,
+} from './positioning';
+import { getSelectionDetails, isNodeInsideContainer } from './selection';
+
+export interface AppProps {
+  orchestrator?: TranslationOrchestrator;
+  shadowHost?: HTMLElement | null;
+}
+
+interface TriggerState {
+  text: string;
+  rect: SelectionRect | null;
+  position: ViewportPoint;
+}
+
+function getIconUrl(): string {
+  try {
+    if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
+      return chrome.runtime.getURL('icon/48.png');
+    }
+  } catch {
+    // Fallback outside extension runtime.
+  }
+  return '/icon/48.png';
+}
+
+/**
+ * Root content-script UI mounted inside the Shadow DOM.
+ * Coordinates selection watching, context-menu triggers, draggable viewport-clamped window,
+ * live settings sync, engine switching, cross-language hover alignment, and grammar explanations.
+ */
+export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps) {
+  const orchestrator = useMemo(
+    () => providedOrchestrator ?? createTranslationOrchestrator(),
+    [providedOrchestrator],
+  );
+  const iconUrl = useMemo(() => getIconUrl(), []);
+
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [trigger, setTrigger] = useState<TriggerState | null>(null);
+  const [windowOpen, setWindowOpen] = useState(false);
+  const [windowPosition, setWindowPosition] = useState<ViewportPoint>({ x: 24, y: 24 });
+  const [sessionState, setSessionState] = useState<TranslationSessionState | null>(null);
+  const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
+  const [copiedRow, setCopiedRow] = useState<string | null>(null);
+  const [collapsedGrammar, setCollapsedGrammar] = useState<Record<string, boolean>>({});
+
+  const mountedRef = useRef(true);
+  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
+  const settingsReadyRef = useRef(false);
+  const loadPromiseRef = useRef<Promise<Settings> | null>(null);
+
+  const windowOpenRef = useRef(false);
+  windowOpenRef.current = windowOpen;
+  const windowPositionRef = useRef<ViewportPoint>(windowPosition);
+  windowPositionRef.current = windowPosition;
+
+  const currentQueryTextRef = useRef('');
+  const requestSeqRef = useRef(0);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const uiRootRef = useRef<HTMLDivElement | null>(null);
+  const windowElRef = useRef<HTMLDivElement | null>(null);
+  const triggerElRef = useRef<HTMLButtonElement | null>(null);
+
+  const dragKindRef = useRef<'pointer' | 'mouse' | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const justDraggedRef = useRef(false);
+
+  const getEffectiveShadowHost = useCallback((): Element | null => {
+    if (shadowHost) return shadowHost;
+    const rootNode = uiRootRef.current?.getRootNode?.();
+    if (typeof ShadowRoot !== 'undefined' && rootNode instanceof ShadowRoot) {
+      return rootNode.host;
+    }
+    return null;
+  }, [shadowHost]);
+
+  const getMeasuredWindowSize = useCallback(() => {
+    const rect = windowElRef.current?.getBoundingClientRect?.();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      return { width: rect.width, height: rect.height };
+    }
+    return { width: DEFAULT_WINDOW_WIDTH, height: DEFAULT_WINDOW_HEIGHT };
+  }, []);
+
+  const isEventInsideUi = useCallback(
+    (event: Event): boolean => {
+      const host = getEffectiveShadowHost();
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+
+      if (windowElRef.current && path.includes(windowElRef.current)) return true;
+      if (triggerElRef.current && path.includes(triggerElRef.current)) return true;
+      if (uiRootRef.current && path.includes(uiRootRef.current)) return true;
+      if (host && (path.includes(host) || event.target === host)) return true;
+
+      const targetNode = event.target instanceof Node ? event.target : null;
+      return (
+        isNodeInsideContainer(targetNode, windowElRef.current) ||
+        isNodeInsideContainer(targetNode, triggerElRef.current) ||
+        isNodeInsideContainer(targetNode, uiRootRef.current) ||
+        isNodeInsideContainer(targetNode, host)
+      );
+    },
+    [getEffectiveShadowHost],
+  );
+
+  // Load initial settings and subscribe to live updates across open tabs.
+  useEffect(() => {
+    mountedRef.current = true;
+
+    const loadInitial = async (): Promise<Settings> => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+          const loaded = await loadSettings();
+          if (mountedRef.current) {
+            settingsRef.current = loaded;
+            settingsReadyRef.current = true;
+            setSettings(loaded);
+          }
+          return loaded;
+        }
+      } catch {
+        // Fallback to defaults if storage is unavailable.
+      }
+      settingsReadyRef.current = true;
+      return settingsRef.current;
+    };
+
+    loadPromiseRef.current = loadInitial();
+
+    let unsubscribe: (() => void) | undefined;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+        unsubscribe = subscribeSettings((updated) => {
+          if (!mountedRef.current) return;
+          settingsRef.current = updated;
+          settingsReadyRef.current = true;
+          setSettings(updated);
+        });
+      }
+    } catch {
+      // Ignore storage subscription errors in unsupported environments.
+    }
+
+    return () => {
+      mountedRef.current = false;
+      unsubscribe?.();
+      dragCleanupRef.current?.();
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+      orchestrator.cancel();
+    };
+  }, [orchestrator]);
+
+  const ensureSettings = useCallback(async (): Promise<Settings> => {
+    if (settingsReadyRef.current) {
+      return settingsRef.current;
+    }
+    if (loadPromiseRef.current) {
+      return await loadPromiseRef.current;
+    }
+    return settingsRef.current;
+  }, []);
+
+  const closeWindow = useCallback(() => {
+    requestSeqRef.current += 1;
+    orchestrator.cancel();
+    setWindowOpen(false);
+    setSessionState(null);
+    setActiveGroupId(null);
+    setCopiedRow(null);
+    setCollapsedGrammar({});
+  }, [orchestrator]);
+
+  const runTranslation = useCallback(
+    async (rawText: string, activeSettings: Settings) => {
+      const requestSeq = ++requestSeqRef.current;
+      currentQueryTextRef.current = rawText;
+
+      try {
+        await orchestrator.translate(rawText, activeSettings, (nextState) => {
+          if (!mountedRef.current || requestSeq !== requestSeqRef.current) {
+            return;
+          }
+          setSessionState(nextState);
+        });
+      } catch {
+        // Orchestrator reports row/session errors through state; ignore unexpected rejections.
+      }
+    },
+    [orchestrator],
+  );
+
+  const openAndTranslate = useCallback(
+    async (rawText: string, anchorRect: SelectionRect | null) => {
+      const requestSeq = ++requestSeqRef.current;
+      currentQueryTextRef.current = rawText;
+
+      setTrigger(null);
+      setSessionState(null);
+      setActiveGroupId(null);
+      setCopiedRow(null);
+      setCollapsedGrammar({});
+      setWindowPosition(
+        computeWindowPosition(anchorRect, getMeasuredWindowSize(), getViewportSize()),
+      );
+      setWindowOpen(true);
+
+      const activeSettings = await ensureSettings();
+      if (!mountedRef.current || requestSeq !== requestSeqRef.current) {
+        return;
+      }
+
+      try {
+        await orchestrator.translate(rawText, activeSettings, (nextState) => {
+          if (!mountedRef.current || requestSeq !== requestSeqRef.current) {
+            return;
+          }
+          setSessionState(nextState);
+        });
+      } catch {
+        // Ignore unexpected pipeline rejection.
+      }
+    },
+    [ensureSettings, getMeasuredWindowSize, orchestrator],
+  );
+
+  // Selection watcher on host document.
+  useEffect(() => {
+    const syncSelection = (fallbackPoint?: ViewportPoint): void => {
+      const ignoreContainer = getEffectiveShadowHost() ?? uiRootRef.current;
+      const details = getSelectionDetails(ignoreContainer);
+
+      if (!details) {
+        setTrigger(null);
+        return;
+      }
+
+      const anchorRect: SelectionRect | null =
+        details.rect ??
+        (fallbackPoint
+          ? {
+              top: fallbackPoint.y,
+              left: fallbackPoint.x,
+              right: fallbackPoint.x,
+              bottom: fallbackPoint.y,
+              width: 0,
+              height: 0,
+            }
+          : null);
+
+      setTrigger({
+        text: details.text,
+        rect: anchorRect,
+        position: computeTriggerPosition(anchorRect, getViewportSize()),
+      });
+    };
+
+    const handleMouseUp = (event: MouseEvent): void => {
+      if (isEventInsideUi(event)) return;
+      syncSelection({ x: event.clientX, y: event.clientY });
+    };
+
+    const handleKeyUp = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') return;
+      if (isEventInsideUi(event)) return;
+      syncSelection();
+    };
+
+    const handleSelectionChange = (): void => {
+      const ignoreContainer = getEffectiveShadowHost() ?? uiRootRef.current;
+      const selection = window.getSelection?.();
+      if (
+        selection &&
+        (isNodeInsideContainer(selection.anchorNode, ignoreContainer) ||
+          isNodeInsideContainer(selection.focusNode, ignoreContainer))
+      ) {
+        return;
+      }
+
+      if (windowOpenRef.current) {
+        const details = getSelectionDetails(ignoreContainer);
+        if (!details) {
+          setTrigger(null);
+        }
+        return;
+      }
+
+      syncSelection();
+    };
+
+    document.addEventListener('mouseup', handleMouseUp);
+    document.addEventListener('keyup', handleKeyUp);
+    document.addEventListener('selectionchange', handleSelectionChange);
+
+    return () => {
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.removeEventListener('keyup', handleKeyUp);
+      document.removeEventListener('selectionchange', handleSelectionChange);
+    };
+  }, [getEffectiveShadowHost, isEventInsideUi]);
+
+  // Context menu runtime message listener (`TRANSLATE_SELECTION`).
+  useEffect(() => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage?.addListener) {
+      return;
+    }
+
+    const handleRuntimeMessage = (message: unknown): void => {
+      if (!message || typeof message !== 'object') return;
+      const msg = message as Partial<RuntimeMessage>;
+      if (
+        msg.type === 'TRANSLATE_SELECTION' &&
+        typeof msg.text === 'string' &&
+        msg.text.trim().length > 0
+      ) {
+        const ignoreContainer = getEffectiveShadowHost() ?? uiRootRef.current;
+        const details = getSelectionDetails(ignoreContainer);
+        void openAndTranslate(msg.text, details?.rect ?? null);
+      }
+    };
+
+    chrome.runtime.onMessage.addListener(handleRuntimeMessage);
+    return () => {
+      chrome.runtime.onMessage?.removeListener?.(handleRuntimeMessage);
+    };
+  }, [getEffectiveShadowHost, openAndTranslate]);
+
+  // Close window on Escape key or outside click/pointerdown, and re-clamp on viewport resize.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && windowOpenRef.current) {
+        event.stopPropagation();
+        closeWindow();
+      }
+    };
+
+    const handleOutsideEvent = (event: Event): void => {
+      if (!windowOpenRef.current || justDraggedRef.current) {
+        return;
+      }
+      if (!isEventInsideUi(event)) {
+        closeWindow();
+      }
+    };
+
+    const handleResize = (): void => {
+      const viewport = getViewportSize();
+      if (windowOpenRef.current) {
+        const size = getMeasuredWindowSize();
+        setWindowPosition((prev) =>
+          clampPosition(prev.x, prev.y, size.width, size.height, viewport, VIEWPORT_MARGIN),
+        );
+      }
+      setTrigger((prev) =>
+        prev
+          ? {
+              ...prev,
+              position: computeTriggerPosition(prev.rect, viewport),
+            }
+          : null,
+      );
+    };
+
+    document.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('pointerdown', handleOutsideEvent, true);
+    document.addEventListener('mousedown', handleOutsideEvent, true);
+    document.addEventListener('click', handleOutsideEvent, true);
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('pointerdown', handleOutsideEvent, true);
+      document.removeEventListener('mousedown', handleOutsideEvent, true);
+      document.removeEventListener('click', handleOutsideEvent, true);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [closeWindow, getMeasuredWindowSize, isEventInsideUi]);
+
+  const startDrag = useCallback(
+    (kind: 'pointer' | 'mouse', clientX: number, clientY: number, target: EventTarget | null) => {
+      if (dragKindRef.current !== null) return;
+      if (target instanceof Element && target.closest('button, a, input, select, textarea')) {
+        return;
+      }
+
+      dragKindRef.current = kind;
+      justDraggedRef.current = true;
+
+      const startX = clientX;
+      const startY = clientY;
+      const origin = windowPositionRef.current;
+      const size = getMeasuredWindowSize();
+
+      const moveEventName = kind === 'pointer' ? 'pointermove' : 'mousemove';
+      const upEventName = kind === 'pointer' ? 'pointerup' : 'mouseup';
+
+      const handleMove = (moveEvent: Event): void => {
+        const ptr = moveEvent as MouseEvent;
+        const nextX = origin.x + (ptr.clientX - startX);
+        const nextY = origin.y + (ptr.clientY - startY);
+        const clamped = clampPosition(
+          nextX,
+          nextY,
+          size.width,
+          size.height,
+          getViewportSize(),
+          VIEWPORT_MARGIN,
+        );
+        setWindowPosition(clamped);
+      };
+
+      const cleanup = (): void => {
+        window.removeEventListener(moveEventName, handleMove);
+        window.removeEventListener(upEventName, handleUp);
+        dragKindRef.current = null;
+        dragCleanupRef.current = null;
+        setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 0);
+      };
+
+      const handleUp = (): void => {
+        cleanup();
+      };
+
+      dragCleanupRef.current = cleanup;
+      window.addEventListener(moveEventName, handleMove);
+      window.addEventListener(upEventName, handleUp);
+    },
+    [getMeasuredWindowSize],
+  );
+
+  const handleStartDragPointer = useCallback(
+    (event: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      startDrag('pointer', event.clientX, event.clientY, event.target);
+    },
+    [startDrag],
+  );
+
+  const handleStartDragMouse = useCallback(
+    (event: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      startDrag('mouse', event.clientX, event.clientY, event.target);
+    },
+    [startDrag],
+  );
+
+  const handleTriggerClick = useCallback(() => {
+    if (!trigger) return;
+    void openAndTranslate(trigger.text, trigger.rect);
+  }, [openAndTranslate, trigger]);
+
+  const handleSwitchEngine = useCallback(() => {
+    const currentEngine = sessionState?.activeEngine ?? settingsRef.current.engineMode;
+    const nextEngine: EngineMode = currentEngine === 'chrome' ? 'local' : 'chrome';
+    const nextSettings: Settings = {
+      ...settingsRef.current,
+      engineMode: nextEngine,
+    };
+
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
+
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+        void saveSettings({ engineMode: nextEngine }).catch(() => undefined);
+      }
+    } catch {
+      // Ignore storage persistence errors.
+    }
+
+    if (currentQueryTextRef.current.trim().length > 0) {
+      void runTranslation(currentQueryTextRef.current, nextSettings);
+    }
+  }, [runTranslation, sessionState?.activeEngine]);
+
+  const handleCopyRow = useCallback((targetLanguage: LanguageCode, text: string) => {
+    if (!text) return;
+
+    try {
+      void Promise.resolve(navigator.clipboard?.writeText?.(text)).catch(() => undefined);
+    } catch {
+      // Ignore clipboard write errors.
+    }
+
+    setCopiedRow(targetLanguage);
+    if (copyTimerRef.current !== null) {
+      clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) {
+        setCopiedRow(null);
+      }
+    }, 1600);
+  }, []);
+
+  const handleExplainGrammar = useCallback(
+    (targetLanguage: LanguageCode) => {
+      setCollapsedGrammar((prev) => ({
+        ...prev,
+        [targetLanguage]: false,
+      }));
+
+      void orchestrator
+        .explainGrammar(targetLanguage, settingsRef.current, (nextState) => {
+          if (mountedRef.current) {
+            setSessionState(nextState);
+          }
+        })
+        .catch(() => undefined);
+    },
+    [orchestrator],
+  );
+
+  const handleToggleGrammarCollapse = useCallback((targetLanguage: LanguageCode) => {
+    setCollapsedGrammar((prev) => ({
+      ...prev,
+      [targetLanguage]: !prev[targetLanguage],
+    }));
+  }, []);
+
+  return (
+    <div ref={uiRootRef} class="tm-root">
+      {trigger && !windowOpen && (
+        <FloatingTrigger
+          buttonRef={(el) => {
+            triggerElRef.current = el;
+          }}
+          position={trigger.position}
+          iconUrl={iconUrl}
+          onTrigger={handleTriggerClick}
+        />
+      )}
+
+      {windowOpen && (
+        <TranslationWindow
+          windowRef={(el) => {
+            windowElRef.current = el;
+          }}
+          position={windowPosition}
+          iconUrl={iconUrl}
+          settings={settings}
+          sessionState={sessionState}
+          activeGroupId={activeGroupId}
+          copiedRow={copiedRow}
+          collapsedGrammar={collapsedGrammar}
+          onClose={closeWindow}
+          onStartDragPointer={handleStartDragPointer}
+          onStartDragMouse={handleStartDragMouse}
+          onSwitchEngine={handleSwitchEngine}
+          onCopyRow={handleCopyRow}
+          onHoverGroup={setActiveGroupId}
+          onExplainGrammar={handleExplainGrammar}
+          onToggleGrammarCollapse={handleToggleGrammarCollapse}
+        />
+      )}
+    </div>
+  );
+}
