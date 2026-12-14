@@ -3,9 +3,13 @@ import {
   GRAMMAR_JSON_SCHEMA,
   buildAlignmentMessages,
   buildGrammarMessages,
+  buildMatchPhraseJsonSchema,
+  buildMatchPhraseMessages,
   buildVerifiedAlignment,
+  buildVerifiedPhraseMatch,
   parseAndValidateAlignmentPayload,
   parseAndValidateGrammarPayload,
+  parseAndValidateMatchPhrasePayload,
   type AlignmentPromptMessage,
 } from '../../alignment';
 import type {
@@ -14,6 +18,7 @@ import type {
   DownloadProgress,
   ExplainGrammarRequest,
   GrammarExplanation,
+  MatchPhraseRequest,
   Reasoner,
 } from '../../types';
 import { createDownloadMonitor, isUsableAvailability } from './shared';
@@ -112,6 +117,43 @@ export class ChromeReasoner implements Reasoner {
         rowTexts[target.language] = target.text;
       }
       return buildVerifiedAlignment(groups, rowTexts);
+    } catch {
+      return null;
+    }
+  }
+
+  async matchPhrase(request: MatchPhraseRequest): Promise<AlignmentResult | null> {
+    const otherRows = request.rows.filter((row) => row.rowKey !== request.selectedRowKey);
+    if (!request.selectedText.trim() || otherRows.length === 0 || request.signal?.aborted) {
+      return null;
+    }
+
+    const messages = buildMatchPhraseMessages(request);
+    const schema = buildMatchPhraseJsonSchema(otherRows.map((row) => row.rowKey));
+    const rawOutput = await this.runStructuredPrompt(messages, schema, {
+      signal: request.signal,
+      onProgress: request.onProgress,
+    });
+    if (rawOutput === null) {
+      return null;
+    }
+
+    try {
+      const rawMatches = parseAndValidateMatchPhrasePayload(rawOutput);
+      const rowTexts: Record<string, string> = {};
+      for (const row of request.rows) {
+        rowTexts[row.rowKey] = row.text;
+      }
+      return buildVerifiedPhraseMatch(
+        {
+          rowKey: request.selectedRowKey,
+          start: request.selectedStart,
+          end: request.selectedEnd,
+          text: request.selectedText,
+        },
+        rawMatches,
+        rowTexts,
+      );
     } catch {
       return null;
     }

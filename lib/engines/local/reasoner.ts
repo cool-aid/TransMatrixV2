@@ -3,9 +3,13 @@ import {
   buildAlignmentJsonSchema,
   buildAlignmentMessages,
   buildGrammarMessages,
+  buildMatchPhraseJsonSchema,
+  buildMatchPhraseMessages,
   buildVerifiedAlignment,
+  buildVerifiedPhraseMatch,
   parseAndValidateAlignmentPayload,
   parseAndValidateGrammarPayload,
+  parseAndValidateMatchPhrasePayload,
 } from '@/lib/alignment';
 import type { LocalChatMessage, LocalJsonSchemaFormat } from '@/lib/messaging/protocol';
 import type {
@@ -13,6 +17,7 @@ import type {
   AlignmentResult,
   ExplainGrammarRequest,
   GrammarExplanation,
+  MatchPhraseRequest,
   Reasoner,
 } from '@/lib/types';
 import { streamChatCompletionViaBackground, testConnectionViaBackground } from './proxyClient';
@@ -133,6 +138,56 @@ export class LocalReasoner implements Reasoner {
         rowTexts[target.language] = target.text;
       }
       return buildVerifiedAlignment(groups, rowTexts);
+    } catch {
+      return null;
+    }
+  }
+
+  async matchPhrase(request: MatchPhraseRequest): Promise<AlignmentResult | null> {
+    const otherRows = request.rows.filter((row) => row.rowKey !== request.selectedRowKey);
+    if (!request.selectedText.trim() || otherRows.length === 0 || request.signal?.aborted) {
+      return null;
+    }
+
+    const messages = buildMatchPhraseMessages(request);
+    const schema = buildMatchPhraseJsonSchema(otherRows.map((row) => row.rowKey));
+
+    const rawOutput = await this.runStructuredStream(
+      messages,
+      {
+        type: 'json_schema',
+        json_schema: {
+          name: 'phrase_match',
+          strict: true,
+          schema,
+        },
+      },
+      {
+        signal: request.signal,
+        onThinking: request.onThinking,
+      },
+    );
+
+    if (rawOutput === null) {
+      return null;
+    }
+
+    try {
+      const rawMatches = parseAndValidateMatchPhrasePayload(rawOutput);
+      const rowTexts: Record<string, string> = {};
+      for (const row of request.rows) {
+        rowTexts[row.rowKey] = row.text;
+      }
+      return buildVerifiedPhraseMatch(
+        {
+          rowKey: request.selectedRowKey,
+          start: request.selectedStart,
+          end: request.selectedEnd,
+          text: request.selectedText,
+        },
+        rawMatches,
+        rowTexts,
+      );
     } catch {
       return null;
     }

@@ -615,3 +615,66 @@ export function buildVerifiedAlignment(
     rows,
   };
 }
+
+/**
+ * Verifies on-demand single-phrase matches returned by the reasoner against each target row,
+ * preserving the user's exact selected span in `selected.rowKey`.
+ * Returns `null` if no other row verified a matching span.
+ */
+export function buildVerifiedPhraseMatch(
+  selected: { rowKey: string; start: number; end: number; text: string },
+  rawMatches: Record<string, string>,
+  rowTexts: Record<string, string>,
+): AlignmentResult | null {
+  const selectedRowText = rowTexts[selected.rowKey];
+  if (
+    typeof selectedRowText !== 'string' ||
+    selected.start < 0 ||
+    selected.end > selectedRowText.length ||
+    selected.start >= selected.end
+  ) {
+    return null;
+  }
+
+  const rows: Record<string, VerifiedRowAlignment | null> = {};
+  const phrases: Record<string, string> = {
+    [selected.rowKey]: selectedRowText.slice(selected.start, selected.end),
+  };
+
+  rows[selected.rowKey] = {
+    rowKey: selected.rowKey,
+    spans: [
+      {
+        groupId: 1,
+        start: selected.start,
+        end: selected.end,
+        text: selectedRowText.slice(selected.start, selected.end),
+      },
+    ],
+  };
+
+  let matchedOtherRows = 0;
+  for (const [rowKey, rowText] of Object.entries(rowTexts)) {
+    if (rowKey === selected.rowKey) continue;
+    const matchText = rawMatches[rowKey];
+    if (typeof matchText !== 'string' || matchText.trim().length === 0) {
+      rows[rowKey] = null;
+      continue;
+    }
+    const verified = verifyRowAlignment(rowText, [{ groupId: 1, text: matchText }], rowKey);
+    rows[rowKey] = verified;
+    if (verified && verified.spans.length > 0) {
+      matchedOtherRows += 1;
+      phrases[rowKey] = verified.spans[0]?.text ?? matchText;
+    }
+  }
+
+  if (matchedOtherRows === 0) {
+    return null;
+  }
+
+  return {
+    groups: [{ groupId: 1, phrases }],
+    rows,
+  };
+}

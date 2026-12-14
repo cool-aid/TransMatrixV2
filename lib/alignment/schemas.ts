@@ -42,6 +42,36 @@ export const ALIGNMENT_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 /**
+ * Builds a compact JSON Schema for on-demand single-phrase matching across the other rows.
+ * Only requests matching substrings for the non-selected rows to minimize tokens and latency.
+ */
+export function buildMatchPhraseJsonSchema(
+  otherRowKeys: readonly string[],
+): Record<string, unknown> {
+  const uniqueKeys = Array.from(new Set(otherRowKeys)).filter((key) => key.trim().length > 0);
+  const matchProperties: Record<string, unknown> = {};
+  for (const key of uniqueKeys) {
+    matchProperties[key] = { type: 'string' };
+  }
+
+  return {
+    type: 'object',
+    description:
+      'Exact corresponding verbatim phrase substring in each of the other language rows for the selected phrase.',
+    properties: {
+      matches: {
+        type: 'object',
+        properties: matchProperties,
+        required: uniqueKeys,
+        additionalProperties: false,
+      },
+    },
+    required: ['matches'],
+    additionalProperties: false,
+  };
+}
+
+/**
  * Builds an alignment JSON Schema specialized to exact target language keys
  * (helpful for strict OpenAI-compatible servers that require enumerated properties).
  */

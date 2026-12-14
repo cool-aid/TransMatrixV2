@@ -320,12 +320,12 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
 
       const systemText = body.messages[0]?.content ?? '';
 
-      if (body.response_format?.json_schema?.name === 'phrase_alignment') {
+      if (body.response_format?.json_schema?.name === 'phrase_match') {
         return new Response(
           createSseStream([
             `data: {"choices":[{"delta":{"content":${JSON.stringify(
               JSON.stringify({
-                groups: [{ groupId: 1, phrases: { source: 'Hello', zh: '你好' } }],
+                matches: { zh: '你好' },
               }),
             )}}}]}\n\n`,
             'data: [DONE]\n\n',
@@ -389,8 +389,17 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(localState.modelName).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
     expect(localState.notices).toEqual([]);
     expect(localState.rows[0]).toMatchObject({ status: 'done', text: '你好' });
-    expect(localState.alignmentStatus).toBe('done');
-    expect(localState.alignment?.rows.zh?.spans[0]).toMatchObject({
+    // Alignment stays idle until the user explicitly selects words to match
+    expect(localState.alignmentStatus).toBe('idle');
+    expect(localState.alignment).toBeNull();
+
+    const matchStates: TranslationSessionState[] = [];
+    await orchestrator.matchPhrase(
+      { rowKey: 'source', text: 'Hello', start: 0, end: 5 },
+      (s) => matchStates.push(s),
+    );
+    expect(matchStates.at(-1)?.alignmentStatus).toBe('done');
+    expect(matchStates.at(-1)?.alignment?.rows.zh?.spans[0]).toMatchObject({
       groupId: 1,
       start: 0,
       end: 2,
@@ -472,9 +481,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(grammarStates.at(-1)?.sourceGrammar.status).toBe('error');
   });
 
-  it('runs background alignment after translations, populates verified spans, and quietly skips unverified rows', async () => {
-    let translationsCompletedBeforeAlign = false;
-
+  it('runs on-demand phrase matching only when words are selected and quietly skips unverified rows', async () => {
     vi.stubGlobal('Translator', {
       availability: vi.fn(async () => 'available'),
       create: vi.fn(async ({ targetLanguage }: { targetLanguage: string }) => ({
@@ -483,23 +490,15 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       })),
     });
 
-    const promptSpy = vi.fn(async () => {
-      // Confirm translations finished before alignment started
-      expect(translationsCompletedBeforeAlign).toBe(true);
-      return JSON.stringify({
-        groups: [
-          {
-            groupId: 1,
-            phrases: {
-              source: 'Good morning',
-              zh: '早上好',
-              // Intentionally hallucinated Japanese phrase that is NOT in 'おはようございます'
-              ja: 'こんばんは',
-            },
-          },
-        ],
-      });
-    });
+    const promptSpy = vi.fn(async () =>
+      JSON.stringify({
+        matches: {
+          zh: '早上好',
+          // Intentionally hallucinated Japanese phrase that is NOT in 'おはようございます'
+          ja: 'こんばんは',
+        },
+      }),
+    );
 
     vi.stubGlobal('LanguageModel', {
       availability: vi.fn(async () => 'available'),
@@ -510,27 +509,38 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     });
 
     const orchestrator = createTranslationOrchestrator();
-    const snapshots: TranslationSessionState[] = [];
     const finalState = await orchestrator.translate(
       'Good morning',
       createSettings({ sourceLanguage: 'en', targetLanguages: ['zh', 'ja'] }),
-      (s) => {
-        snapshots.push(s);
-        if (
-          s.alignmentStatus === 'idle' &&
-          s.rows.every((r) => r.status === 'done')
-        ) {
-          translationsCompletedBeforeAlign = true;
-        }
-      },
+      () => undefined,
+    );
+
+    // No background alignment call is made during translate()
+    expect(promptSpy).toHaveBeenCalledTimes(0);
+    expect(finalState.alignmentStatus).toBe('idle');
+    expect(finalState.alignment).toBeNull();
+
+    // Invoked on demand when the user selects words in a row
+    const matchSnapshots: TranslationSessionState[] = [];
+    await orchestrator.matchPhrase(
+      { rowKey: 'source', text: 'Good morning', start: 0, end: 12 },
+      (s) => matchSnapshots.push(s),
     );
 
     expect(promptSpy).toHaveBeenCalledTimes(1);
-    expect(snapshots.some((s) => s.alignmentStatus === 'loading')).toBe(true);
-    expect(finalState.alignmentStatus).toBe('done');
-    expect(finalState.alignment?.rows.source?.spans).toHaveLength(1);
-    expect(finalState.alignment?.rows.zh?.spans[0]?.text).toBe('早上好');
-    expect(finalState.alignment?.rows.ja).toBeNull();
+    expect(matchSnapshots.some((s) => s.alignmentStatus === 'loading')).toBe(true);
+    const matched = matchSnapshots.at(-1);
+    expect(matched?.alignmentStatus).toBe('done');
+    expect(matched?.alignment?.rows.source?.spans).toHaveLength(1);
+    expect(matched?.alignment?.rows.zh?.spans[0]?.text).toBe('早上好');
+    expect(matched?.alignment?.rows.ja).toBeNull();
+
+    // Selecting the same phrase again hits the per-session match cache
+    await orchestrator.matchPhrase(
+      { rowKey: 'source', text: 'Good morning', start: 0, end: 12 },
+      () => undefined,
+    );
+    expect(promptSpy).toHaveBeenCalledTimes(1);
   });
 
   it('caches grammar explanations per (sourceLanguage, explanationLanguage) and tracks thinking state', async () => {
@@ -578,18 +588,18 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     });
 
     await orchestrator.translate('Hello world', settings, () => undefined);
-    expect(promptSpy).toHaveBeenCalledTimes(1); // alignment only
+    expect(promptSpy).toHaveBeenCalledTimes(0);
 
     const states1: TranslationSessionState[] = [];
     await orchestrator.explainGrammar(settings, (s) => states1.push(s));
-    expect(promptSpy).toHaveBeenCalledTimes(2);
+    expect(promptSpy).toHaveBeenCalledTimes(1);
     expect(states1[0]?.sourceGrammar.status).toBe('loading');
     expect(states1.at(-1)?.sourceGrammar.status).toBe('done');
 
     // Second call with same grammarLanguage hits cache without calling LanguageModel
     const states2: TranslationSessionState[] = [];
     await orchestrator.explainGrammar(settings, (s) => states2.push(s));
-    expect(promptSpy).toHaveBeenCalledTimes(2);
+    expect(promptSpy).toHaveBeenCalledTimes(1);
     expect(states2.at(-1)?.sourceGrammar.status).toBe('done');
 
     // Changing grammarLanguage triggers a fresh LanguageModel call
@@ -597,7 +607,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       createSettings({ ...settings, grammarLanguage: 'zh' }),
       () => undefined,
     );
-    expect(promptSpy).toHaveBeenCalledTimes(3);
+    expect(promptSpy).toHaveBeenCalledTimes(2);
   });
 
   it('hits session cache immediately without re-invoking engines and isolates by engine, languages, and text', async () => {
@@ -635,17 +645,17 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(first.fromCache).toBe(false);
     expect(detectSpy).toHaveBeenCalledTimes(1);
     expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
-    expect(alignPromptSpy).toHaveBeenCalledTimes(1);
+    expect(alignPromptSpy).toHaveBeenCalledTimes(0);
 
     // Identical request hits cache immediately without calling any engine
     const second = await orchestrator.translate('Hello', chromeSettings, () => undefined);
     expect(second.fromCache).toBe(true);
     expect(second.detectedSourceLanguage).toBe('en');
     expect(second.rows[0]?.text).toBe('CHR:Hello');
-    expect(second.alignmentStatus).toBe('done');
+    expect(second.alignmentStatus).toBe('idle');
     expect(detectSpy).toHaveBeenCalledTimes(1);
     expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
-    expect(alignPromptSpy).toHaveBeenCalledTimes(1);
+    expect(alignPromptSpy).toHaveBeenCalledTimes(0);
 
     // Different target language misses cache
     await orchestrator.translate(
@@ -933,13 +943,13 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
         response_format?: { json_schema?: { name: string } };
       };
 
-      if (body.response_format?.json_schema?.name === 'phrase_alignment') {
-        usedModels.push({ task: 'align', model: body.model });
+      if (body.response_format?.json_schema?.name === 'phrase_match') {
+        usedModels.push({ task: 'match', model: body.model });
         return new Response(
           createSseStream([
             `data: {"choices":[{"delta":{"content":${JSON.stringify(
               JSON.stringify({
-                groups: [{ groupId: 1, phrases: { source: 'Hello', zh: '你好' } }],
+                matches: { zh: '你好' },
               }),
             )}}}]}\n\n`,
             'data: [DONE]\n\n',
@@ -975,10 +985,17 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(state.activeEngine).toBe('local');
     expect(state.modelName).toBe('translategemma-12b-it');
     expect(state.rows[0]).toMatchObject({ status: 'done', text: '你好' });
-    expect(state.alignmentStatus).toBe('done');
+    expect(state.alignmentStatus).toBe('idle');
+
+    const matchStates: TranslationSessionState[] = [];
+    await orchestrator.matchPhrase(
+      { rowKey: 'source', text: 'Hello', start: 0, end: 5 },
+      (s) => matchStates.push(s),
+    );
+    expect(matchStates.at(-1)?.alignmentStatus).toBe('done');
     expect(usedModels).toEqual([
       { task: 'translate', model: 'translategemma-12b-it' },
-      { task: 'align', model: 'qwen2.5-7b-instruct-uncensored' },
+      { task: 'match', model: 'qwen2.5-7b-instruct-uncensored' },
     ]);
   });
 
@@ -1033,7 +1050,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
 
     expect(detectSpy).toHaveBeenCalledTimes(1);
     expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
-    expect(promptSpy).toHaveBeenCalledTimes(2);
+    expect(promptSpy).toHaveBeenCalledTimes(1);
 
     // Wait for fire-and-forget SESSION_CACHE_SET microtasks to settle
     await Promise.resolve();
@@ -1046,13 +1063,13 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(tab2Result.fromCache).toBe(true);
     expect(tab2Result.detectedSourceLanguage).toBe('en');
     expect(tab2Result.rows[0]?.text).toBe('CHR:Cross tab');
-    expect(tab2Result.alignmentStatus).toBe('done');
+    expect(tab2Result.alignmentStatus).toBe('idle');
     expect(tab2Result.sourceGrammar.status).toBe('done');
 
     // No model APIs were re-invoked in tab 2
     expect(detectSpy).toHaveBeenCalledTimes(1);
     expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
-    expect(promptSpy).toHaveBeenCalledTimes(2);
+    expect(promptSpy).toHaveBeenCalledTimes(1);
   });
 
   it('bounds concurrent local target translations and skips alignment above MAX_ALIGNMENT_TOTAL_CHARS', async () => {
@@ -1111,7 +1128,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(maxInFlightTranslations).toBeLessThanOrEqual(LOCAL_MAX_CONCURRENT_TRANSLATIONS);
     expect(finalState.rows.every((r) => r.status === 'done')).toBe(true);
     expect(alignCalls).toBe(0);
-    expect(finalState.alignmentStatus).toBe('unavailable');
+    expect(finalState.alignmentStatus).toBe('idle');
     expect(finalState.alignment).toBeNull();
   });
 

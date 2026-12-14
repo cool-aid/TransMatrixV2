@@ -7,7 +7,6 @@ import {
 } from '@/lib/cache';
 import {
   LOCAL_MAX_CONCURRENT_TRANSLATIONS,
-  MAX_ALIGNMENT_TOTAL_CHARS,
   MAX_SELECTION_LENGTH,
   SUPPORTED_LANGUAGES,
 } from '@/lib/constants';
@@ -17,11 +16,13 @@ import type {
   SessionCacheGetResponse,
 } from '@/lib/messaging/protocol';
 import type {
-  AlignTargetInput,
+  AlignmentResult,
   DownloadProgress,
   EngineMode,
   EngineResolution,
   LanguageCode,
+  MatchPhraseRowInput,
+  SelectedPhraseInput,
   Settings,
   TranslationRowState,
   TranslationSessionState,
@@ -176,10 +177,12 @@ export class TranslationOrchestrator {
   private readonly registry: EngineRegistry;
 
   private activeController: AbortController | null = null;
+  private matchController: AbortController | null = null;
   private activeSessionId: string | null = null;
   private activeCacheKey: string | null = null;
   private activeResolution: EngineResolution | null = null;
   private currentState: TranslationSessionState | null = null;
+  private phraseMatchCache = new Map<string, AlignmentResult | null>();
 
   constructor(options: TranslationOrchestratorOptions = {}) {
     this.cache = options.cache ?? new SessionCache();
@@ -192,6 +195,10 @@ export class TranslationOrchestrator {
 
   cancel(): void {
     this.activeSessionId = null;
+    if (this.matchController) {
+      this.matchController.abort();
+      this.matchController = null;
+    }
     if (this.activeController) {
       this.activeController.abort();
       this.activeController = null;
@@ -218,6 +225,7 @@ export class TranslationOrchestrator {
     this.activeSessionId = sessionId;
     this.activeCacheKey = null;
     this.activeResolution = null;
+    this.phraseMatchCache = new Map();
 
     const isCurrentSession = (): boolean =>
       this.activeSessionId === sessionId && !signal.aborted;
@@ -357,9 +365,9 @@ export class TranslationOrchestrator {
         : undefined;
       state.detectedSourceLanguage = resolvedSource;
       state.fromCache = true;
-      state.alignment = effectiveCachedTargets.length > 0 ? cached.alignmentResult : null;
+      state.alignment = null;
       state.alignmentStatus =
-        effectiveCachedTargets.length > 0 && cached.alignmentResult ? 'done' : 'unavailable';
+        effectiveCachedTargets.length > 0 && resolution.reasoner ? 'idle' : 'unavailable';
       state.sourceGrammar = cachedSourceGrammar
         ? { status: 'done', data: cachedSourceGrammar }
         : { status: 'idle' };
@@ -590,73 +598,156 @@ export class TranslationOrchestrator {
       });
     }
 
-    // Run background phrase alignment after translations finish for rows that succeeded,
-    // skipping very long combined payloads to stay within compact model context limits.
-    const succeededTargets: AlignTargetInput[] = state.rows
-      .filter((row) => row.status === 'done' && row.text.trim().length > 0)
-      .map((row) => ({ language: row.targetLanguage, text: row.text }));
-
-    const totalAlignmentChars =
-      truncated.text.length + succeededTargets.reduce((sum, t) => sum + t.text.length, 0);
-
-    if (
-      !resolution.reasoner ||
-      succeededTargets.length === 0 ||
-      totalAlignmentChars > MAX_ALIGNMENT_TOTAL_CHARS
-    ) {
-      state.alignmentStatus = 'unavailable';
-      state.alignment = null;
-      emit(state);
-      return cloneSessionState(state);
-    }
-
-    state.alignmentStatus = 'loading';
-    emit(state);
-
-    let alignmentResult = null;
-    try {
-      alignmentResult = await raceWithAbort(
-        resolution.reasoner.align({
-          sourceLanguage,
-          sourceText: truncated.text,
-          targets: succeededTargets,
-          signal,
-          onThinking: (isThinking) => {
-            if (!isCurrentSession()) return;
-            if (state.alignmentStatus === 'done' || state.alignmentStatus === 'unavailable') return;
-            state.alignmentStatus = isThinking ? 'thinking' : 'loading';
-            emit(state);
-          },
-          onProgress: (progress) => {
-            if (!isCurrentSession()) return;
-            state.downloadProgress = progress;
-            emit(state);
-          },
-        }),
-        signal,
-      );
-    } catch {
-      alignmentResult = null;
-    }
-
-    if (!isCurrentSession()) {
-      return cloneSessionState(this.currentState ?? state);
-    }
-
-    state.downloadProgress = undefined;
-
-    if (alignmentResult) {
-      state.alignment = alignmentResult;
-      state.alignmentStatus = 'done';
-      this.cache.setAlignmentResult(cacheKey, alignmentResult);
-      writeBackgroundSessionCache(cacheKey, { alignmentResult });
-    } else {
-      state.alignment = null;
-      state.alignmentStatus = 'unavailable';
-    }
+    // Phrase matching is now strictly on-demand when the user selects words in a row
+    // (via `matchPhrase`), avoiding unnecessary background LLM calls after every translation.
+    const hasMatchableTargets = state.rows.some(
+      (row) => row.status === 'done' && row.text.trim().length > 0,
+    );
+    state.alignment = null;
+    state.alignmentStatus =
+      resolution.reasoner && hasMatchableTargets ? 'idle' : 'unavailable';
 
     emit(state);
     return cloneSessionState(state);
+  }
+
+  clearPhraseMatch(onStateChange: (state: TranslationSessionState) => void): void {
+    if (this.matchController) {
+      this.matchController.abort();
+      this.matchController = null;
+    }
+    const state = this.currentState;
+    if (!state) return;
+    state.alignment = null;
+    state.alignmentStatus = state.reasonerAvailable ? 'idle' : 'unavailable';
+    onStateChange(cloneSessionState(state));
+  }
+
+  async matchPhrase(
+    selection: SelectedPhraseInput,
+    onStateChange: (state: TranslationSessionState) => void,
+  ): Promise<void> {
+    const state = this.currentState;
+    const resolution = this.activeResolution;
+    const sessionId = this.activeSessionId;
+    const sessionSignal = this.activeController?.signal;
+
+    if (!state || !resolution || !sessionId || sessionSignal?.aborted) {
+      return;
+    }
+
+    const reasoner = resolution.reasoner;
+    const sourceLanguage = state.detectedSourceLanguage;
+    if (!reasoner || !sourceLanguage) {
+      return;
+    }
+
+    const trimmedText = selection.text.trim();
+    if (!trimmedText) {
+      return;
+    }
+
+    const rows: MatchPhraseRowInput[] = [
+      { rowKey: 'source', language: sourceLanguage, text: state.sourceText },
+      ...state.rows
+        .filter((row) => row.status === 'done' && row.text.trim().length > 0)
+        .map((row) => ({
+          rowKey: row.targetLanguage,
+          language: row.targetLanguage,
+          text: row.text,
+        })),
+    ];
+
+    const selectedRow = rows.find((row) => row.rowKey === selection.rowKey);
+    if (!selectedRow || rows.length < 2) {
+      return;
+    }
+
+    if (this.matchController) {
+      this.matchController.abort();
+    }
+    const matchController = new AbortController();
+    this.matchController = matchController;
+
+    const isCurrentMatch = (): boolean =>
+      this.activeSessionId === sessionId &&
+      this.matchController === matchController &&
+      !sessionSignal?.aborted &&
+      !matchController.signal.aborted;
+
+    const emit = (): void => {
+      if (!isCurrentMatch()) return;
+      onStateChange(cloneSessionState(state));
+    };
+
+    const cacheKey = `${selection.rowKey}:${selection.start}:${selection.end}:${trimmedText}`;
+    if (this.phraseMatchCache.has(cacheKey)) {
+      const cached = this.phraseMatchCache.get(cacheKey) ?? null;
+      state.alignment = cached;
+      state.alignmentStatus = cached ? 'done' : 'idle';
+      emit();
+      return;
+    }
+
+    // Highlight the user's selected span immediately while matching other rows.
+    const selectedSlice = selectedRow.text.slice(selection.start, selection.end) || trimmedText;
+    state.alignment = {
+      groups: [{ groupId: 1, phrases: { [selection.rowKey]: selectedSlice } }],
+      rows: {
+        [selection.rowKey]: {
+          rowKey: selection.rowKey,
+          spans: [
+            {
+              groupId: 1,
+              start: selection.start,
+              end: selection.end,
+              text: selectedSlice,
+            },
+          ],
+        },
+      },
+    };
+    state.alignmentStatus = 'loading';
+    emit();
+
+    let result: AlignmentResult | null = null;
+    try {
+      result = await raceWithAbort(
+        reasoner.matchPhrase({
+          selectedRowKey: selection.rowKey,
+          selectedLanguage: selectedRow.language,
+          selectedText: selectedSlice,
+          selectedStart: selection.start,
+          selectedEnd: selection.end,
+          rows,
+          signal: matchController.signal,
+          onThinking: (isThinking) => {
+            if (!isCurrentMatch()) return;
+            if (state.alignmentStatus === 'done' || state.alignmentStatus === 'unavailable') return;
+            state.alignmentStatus = isThinking ? 'thinking' : 'loading';
+            emit();
+          },
+          onProgress: (progress) => {
+            if (!isCurrentMatch()) return;
+            state.downloadProgress = progress;
+            emit();
+          },
+        }),
+        matchController.signal,
+      );
+    } catch {
+      result = null;
+    }
+
+    if (!isCurrentMatch()) {
+      return;
+    }
+
+    state.downloadProgress = undefined;
+    this.phraseMatchCache.set(cacheKey, result);
+    state.alignment = result;
+    state.alignmentStatus = result ? 'done' : 'idle';
+    emit();
   }
 
   async explainGrammar(

@@ -5,9 +5,13 @@ import {
   buildAlignmentJsonSchema,
   buildAlignmentMessages,
   buildGrammarMessages,
+  buildMatchPhraseJsonSchema,
+  buildMatchPhraseMessages,
   buildVerifiedAlignment,
+  buildVerifiedPhraseMatch,
   parseAndValidateAlignmentPayload,
   parseAndValidateGrammarPayload,
+  parseAndValidateMatchPhrasePayload,
   verifyRowAlignment,
 } from './index';
 
@@ -442,5 +446,46 @@ describe('lib/alignment span verification', () => {
       { groupId: 1, start: 0, end: 8, text: '幸亏有源英的存在' },
     ]);
     expect(result.groups.map((g) => g.groupId)).toEqual([1]);
+  });
+
+  it('builds and verifies on-demand single-phrase match payloads across rows', () => {
+    const schema = buildMatchPhraseJsonSchema(['zh', 'ja']);
+    const matchesSchema = (schema.properties as Record<string, unknown>).matches as Record<
+      string,
+      unknown
+    >;
+    expect(matchesSchema.required).toEqual(['zh', 'ja']);
+
+    const messages = buildMatchPhraseMessages({
+      selectedRowKey: 'source',
+      selectedLanguage: 'ko',
+      selectedText: '관심이 없기도 했지만',
+      selectedStart: 19,
+      selectedEnd: 30,
+      rows: [
+        { rowKey: 'source', language: 'ko', text: '원래도 축제니 주점이니 하는 것에 관심이 없기도 했지만' },
+        { rowKey: 'zh', language: 'zh', text: '原本对派对酒吧之类的东西就没什么兴趣' },
+        { rowKey: 'ja', language: 'ja', text: 'イベントやバーに興味がなかったとしても' },
+      ],
+    });
+    expect(messages[1]?.content).toContain('관심이 없기도 했지만');
+
+    const rawMatches = parseAndValidateMatchPhrasePayload(
+      JSON.stringify({
+        matches: { zh: '没什么兴趣', ja: '興味がなかったとしても' },
+      }),
+    );
+    const verified = buildVerifiedPhraseMatch(
+      { rowKey: 'source', start: 19, end: 30, text: '관심이 없기도 했지만' },
+      rawMatches,
+      {
+        source: '원래도 축제니 주점이니 하는 것에 관심이 없기도 했지만',
+        zh: '原本对派对酒吧之类的东西就没什么兴趣',
+        ja: 'イベントやバーに興味がなかったとしても',
+      },
+    );
+    expect(verified?.rows.source?.spans[0]?.text).toBe('관심이 없기도 했지만');
+    expect(verified?.rows.zh?.spans[0]?.text).toBe('没什么兴趣');
+    expect(verified?.rows.ja?.spans[0]?.text).toBe('興味がなかったとしても');
   });
 });

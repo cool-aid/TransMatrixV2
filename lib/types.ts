@@ -145,6 +145,31 @@ export interface AlignRequest {
   onProgress?: (progress: DownloadProgress) => void;
 }
 
+export interface MatchPhraseRowInput {
+  rowKey: string;
+  language: LanguageCode;
+  text: string;
+}
+
+export interface MatchPhraseRequest {
+  selectedRowKey: string;
+  selectedLanguage: LanguageCode;
+  selectedText: string;
+  selectedStart: number;
+  selectedEnd: number;
+  rows: MatchPhraseRowInput[];
+  signal?: AbortSignal;
+  onThinking?: (isThinking: boolean) => void;
+  onProgress?: (progress: DownloadProgress) => void;
+}
+
+export interface SelectedPhraseInput {
+  rowKey: string;
+  text: string;
+  start: number;
+  end: number;
+}
+
 export interface ExplainGrammarRequest {
   sourceLanguage: LanguageCode;
   sourceText: string;
@@ -159,6 +184,7 @@ export interface Reasoner {
   readonly modelName?: string;
   isAvailable(): Promise<boolean>;
   align(request: AlignRequest): Promise<AlignmentResult | null>;
+  matchPhrase(request: MatchPhraseRequest): Promise<AlignmentResult | null>;
   explainGrammar(request: ExplainGrammarRequest): Promise<GrammarExplanation | null>;
 }
 

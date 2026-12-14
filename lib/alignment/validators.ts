@@ -161,6 +161,37 @@ export function parseAndValidateAlignmentPayload(raw: unknown): AlignedPhrase[] 
 }
 
 /**
+ * Strictly parses and validates an on-demand single-phrase match payload (`{ matches: Record<string, string> }`).
+ * Empty strings are omitted so unmatched rows quietly skip highlighting.
+ */
+export function parseAndValidateMatchPhrasePayload(raw: unknown): Record<string, string> {
+  const parsed = parseJsonInput(raw, 'phrase match');
+  if (!isPlainRecord(parsed)) {
+    throw new Error('Invalid phrase match payload: root must be a JSON object');
+  }
+
+  const { matches } = parsed;
+  if (!isPlainRecord(matches)) {
+    throw new Error('Invalid phrase match payload: "matches" must be an object');
+  }
+
+  const normalized: Record<string, string> = {};
+  for (const [key, value] of Object.entries(matches)) {
+    if (key.trim().length === 0) {
+      throw new Error('Invalid phrase match payload: matches has an empty key');
+    }
+    if (typeof value !== 'string') {
+      throw new Error(`Invalid phrase match payload: matches["${key}"] must be a string`);
+    }
+    if (value.trim().length > 0) {
+      normalized[key] = value;
+    }
+  }
+
+  return normalized;
+}
+
+/**
  * Strictly parses and validates a grammar explanation payload (`{ points: GrammarPoint[] }`).
  * Throws an Error on malformed JSON, missing fields, wrong types, or empty/invalid arrays.
  */
