@@ -22,7 +22,9 @@ export interface LocalChatCompletionRequest {
   serverUrl: string;
   model: string;
   messages: LocalChatMessage[];
-  enableThinking: boolean;
+  /** When set, sends a raw `/completions` request (e.g. for TranslateGemma) instead of `/chat/completions`. */
+  rawPrompt?: string;
+  stop?: string[];
   responseFormat?: LocalJsonSchemaFormat;
 }
 

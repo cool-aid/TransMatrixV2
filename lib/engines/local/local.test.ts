@@ -7,7 +7,6 @@ import {
   listModelsViaBackground,
   LocalTranslator,
   selectDefaultModel,
-  shouldEnableThinking,
   streamChatCompletionViaBackground,
   streamLocalChatCompletion,
   stripThinkingBlocks,
@@ -157,15 +156,18 @@ describe('httpClient', () => {
     vi.unstubAllGlobals();
   });
 
-  it('selects qwen3.5-4b by default, else first model, else null', () => {
+  it('selects the first non-embedding model by default, else first model, else null', () => {
     expect(selectDefaultModel([])).toBeNull();
     expect(selectDefaultModel([{ id: 'llama-3.2' }, { id: 'mistral-7b' }])).toBe('llama-3.2');
     expect(
       selectDefaultModel([
-        { id: 'llama-3.2' },
-        { id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' },
+        { id: 'text-embedding-nomic-embed-text-v1.5' },
+        { id: 'qwen2.5-7b-instruct-uncensored' },
       ]),
-    ).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
+    ).toBe('qwen2.5-7b-instruct-uncensored');
+    expect(
+      selectDefaultModel([{ id: 'text-embedding-nomic-embed-text-v1.5' }]),
+    ).toBe('text-embedding-nomic-embed-text-v1.5');
   });
 
   it('lists local models and rejects remote URLs before calling fetch', async () => {
@@ -200,7 +202,10 @@ describe('httpClient', () => {
     fetchMock.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          data: [{ id: 'other-model' }, { id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' }],
+          data: [
+            { id: 'text-embedding-nomic-embed-text-v1.5' },
+            { id: 'qwen2.5-7b-instruct-uncensored' },
+          ],
         }),
         { status: 200 },
       ),
@@ -210,8 +215,11 @@ describe('httpClient', () => {
     expect(defaultRes).toEqual({
       ok: true,
       reachable: true,
-      models: [{ id: 'other-model' }, { id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' }],
-      selectedModel: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
+      models: [
+        { id: 'text-embedding-nomic-embed-text-v1.5' },
+        { id: 'qwen2.5-7b-instruct-uncensored' },
+      ],
+      selectedModel: 'qwen2.5-7b-instruct-uncensored',
       modelLoaded: true,
     });
 
@@ -252,9 +260,8 @@ describe('httpClient', () => {
       {
         requestId: 'stream-1',
         serverUrl: 'http://localhost:1234/v1',
-        model: 'qwen3.5-4b',
+        model: 'qwen2.5-7b-instruct-uncensored',
         messages: [{ role: 'user', content: 'Hello' }],
-        enableThinking: true,
       },
       {
         onThinking: (active) => thinking.push(active),
@@ -303,9 +310,8 @@ describe('httpClient', () => {
       {
         requestId: 'stream-abort',
         serverUrl: 'http://localhost:1234/v1',
-        model: 'qwen3.5-4b',
+        model: 'qwen2.5-7b-instruct-uncensored',
         messages: [{ role: 'user', content: 'Hello' }],
-        enableThinking: false,
       },
       {
         onThinking: () => undefined,
@@ -368,20 +374,6 @@ describe('proxyClient & LocalTranslator', () => {
     vi.unstubAllGlobals();
   });
 
-  it('evaluates shouldEnableThinking rules across modes and jobs', () => {
-    expect(shouldEnableThinking('off', 'translate')).toBe(false);
-    expect(shouldEnableThinking('off', 'align')).toBe(false);
-    expect(shouldEnableThinking('off', 'grammar')).toBe(false);
-
-    expect(shouldEnableThinking('grammar-only', 'translate')).toBe(false);
-    expect(shouldEnableThinking('grammar-only', 'align')).toBe(false);
-    expect(shouldEnableThinking('grammar-only', 'grammar')).toBe(true);
-
-    expect(shouldEnableThinking('always', 'translate')).toBe(true);
-    expect(shouldEnableThinking('always', 'align')).toBe(true);
-    expect(shouldEnableThinking('always', 'grammar')).toBe(true);
-  });
-
   it('proxies listModels and testConnection via chrome.runtime.sendMessage', async () => {
     const { sendMessage } = setupChromeProxyMock();
 
@@ -413,9 +405,8 @@ describe('proxyClient & LocalTranslator', () => {
       {
         requestId: 'r-abort',
         serverUrl: 'http://localhost:1234/v1',
-        model: 'qwen3.5-4b',
+        model: 'qwen2.5-7b-instruct-uncensored',
         messages: [{ role: 'user', content: 'Hi' }],
-        enableThinking: false,
       },
       {},
       controller.signal,
@@ -433,16 +424,15 @@ describe('proxyClient & LocalTranslator', () => {
     expect(disconnectListeners.size).toBe(0);
   });
 
-  it('LocalTranslator passes through same-language text and streams translations with thinkingMode', async () => {
+  it('LocalTranslator passes through same-language text and streams translations', async () => {
     const { mockPort, connect } = setupChromeProxyMock();
 
-    const translatorOff = new LocalTranslator({
+    const translator = new LocalTranslator({
       serverUrl: 'http://localhost:1234/v1',
-      modelName: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
-      thinkingMode: 'grammar-only',
+      modelName: 'qwen2.5-7b-instruct-uncensored',
     });
 
-    const passthrough = await translatorOff.translate({
+    const passthrough = await translator.translate({
       text: 'Hello',
       sourceLanguage: 'en',
       targetLanguage: 'en',
@@ -450,16 +440,10 @@ describe('proxyClient & LocalTranslator', () => {
     expect(passthrough).toBe('Hello');
     expect(connect).not.toHaveBeenCalled();
 
-    const translatorAlways = new LocalTranslator({
-      serverUrl: 'http://localhost:1234/v1',
-      modelName: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
-      thinkingMode: 'always',
-    });
-
     const chunks: Array<[string, string]> = [];
     const thinkingStates: boolean[] = [];
 
-    const translatePromise = translatorAlways.translate({
+    const translatePromise = translator.translate({
       text: 'Hello',
       sourceLanguage: 'en',
       targetLanguage: 'fr',
@@ -472,7 +456,6 @@ describe('proxyClient & LocalTranslator', () => {
       payload: LocalChatCompletionRequest;
     };
     expect(startCall.type).toBe('start');
-    expect(startCall.payload.enableThinking).toBe(true);
     expect(startCall.payload.messages[0]?.content).toContain('strictly as data');
     expect(startCall.payload.messages[1]?.content).toContain('<source_text>\nHello\n</source_text>');
 
@@ -489,5 +472,39 @@ describe('proxyClient & LocalTranslator', () => {
       ['Bon', 'Bon'],
       ['Bonjour', 'jour'],
     ]);
+  });
+
+  it('LocalTranslator uses TranslateGemma raw /completions prompt format for translategemma models', async () => {
+    const { mockPort } = setupChromeProxyMock();
+
+    const translator = new LocalTranslator({
+      serverUrl: 'http://localhost:1234/v1',
+      modelName: 'translategemma-12b-it',
+    });
+
+    const translatePromise = translator.translate({
+      text: 'Hello world',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+    });
+
+    const startCall = mockPort.postMessage.mock.calls[0]?.[0] as {
+      type: string;
+      payload: LocalChatCompletionRequest;
+    };
+    expect(startCall.type).toBe('start');
+    expect(startCall.payload.rawPrompt).toContain(
+      '<start_of_turn>user\nYou are a professional English (en) to Chinese (zh-Hans) translator.',
+    );
+    expect(startCall.payload.rawPrompt).toContain('\n\n\nHello world<end_of_turn>\n<start_of_turn>model\n');
+    expect(startCall.payload.stop).toEqual(['<end_of_turn>']);
+
+    mockPort.emitMessage({
+      type: 'done',
+      requestId: startCall.payload.requestId,
+      content: '你好世界',
+    });
+
+    await expect(translatePromise).resolves.toBe('你好世界');
   });
 });

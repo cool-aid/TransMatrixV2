@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL_MATCH, LOCAL_CONNECT_TIMEOUT_MS } from '@/lib/constants';
+import { LOCAL_CONNECT_TIMEOUT_MS } from '@/lib/constants';
 import type { LocalChatCompletionRequest } from '@/lib/messaging/protocol';
 import type { ConnectionTestResult, LocalModelInfo } from '@/lib/types';
 import { createThinkingStreamParser, stripThinkingBlocks } from './thinkingParser';
@@ -10,6 +10,7 @@ interface OpenAIModelItem {
 }
 
 interface OpenAIChatChoice {
+  text?: unknown;
   delta?: {
     content?: unknown;
     reasoning_content?: unknown;
@@ -35,13 +36,22 @@ function extractErrorMessage(err: unknown): string {
 }
 
 function buildCompletionBody(req: LocalChatCompletionRequest): string {
+  if (req.rawPrompt !== undefined) {
+    const body: Record<string, unknown> = {
+      model: req.model,
+      prompt: req.rawPrompt,
+      stream: true,
+    };
+    if (req.stop && req.stop.length > 0) {
+      body.stop = req.stop;
+    }
+    return JSON.stringify(body);
+  }
+
   const body: Record<string, unknown> = {
     model: req.model,
     messages: req.messages,
     stream: true,
-    chat_template_kwargs: {
-      enable_thinking: req.enableThinking,
-    },
   };
   if (req.responseFormat) {
     body.response_format = req.responseFormat;
@@ -50,14 +60,12 @@ function buildCompletionBody(req: LocalChatCompletionRequest): string {
 }
 
 /**
- * Selects the default model from loaded local models: prefers the first model
- * whose ID includes `'qwen3.5-4b'` (case-insensitive), else the first model, else null.
+ * Selects the default model from loaded local models: prefers the first non-embedding
+ * chat model, else the first model, else null.
  */
 export function selectDefaultModel(models: LocalModelInfo[]): string | null {
   if (models.length === 0) return null;
-  const preferred = models.find((m) =>
-    m.id.toLowerCase().includes(DEFAULT_MODEL_MATCH.toLowerCase()),
-  );
+  const preferred = models.find((m) => !m.id.toLowerCase().includes('embed'));
   return preferred?.id ?? models[0]?.id ?? null;
 }
 
@@ -213,7 +221,9 @@ export async function streamLocalChatCompletion(
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
   try {
-    const response = await fetch(`${baseUrl}/chat/completions`, {
+    const endpoint =
+      req.rawPrompt !== undefined ? `${baseUrl}/completions` : `${baseUrl}/chat/completions`;
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       redirect: 'error',
@@ -234,6 +244,7 @@ export async function streamLocalChatCompletion(
     }
 
     let accumulated = '';
+    let reasoningAccumulated = '';
     const parser = createThinkingStreamParser({
       onThinkingChange: (active) => {
         if (!settled) callbacks.onThinking(active);
@@ -281,7 +292,15 @@ export async function streamLocalChatCompletion(
         return;
       }
 
-      const delta = parsed.choices?.[0]?.delta;
+      const choice = parsed.choices?.[0];
+      if (!choice) return;
+
+      if (typeof choice.text === 'string' && choice.text.length > 0) {
+        parser.pushContent(choice.text);
+        return;
+      }
+
+      const delta = choice.delta;
       if (!delta) return;
 
       const reasoning =
@@ -292,6 +311,7 @@ export async function streamLocalChatCompletion(
             : '';
 
       if (reasoning.length > 0) {
+        reasoningAccumulated += reasoning;
         parser.pushReasoning(reasoning);
       }
 
@@ -339,7 +359,17 @@ export async function streamLocalChatCompletion(
 
     parser.flush();
     settled = true;
-    callbacks.onDone(stripThinkingBlocks(accumulated));
+    const cleanedContent = stripThinkingBlocks(accumulated);
+    // Some local servers (e.g. LM Studio MLX with json_schema) stream structured JSON
+    // into delta.reasoning_content while leaving delta.content empty.
+    const finalText =
+      cleanedContent.trim().length > 0
+        ? cleanedContent
+        : reasoningAccumulated.trim().length > 0 &&
+            (Boolean(req.responseFormat) || /\{[\s\S]*\}/.test(reasoningAccumulated))
+          ? reasoningAccumulated.trim()
+          : cleanedContent;
+    callbacks.onDone(finalText);
   } catch (err) {
     if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
       failOnce('Request aborted');

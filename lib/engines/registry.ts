@@ -11,6 +11,7 @@ import {
   LocalTranslator,
   assertLocalServerUrl,
   isLocalServerUrl,
+  isTranslateGemmaModel,
   testConnectionViaBackground,
 } from './local';
 
@@ -36,6 +37,20 @@ function buildLocalFallbackNotice(
     return `Local model "${preferredModel}" is not loaded on ${settings.localServerUrl}. Falling back to Chrome Built-in AI.`;
   }
   return `No local model is loaded on ${settings.localServerUrl}. Falling back to Chrome Built-in AI.`;
+}
+
+function selectLocalReasonerModel(
+  models: ConnectionTestResult['models'],
+  selectedModel: string,
+): string | null {
+  if (!isTranslateGemmaModel(selectedModel)) {
+    return selectedModel;
+  }
+  const companion = models.find((m) => {
+    const lower = m.id.toLowerCase();
+    return !lower.includes('embed') && !isTranslateGemmaModel(m.id);
+  });
+  return companion?.id ?? null;
 }
 
 async function resolveChromeReasoner(chromeReasoner: ChromeReasoner): Promise<Reasoner | null> {
@@ -67,6 +82,13 @@ async function resolveEnginesInternal(
     ) {
       const serverUrl = assertLocalServerUrl(settings.localServerUrl);
       const modelName = connection.selectedModel;
+      const reasonerModel = selectLocalReasonerModel(connection.models, modelName);
+      const reasoner = reasonerModel
+        ? new LocalReasoner({
+            serverUrl,
+            modelName: reasonerModel,
+          })
+        : await resolveChromeReasoner(deps.chromeReasoner);
       return {
         requestedEngine: 'local',
         activeEngine: 'local',
@@ -75,13 +97,8 @@ async function resolveEnginesInternal(
         translator: new LocalTranslator({
           serverUrl,
           modelName,
-          thinkingMode: settings.thinkingMode,
         }),
-        reasoner: new LocalReasoner({
-          serverUrl,
-          modelName,
-          thinkingMode: settings.thinkingMode,
-        }),
+        reasoner,
       };
     }
 

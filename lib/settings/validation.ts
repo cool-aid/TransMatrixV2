@@ -4,15 +4,10 @@ import {
   MAX_TARGET_LANGUAGES,
   SUPPORTED_LANGUAGE_CODES,
 } from '../constants';
-import type { EngineMode, LanguageCode, Settings, SourceLanguage, ThinkingMode } from '../types';
+import type { EngineMode, LanguageCode, Settings, SourceLanguage } from '../types';
 
 const SUPPORTED_LANGUAGE_SET: ReadonlySet<string> = new Set(SUPPORTED_LANGUAGE_CODES);
 const ENGINE_MODES: ReadonlySet<string> = new Set<EngineMode>(['chrome', 'local']);
-const THINKING_MODES: ReadonlySet<string> = new Set<ThinkingMode>([
-  'off',
-  'grammar-only',
-  'always',
-]);
 
 function getBrowserUiLanguage(): string | undefined {
   if (typeof chrome !== 'undefined' && typeof chrome.i18n?.getUILanguage === 'function') {
@@ -173,13 +168,6 @@ function sanitizeEngineMode(value: unknown): EngineMode {
   return DEFAULT_SETTINGS.engineMode;
 }
 
-function sanitizeThinkingMode(value: unknown): ThinkingMode {
-  if (typeof value === 'string' && THINKING_MODES.has(value)) {
-    return value as ThinkingMode;
-  }
-  return DEFAULT_SETTINGS.thinkingMode;
-}
-
 function sanitizeLocalServerUrl(value: unknown): string {
   if (typeof value === 'string' && isValidLocalServerUrl(value)) {
     return normalizeLocalServerUrl(value);
@@ -200,7 +188,6 @@ export function sanitizeSettings(raw: unknown, uiLanguage?: string): Settings {
     localServerUrl: sanitizeLocalServerUrl(input.localServerUrl),
     localModel:
       typeof input.localModel === 'string' ? input.localModel.trim() : DEFAULT_SETTINGS.localModel,
-    thinkingMode: sanitizeThinkingMode(input.thinkingMode),
     grammarEnabled:
       typeof input.grammarEnabled === 'boolean'
         ? input.grammarEnabled

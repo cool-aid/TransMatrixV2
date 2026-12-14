@@ -239,16 +239,20 @@ describe('TransMatrix popup UI', () => {
 
     const modelSelect = (await screen.findByLabelText('Loaded Model')) as HTMLSelectElement;
     await waitFor(() => {
-      expect(modelSelect.value).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
-      expect(syncStore.localModel).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
+      expect(modelSelect.value).toBe('llama-3.2-3b-instruct');
+      expect(syncStore.localModel).toBe('llama-3.2-3b-instruct');
     });
 
     // User picks another loaded model
-    fireEvent.change(modelSelect, { target: { value: 'llama-3.2-3b-instruct' } });
-    await waitFor(() => {
-      expect(spies.set).toHaveBeenCalledWith({ localModel: 'llama-3.2-3b-instruct' });
+    fireEvent.change(modelSelect, {
+      target: { value: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' },
     });
-    expect(syncStore.localModel).toBe('llama-3.2-3b-instruct');
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({
+        localModel: 'lmstudio-community/Qwen3.5-4B-MLX-4bit',
+      });
+    });
+    expect(syncStore.localModel).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
   });
 
   it('rejects non-localhost URLs and accepts localhost / 127.0.0.1 updates', async () => {
@@ -401,36 +405,17 @@ describe('TransMatrix popup UI', () => {
     ).toBeTruthy();
   });
 
-  it('changes Qwen Thinking Mode and persists immediately', async () => {
-    const { syncStore, spies } = setupChromeMock({
+  it('does not render removed Qwen Thinking Mode controls in Local Mode', async () => {
+    setupChromeMock({
       initialSync: {
         engineMode: 'local',
-        thinkingMode: 'grammar-only',
       },
     });
 
     render(<App />);
 
-    const alwaysRadio = await screen.findByRole('radio', { name: 'Always' });
-    const offRadio = screen.getByRole('radio', { name: 'Off' });
-    const grammarOnlyRadio = screen.getByRole('radio', { name: 'Grammar only' });
-
-    expect(grammarOnlyRadio.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText(/Never thinks before answering/i)).toBeTruthy();
-    expect(screen.getByText(/Thinks only for grammar explanations/i)).toBeTruthy();
-    expect(screen.getByText(/Thinks for translations, word matching, and grammar/i)).toBeTruthy();
-
-    fireEvent.click(alwaysRadio);
-    await waitFor(() => {
-      expect(spies.set).toHaveBeenCalledWith({ thinkingMode: 'always' });
-    });
-    expect(syncStore.thinkingMode).toBe('always');
-
-    fireEvent.click(offRadio);
-    await waitFor(() => {
-      expect(spies.set).toHaveBeenCalledWith({ thinkingMode: 'off' });
-    });
-    expect(syncStore.thinkingMode).toBe('off');
+    await screen.findByLabelText('Local Server URL');
+    expect(screen.queryByText('Qwen Thinking Mode')).toBeNull();
   });
 
   it('toggles grammar explanations and defaults explanation language to browser UI language', async () => {

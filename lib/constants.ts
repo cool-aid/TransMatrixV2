@@ -38,8 +38,6 @@ export const LOCAL_MAX_CONCURRENT_TRANSLATIONS = 2;
 
 export const DEFAULT_LOCAL_SERVER_URL = 'http://localhost:1234/v1';
 
-export const DEFAULT_MODEL_MATCH = 'qwen3.5-4b';
-
 export const V1_STORAGE_KEYS = {
   SOURCE_LANGUAGE: 'sourceLanguage',
   TARGET_LANGUAGES: 'targetLanguages',
@@ -53,7 +51,6 @@ export const DEFAULT_SETTINGS: Settings = {
   engineMode: 'chrome',
   localServerUrl: DEFAULT_LOCAL_SERVER_URL,
   localModel: '',
-  thinkingMode: 'grammar-only',
   grammarEnabled: false,
   grammarLanguage: 'en',
 };

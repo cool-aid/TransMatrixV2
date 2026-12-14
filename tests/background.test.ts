@@ -304,9 +304,8 @@ describe('background service worker', () => {
       payload: {
         requestId: 's1',
         serverUrl: 'http://localhost:1234/v1',
-        model: 'qwen3.5-4b',
+        model: 'qwen2.5-7b-instruct-uncensored',
         messages: [{ role: 'user', content: 'Hello' }],
-        enableThinking: true,
       },
     });
 
@@ -350,9 +349,8 @@ describe('background service worker', () => {
       payload: {
         requestId: 's2',
         serverUrl: 'http://localhost:1234/v1',
-        model: 'qwen3.5-4b',
+        model: 'qwen2.5-7b-instruct-uncensored',
         messages: [{ role: 'user', content: 'Wait' }],
-        enableThinking: false,
       },
     });
 
@@ -378,9 +376,8 @@ describe('background service worker', () => {
       payload: {
         requestId: 's3',
         serverUrl: 'http://localhost:1234/v1',
-        model: 'qwen3.5-4b',
+        model: 'qwen2.5-7b-instruct-uncensored',
         messages: [{ role: 'user', content: 'Wait' }],
-        enableThinking: false,
       },
     });
 

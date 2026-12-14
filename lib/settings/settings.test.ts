@@ -158,8 +158,7 @@ describe('lib/settings validation', () => {
         targetLanguages: ['fr', 'invalid', 'fr', 'de', 'es', 'ru'],
         engineMode: 'local',
         localServerUrl: 'http://127.0.0.1:1234/v1/',
-        localModel: '  qwen3.5-4b  ',
-        thinkingMode: 'always',
+        localModel: '  qwen2.5-7b-instruct-uncensored  ',
         grammarEnabled: true,
         grammarLanguage: 'ja',
       },
@@ -171,8 +170,7 @@ describe('lib/settings validation', () => {
       targetLanguages: ['fr', 'de', 'es'],
       engineMode: 'local',
       localServerUrl: 'http://127.0.0.1:1234/v1',
-      localModel: 'qwen3.5-4b',
-      thinkingMode: 'always',
+      localModel: 'qwen2.5-7b-instruct-uncensored',
       grammarEnabled: true,
       grammarLanguage: 'ja',
     });
@@ -200,7 +198,6 @@ describe('lib/settings validation', () => {
       engineMode: 'chrome',
       localServerUrl: DEFAULT_LOCAL_SERVER_URL,
       localModel: '',
-      thinkingMode: 'grammar-only',
       grammarEnabled: false,
       grammarLanguage: 'zh',
     });
@@ -291,7 +288,7 @@ describe('lib/settings storage', () => {
     unsubscribe();
     expect(mock.spies.removeListener).toHaveBeenCalledTimes(1);
 
-    await saveSettings({ thinkingMode: 'always' });
+    await saveSettings({ engineMode: 'local' });
     await Promise.resolve();
     expect(onChange).toHaveBeenCalledTimes(1);
   });
@@ -374,7 +371,6 @@ describe('lib/settings storage', () => {
       engineMode: 'chrome',
       localServerUrl: DEFAULT_LOCAL_SERVER_URL,
       localModel: '',
-      thinkingMode: 'grammar-only',
       grammarEnabled: false,
       grammarLanguage: 'en',
     });
@@ -403,7 +399,6 @@ describe('lib/settings storage', () => {
       engineMode: 'chrome',
       localServerUrl: DEFAULT_LOCAL_SERVER_URL,
       localModel: '',
-      thinkingMode: 'grammar-only',
       grammarEnabled: false,
       grammarLanguage: 'es',
     });

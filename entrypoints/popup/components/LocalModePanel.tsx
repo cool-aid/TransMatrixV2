@@ -1,52 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { listModelsViaBackground, selectDefaultModel, testConnectionViaBackground } from '@/lib/engines/local';
 import { isValidLocalServerUrl, normalizeLocalServerUrl } from '@/lib/settings';
-import type { ConnectionTestResult, LocalModelInfo, ThinkingMode } from '@/lib/types';
+import type { ConnectionTestResult, LocalModelInfo } from '@/lib/types';
 
 export interface LocalModePanelProps {
   serverUrl: string;
   localModel: string;
-  thinkingMode: ThinkingMode;
   onSaveServerUrl: (serverUrl: string) => void;
   onSelectModel: (model: string) => void;
-  onSelectThinkingMode: (thinkingMode: ThinkingMode) => void;
 }
 
 const LOCALHOST_ERROR_MESSAGE = 'Server address must use localhost or 127.0.0.1';
 
-const THINKING_OPTIONS: ReadonlyArray<{
-  value: ThinkingMode;
-  label: string;
-  hint: string;
-}> = [
-  {
-    value: 'off',
-    label: 'Off',
-    hint: 'Never thinks before answering. Fastest responses.',
-  },
-  {
-    value: 'grammar-only',
-    label: 'Grammar only',
-    hint: 'Thinks only for grammar explanations (default).',
-  },
-  {
-    value: 'always',
-    label: 'Always',
-    hint: 'Thinks for translations, word matching, and grammar. Slower, best for idioms.',
-  },
-];
-
 /**
  * Renders LM Studio / OpenAI-compatible local server configuration controls:
- * URL validation, model discovery & selection, connection test, and Qwen thinking mode.
+ * URL validation, model discovery & selection, and connection test.
  */
 export function LocalModePanel({
   serverUrl,
   localModel,
-  thinkingMode,
   onSaveServerUrl,
   onSelectModel,
-  onSelectThinkingMode,
 }: LocalModePanelProps) {
   const [urlInput, setUrlInput] = useState(serverUrl);
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -333,39 +307,6 @@ export function LocalModePanel({
               : (connectionResult.error ?? 'Could not reach local server.')}
         </p>
       )}
-
-      <div class="field-group">
-        <span id="thinking-mode-label" class="field-label">
-          Qwen Thinking Mode
-        </span>
-        <div class="segmented-control" role="radiogroup" aria-labelledby="thinking-mode-label">
-          {THINKING_OPTIONS.map((option) => {
-            const active = thinkingMode === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                class={`segmented-btn${active ? ' is-active' : ''}`}
-                onClick={() => onSelectThinkingMode(option.value)}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-        <ul class="thinking-hints">
-          {THINKING_OPTIONS.map((option) => (
-            <li
-              key={option.value}
-              class={thinkingMode === option.value ? 'is-current' : undefined}
-            >
-              <strong>{option.label}:</strong> {option.hint}
-            </li>
-          ))}
-        </ul>
-      </div>
     </div>
   );
 }

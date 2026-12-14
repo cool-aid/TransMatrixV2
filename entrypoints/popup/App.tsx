@@ -162,11 +162,9 @@ export function App() {
             engineMode={settings.engineMode}
             localServerUrl={settings.localServerUrl}
             localModel={settings.localModel}
-            thinkingMode={settings.thinkingMode}
             onSelectEngineMode={(engineMode) => persistPatch({ engineMode })}
             onSaveServerUrl={(localServerUrl) => persistPatch({ localServerUrl })}
             onSelectModel={(localModel) => persistPatch({ localModel })}
-            onSelectThinkingMode={(thinkingMode) => persistPatch({ thinkingMode })}
           />
 
           <GrammarSection

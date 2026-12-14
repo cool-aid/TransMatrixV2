@@ -20,8 +20,7 @@ export {
 } from './proxyClient';
 export {
   LocalTranslator,
-  shouldEnableThinking,
+  isTranslateGemmaModel,
   type LocalTranslatorOptions,
-  type ThinkingJob,
 } from './translator';
 export { LocalReasoner, type LocalReasonerOptions } from './reasoner';

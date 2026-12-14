@@ -8,7 +8,6 @@ const ALL_SETTINGS_KEYS: readonly (keyof Settings)[] = [
   'engineMode',
   'localServerUrl',
   'localModel',
-  'thinkingMode',
   'grammarEnabled',
   'grammarLanguage',
 ];
@@ -17,7 +16,6 @@ const V2_BACKFILL_KEYS: readonly (keyof Settings)[] = [
   'engineMode',
   'localServerUrl',
   'localModel',
-  'thinkingMode',
   'grammarEnabled',
   'grammarLanguage',
 ];
