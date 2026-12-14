@@ -31,6 +31,7 @@ import { getSelectionDetails, isNodeInsideContainer } from './selection';
 export interface AppProps {
   orchestrator?: TranslationOrchestrator;
   shadowHost?: HTMLElement | null;
+  ensureMounted?: () => void;
 }
 
 interface TriggerState {
@@ -55,7 +56,11 @@ function getIconUrl(): string {
  * Coordinates selection watching, context-menu triggers, draggable viewport-clamped window,
  * live settings sync, engine switching, cross-language hover alignment, and grammar explanations.
  */
-export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps) {
+export function App({
+  orchestrator: providedOrchestrator,
+  shadowHost,
+  ensureMounted,
+}: AppProps) {
   const orchestrator = useMemo(
     () => providedOrchestrator ?? createTranslationOrchestrator(),
     [providedOrchestrator],
@@ -69,7 +74,7 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
   const [sessionState, setSessionState] = useState<TranslationSessionState | null>(null);
   const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
   const [copiedRow, setCopiedRow] = useState<string | null>(null);
-  const [collapsedGrammar, setCollapsedGrammar] = useState<Record<string, boolean>>({});
+  const [grammarCollapsed, setGrammarCollapsed] = useState(false);
 
   const mountedRef = useRef(true);
   const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
@@ -202,11 +207,12 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
     dragCleanupRef.current?.();
     requestSeqRef.current += 1;
     orchestrator.cancel();
+    windowOpenRef.current = false;
     setWindowOpen(false);
     setSessionState(null);
     setActiveGroupId(null);
     setCopiedRow(null);
-    setCollapsedGrammar({});
+    setGrammarCollapsed(false);
   }, [orchestrator]);
 
   const runTranslation = useCallback(
@@ -230,6 +236,7 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
 
   const openAndTranslate = useCallback(
     async (rawText: string, anchorRect: SelectionRect | null) => {
+      ensureMounted?.();
       const requestSeq = ++requestSeqRef.current;
       currentQueryTextRef.current = rawText;
 
@@ -237,7 +244,7 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
       setSessionState(null);
       setActiveGroupId(null);
       setCopiedRow(null);
-      setCollapsedGrammar({});
+      setGrammarCollapsed(false);
       setWindowPosition(
         computeWindowPosition(anchorRect, getMeasuredWindowSize(), getViewportSize()),
       );
@@ -259,10 +266,11 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
         // Ignore unexpected pipeline rejection.
       }
     },
-    [ensureSettings, getMeasuredWindowSize, orchestrator],
+    [ensureMounted, ensureSettings, getMeasuredWindowSize, orchestrator],
   );
 
-  // Selection watcher on host document.
+  // Selection watcher on host document (uses window capture + pointerup so anti-copy/copy-enabler
+  // extensions that call stopImmediatePropagation on document mouseup cannot block selection detection).
   useEffect(() => {
     const syncSelection = (fallbackPoint?: ViewportPoint): void => {
       const ignoreContainer = getEffectiveShadowHost() ?? uiRootRef.current;
@@ -272,6 +280,8 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
         setTrigger(null);
         return;
       }
+
+      ensureMounted?.();
 
       const anchorRect: SelectionRect | null =
         details.rect ??
@@ -293,9 +303,20 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
       });
     };
 
-    const handleMouseUp = (event: MouseEvent): void => {
+    let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const handleRelease = (event: MouseEvent | PointerEvent): void => {
       if (isEventInsideUi(event)) return;
-      syncSelection({ x: event.clientX, y: event.clientY });
+      const point = { x: event.clientX, y: event.clientY };
+      syncSelection(point);
+      if (releaseTimer !== null) {
+        clearTimeout(releaseTimer);
+      }
+      releaseTimer = setTimeout(() => {
+        releaseTimer = null;
+        if (!mountedRef.current || windowOpenRef.current) return;
+        syncSelection(point);
+      }, 20);
     };
 
     const handleKeyUp = (event: KeyboardEvent): void => {
@@ -326,16 +347,21 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
       syncSelection();
     };
 
-    document.addEventListener('mouseup', handleMouseUp);
-    document.addEventListener('keyup', handleKeyUp);
-    document.addEventListener('selectionchange', handleSelectionChange);
+    window.addEventListener('pointerup', handleRelease, true);
+    window.addEventListener('mouseup', handleRelease, true);
+    window.addEventListener('keyup', handleKeyUp, true);
+    document.addEventListener('selectionchange', handleSelectionChange, true);
 
     return () => {
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.removeEventListener('keyup', handleKeyUp);
-      document.removeEventListener('selectionchange', handleSelectionChange);
+      if (releaseTimer !== null) {
+        clearTimeout(releaseTimer);
+      }
+      window.removeEventListener('pointerup', handleRelease, true);
+      window.removeEventListener('mouseup', handleRelease, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
+      document.removeEventListener('selectionchange', handleSelectionChange, true);
     };
-  }, [getEffectiveShadowHost, isEventInsideUi]);
+  }, [ensureMounted, getEffectiveShadowHost, isEventInsideUi]);
 
   // Context menu runtime message listener (`TRANSLATE_SELECTION`).
   useEffect(() => {
@@ -564,23 +590,17 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
     }, 1600);
   }, []);
 
-  const handleExplainGrammar = useCallback(
-    (targetLanguage: LanguageCode) => {
-      setCollapsedGrammar((prev) => ({
-        ...prev,
-        [targetLanguage]: false,
-      }));
+  const handleExplainGrammar = useCallback(() => {
+    setGrammarCollapsed(false);
 
-      void orchestrator
-        .explainGrammar(targetLanguage, settingsRef.current, (nextState) => {
-          if (mountedRef.current) {
-            setSessionState(nextState);
-          }
-        })
-        .catch(() => undefined);
-    },
-    [orchestrator],
-  );
+    void orchestrator
+      .explainGrammar(settingsRef.current, (nextState) => {
+        if (mountedRef.current) {
+          setSessionState(nextState);
+        }
+      })
+      .catch(() => undefined);
+  }, [orchestrator]);
 
   const handleRetryTranslation = useCallback(() => {
     if (currentQueryTextRef.current.trim().length > 0) {
@@ -588,11 +608,8 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
     }
   }, [runTranslation]);
 
-  const handleToggleGrammarCollapse = useCallback((targetLanguage: LanguageCode) => {
-    setCollapsedGrammar((prev) => ({
-      ...prev,
-      [targetLanguage]: !prev[targetLanguage],
-    }));
+  const handleToggleGrammarCollapse = useCallback(() => {
+    setGrammarCollapsed((prev) => !prev);
   }, []);
 
   return (
@@ -619,7 +636,7 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
           sessionState={sessionState}
           activeGroupId={activeGroupId}
           copiedRow={copiedRow}
-          collapsedGrammar={collapsedGrammar}
+          grammarCollapsed={grammarCollapsed}
           onClose={closeWindow}
           onStartDragPointer={handleStartDragPointer}
           onStartDragMouse={handleStartDragMouse}

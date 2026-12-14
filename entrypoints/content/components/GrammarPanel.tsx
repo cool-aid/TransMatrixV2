@@ -1,20 +1,18 @@
-import type { LanguageCode, RowGrammarState } from '@/lib/types';
+import type { RowGrammarState } from '@/lib/types';
 
 export interface GrammarPanelProps {
-  targetLanguage: LanguageCode;
   languageName: string;
   grammar: RowGrammarState;
   collapsed: boolean;
-  onExplain: (targetLanguage: LanguageCode) => void;
-  onToggleCollapse: (targetLanguage: LanguageCode) => void;
+  onExplain: () => void;
+  onToggleCollapse: () => void;
 }
 
 /**
  * Renders the on-demand "Explain grammar" trigger, loading/thinking indicators,
- * collapsible grammar points with examples, and retry support for a target row.
+ * collapsible grammar points with examples, and retry support for the original text.
  */
 export function GrammarPanel({
-  targetLanguage,
   languageName,
   grammar,
   collapsed,
@@ -27,7 +25,7 @@ export function GrammarPanel({
         <button
           type="button"
           class="tm-grammar-btn"
-          onClick={() => onExplain(targetLanguage)}
+          onClick={onExplain}
           aria-label={`Explain grammar for ${languageName}`}
         >
           Explain grammar
@@ -53,11 +51,7 @@ export function GrammarPanel({
         <span class="tm-grammar-error-text">
           {grammar.error ?? 'Failed to explain grammar.'}
         </span>
-        <button
-          type="button"
-          class="tm-grammar-retry-btn"
-          onClick={() => onExplain(targetLanguage)}
-        >
+        <button type="button" class="tm-grammar-retry-btn" onClick={onExplain}>
           Retry
         </button>
       </div>
@@ -73,7 +67,7 @@ export function GrammarPanel({
         <button
           type="button"
           class="tm-grammar-toggle-btn"
-          onClick={() => onToggleCollapse(targetLanguage)}
+          onClick={onToggleCollapse}
           aria-expanded={!collapsed}
         >
           {collapsed ? 'Show grammar' : 'Hide grammar'}

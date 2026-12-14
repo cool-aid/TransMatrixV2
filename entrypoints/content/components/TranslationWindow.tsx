@@ -43,15 +43,15 @@ export interface TranslationWindowProps {
   sessionState: TranslationSessionState | null;
   activeGroupId: number | null;
   copiedRow: string | null;
-  collapsedGrammar: Record<string, boolean>;
+  grammarCollapsed: boolean;
   onClose: () => void;
   onStartDragPointer: (event: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
   onStartDragMouse: (event: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
   onSwitchEngine: () => void;
   onCopyRow: (targetLanguage: LanguageCode, text: string) => void;
   onHoverGroup: (groupId: number | null) => void;
-  onExplainGrammar: (targetLanguage: LanguageCode) => void;
-  onToggleGrammarCollapse: (targetLanguage: LanguageCode) => void;
+  onExplainGrammar: () => void;
+  onToggleGrammarCollapse: () => void;
   onRetry?: () => void;
 }
 
@@ -68,7 +68,7 @@ export function TranslationWindow({
   sessionState,
   activeGroupId,
   copiedRow,
-  collapsedGrammar,
+  grammarCollapsed,
   onClose,
   onStartDragPointer,
   onStartDragMouse,
@@ -250,26 +250,45 @@ export function TranslationWindow({
       </header>
 
       <div class="tm-body">
-        {sessionState && (sessionState.notices.length > 0 || sessionState.needsUserActivation) && (
-          <div class="tm-notices">
-            {sessionState.notices.map((notice, index) => (
-              <div key={index} class="tm-notice" role="status">
-                {notice}
-              </div>
-            ))}
-            {sessionState.needsUserActivation && onRetry && (
-              <div class="tm-activation-actions">
-                <button
-                  type="button"
-                  class="tm-retry-btn"
-                  onClick={onRetry}
-                >
-                  Download &amp; retry
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        {(() => {
+          const showReasonerUnavailableNotice =
+            Boolean(sessionState) &&
+            settings.grammarEnabled &&
+            sessionState!.activeEngine !== null &&
+            !sessionState!.reasonerAvailable &&
+            (sessionState!.rows.some((row) => row.status === 'done') ||
+              sessionState!.detectedSourceLanguage !== null);
+          const hasNotices =
+            Boolean(sessionState) &&
+            (sessionState!.notices.length > 0 ||
+              sessionState!.needsUserActivation ||
+              showReasonerUnavailableNotice);
+
+          if (!hasNotices || !sessionState) return null;
+
+          return (
+            <div class="tm-notices">
+              {sessionState.notices.map((notice, index) => (
+                <div key={index} class="tm-notice" role="status">
+                  {notice}
+                </div>
+              ))}
+              {showReasonerUnavailableNotice && (
+                <div class="tm-notice" role="status">
+                  Grammar explanations and phrase matching require Chrome Built-in LanguageModel
+                  (Gemini Nano) or Local Mode.
+                </div>
+              )}
+              {sessionState.needsUserActivation && onRetry && (
+                <div class="tm-activation-actions">
+                  <button type="button" class="tm-retry-btn" onClick={onRetry}>
+                    Download &amp; retry
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {activeProgress && (
           <div class="tm-progress-banner" role="status" aria-live="polite">
@@ -319,15 +338,22 @@ export function TranslationWindow({
                   onHoverGroup={onHoverGroup}
                 />
               </div>
+              {settings.grammarEnabled &&
+                sessionState.reasonerAvailable &&
+                sessionState.detectedSourceLanguage && (
+                  <GrammarPanel
+                    languageName={getLanguageName(sessionState.detectedSourceLanguage)}
+                    grammar={sessionState.sourceGrammar}
+                    collapsed={grammarCollapsed}
+                    onExplain={onExplainGrammar}
+                    onToggleCollapse={onToggleGrammarCollapse}
+                  />
+                )}
             </section>
 
             {sessionState.rows.map((row) => {
               const langName = getLanguageName(row.targetLanguage);
               const isCopied = copiedRow === row.targetLanguage;
-              const canShowGrammar =
-                settings.grammarEnabled &&
-                sessionState.reasonerAvailable &&
-                row.status === 'done';
 
               return (
                 <section
@@ -350,17 +376,6 @@ export function TranslationWindow({
                   </div>
 
                   {renderRowContent(row)}
-
-                  {canShowGrammar && (
-                    <GrammarPanel
-                      targetLanguage={row.targetLanguage}
-                      languageName={langName}
-                      grammar={row.grammar}
-                      collapsed={Boolean(collapsedGrammar[row.targetLanguage])}
-                      onExplain={onExplainGrammar}
-                      onToggleCollapse={onToggleGrammarCollapse}
-                    />
-                  )}
                 </section>
               );
             })}

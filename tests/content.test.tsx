@@ -180,7 +180,6 @@ function createMockOrchestrator(
           targetLanguage: lang,
           status: 'done',
           text: `[${lang}] ${rawText}`,
-          grammar: { status: 'idle' },
         })),
       });
       onStateChange(currentState);
@@ -190,7 +189,6 @@ function createMockOrchestrator(
 
   const explainGrammarSpy = vi.fn(
     async (
-      _targetLanguage: LanguageCode,
       _settings: Settings,
       onStateChange: (state: TranslationSessionState) => void,
     ) => {
@@ -239,18 +237,17 @@ function buildSessionState(
     detectedSourceLanguage: 'en',
     activeEngine: 'chrome',
     notices: [],
+    sourceGrammar: { status: 'idle' },
     rows: [
       {
         targetLanguage: 'zh',
         status: 'done',
         text: '早上好',
-        grammar: { status: 'idle' },
       },
       {
         targetLanguage: 'ja',
         status: 'done',
         text: 'おはようございます',
-        grammar: { status: 'idle' },
       },
     ],
     alignmentStatus: 'done',
@@ -444,14 +441,13 @@ describe('TransMatrix content UI', () => {
           ratio: 0.45,
         },
         rows: [
-          { targetLanguage: 'zh', status: 'thinking', text: '', grammar: { status: 'idle' } },
-          { targetLanguage: 'ja', status: 'streaming', text: 'おは', grammar: { status: 'idle' } },
+          { targetLanguage: 'zh', status: 'thinking', text: '' },
+          { targetLanguage: 'ja', status: 'streaming', text: 'おは' },
           {
             targetLanguage: 'ko',
             status: 'error',
             text: '',
             error: 'Language pack unavailable',
-            grammar: { status: 'idle' },
           },
         ],
       });
@@ -483,19 +479,17 @@ describe('TransMatrix content UI', () => {
           activeEngine: 'local',
           modelName: 'qwen3.5-4b',
           rows: [
-            { targetLanguage: 'zh', status: 'done', text: '早上好', grammar: { status: 'idle' } },
+            { targetLanguage: 'zh', status: 'done', text: '早上好' },
             {
               targetLanguage: 'ja',
               status: 'done',
               text: 'おはようございます',
-              grammar: { status: 'idle' },
             },
             {
               targetLanguage: 'ko',
               status: 'error',
               text: '',
               error: 'Language pack unavailable',
-              grammar: { status: 'idle' },
             },
           ],
         }),
@@ -727,7 +721,7 @@ describe('TransMatrix content UI', () => {
             'Selection exceeded 2000 characters (2400 chars) and was truncated.',
           ],
           rows: [
-            { targetLanguage: 'zh', status: 'done', text: '本地翻译', grammar: { status: 'idle' } },
+            { targetLanguage: 'zh', status: 'done', text: '本地翻译' },
           ],
         });
       }
@@ -739,7 +733,7 @@ describe('TransMatrix content UI', () => {
           'Local server at http://localhost:1234/v1 is unreachable. Falling back to Chrome Built-in AI.',
         ],
         rows: [
-          { targetLanguage: 'zh', status: 'done', text: 'Chrome翻译', grammar: { status: 'idle' } },
+          { targetLanguage: 'zh', status: 'done', text: 'Chrome翻译' },
         ],
       });
     });
@@ -820,8 +814,8 @@ describe('TransMatrix content UI', () => {
       buildSessionState({
         sourceText,
         rows: [
-          { targetLanguage: 'zh', status: 'done', text: zhText, grammar: { status: 'idle' } },
-          { targetLanguage: 'ja', status: 'done', text: jaText, grammar: { status: 'idle' } },
+          { targetLanguage: 'zh', status: 'done', text: zhText },
+          { targetLanguage: 'ja', status: 'done', text: jaText },
         ],
         alignmentStatus: 'done',
         alignment,
@@ -851,8 +845,15 @@ describe('TransMatrix content UI', () => {
     expect(zhPhrase).toBeTruthy();
     expect(sourcePhrase).toBeTruthy();
 
+    // Hovering alone must not trigger unnecessary phrase matching.
     await act(async () => {
       fireEvent.mouseEnter(zhPhrase);
+    });
+    expect(container.querySelectorAll('[data-highlighted="true"]').length).toBe(0);
+
+    // Clicking / highlighting a phrase highlights matching phrases across all rows.
+    await act(async () => {
+      fireEvent.click(zhPhrase);
     });
 
     expect(zhPhrase.getAttribute('data-highlighted')).toBe('true');
@@ -860,8 +861,9 @@ describe('TransMatrix content UI', () => {
     expect(sourceOther.getAttribute('data-highlighted')).toBe('false');
     expect(container.querySelectorAll('[data-highlighted="true"]').length).toBe(2);
 
+    // Clicking the highlighted phrase again clears the highlight.
     await act(async () => {
-      fireEvent.mouseLeave(zhPhrase);
+      fireEvent.click(zhPhrase);
     });
 
     expect(container.querySelectorAll('[data-highlighted="true"]').length).toBe(0);
@@ -885,7 +887,6 @@ describe('TransMatrix content UI', () => {
             targetLanguage: 'ja',
             status: 'done',
             text: '本を読んでいます。',
-            grammar: { status: 'idle' },
           },
         ],
       }),
@@ -903,21 +904,22 @@ describe('TransMatrix content UI', () => {
     // Off by default
     expect(screen.queryByRole('button', { name: /Explain grammar/i })).toBeNull();
 
-    // Live storage update enables grammar immediately in the open tab
+    // Live storage update enables grammar immediately on the Original row
     await act(async () => {
       await updateStorageExternally({ grammarEnabled: true });
     });
 
     const explainBtn = await screen.findByRole('button', {
-      name: /Explain grammar for Japanese/i,
+      name: /Explain grammar for English/i,
     });
+    // Must NOT render an Explain grammar button for the destination language
+    expect(screen.queryByRole('button', { name: /Explain grammar for Japanese/i })).toBeNull();
 
     await act(async () => {
       fireEvent.click(explainBtn);
     });
 
     expect(mock.explainGrammarSpy).toHaveBeenCalledTimes(1);
-    expect(mock.explainGrammarSpy.mock.calls[0]?.[0]).toBe('ja');
 
     const grammarCallback = mock.getLastGrammarOnStateChange();
     expect(grammarCallback).toBeTruthy();
@@ -927,12 +929,12 @@ describe('TransMatrix content UI', () => {
         buildSessionState({
           sourceText: 'I am reading a book.',
           reasonerAvailable: true,
+          sourceGrammar: { status: 'thinking' },
           rows: [
             {
               targetLanguage: 'ja',
               status: 'done',
               text: '本を読んでいます。',
-              grammar: { status: 'thinking' },
             },
           ],
         }),
@@ -942,19 +944,19 @@ describe('TransMatrix content UI', () => {
     expect(screen.getByText('Thinking…')).toBeTruthy();
 
     const explanation: GrammarExplanation = {
-      targetLanguage: 'ja',
+      sourceLanguage: 'en',
       explanationLanguage: 'en',
       points: [
         {
-          title: '〜ている (Progressive aspect)',
+          title: 'Present continuous (am + -ing)',
           explanation: 'Expresses an ongoing action in progress.',
           examples: [
             {
-              sentence: '映画を見ています。',
+              sentence: 'I am watching a movie.',
               translation: 'I am watching a movie.',
             },
             {
-              sentence: '音楽を聴いています。',
+              sentence: 'I am listening to music.',
               translation: 'I am listening to music.',
             },
           ],
@@ -967,29 +969,28 @@ describe('TransMatrix content UI', () => {
         buildSessionState({
           sourceText: 'I am reading a book.',
           reasonerAvailable: true,
+          sourceGrammar: { status: 'done', data: explanation },
           rows: [
             {
               targetLanguage: 'ja',
               status: 'done',
               text: '本を読んでいます。',
-              grammar: { status: 'done', data: explanation },
             },
           ],
         }),
       );
     });
 
-    expect(screen.getByText('〜ている (Progressive aspect)')).toBeTruthy();
+    expect(screen.getByText('Present continuous (am + -ing)')).toBeTruthy();
     expect(screen.getByText('Expresses an ongoing action in progress.')).toBeTruthy();
-    expect(screen.getByText('映画を見ています。')).toBeTruthy();
-    expect(screen.getByText('I am watching a movie.')).toBeTruthy();
+    expect(screen.getAllByText('I am watching a movie.').length).toBeGreaterThanOrEqual(1);
 
     // Collapse & expand support
     const toggleBtn = screen.getByRole('button', { name: /Hide grammar/i });
     await act(async () => {
       fireEvent.click(toggleBtn);
     });
-    expect(screen.queryByText('〜ている (Progressive aspect)')).toBeNull();
+    expect(screen.queryByText('Present continuous (am + -ing)')).toBeNull();
     expect(screen.getByRole('button', { name: /Show grammar/i })).toBeTruthy();
 
     // If reasoner becomes unavailable, grammar controls stay hidden
@@ -998,12 +999,12 @@ describe('TransMatrix content UI', () => {
         buildSessionState({
           sourceText: 'I am reading a book.',
           reasonerAvailable: false,
+          sourceGrammar: { status: 'done', data: explanation },
           rows: [
             {
               targetLanguage: 'ja',
               status: 'done',
               text: '本を読んでいます。',
-              grammar: { status: 'done', data: explanation },
             },
           ],
         }),
@@ -1025,12 +1026,12 @@ describe('TransMatrix content UI', () => {
     const mock = createMockOrchestrator((rawText, settings) =>
       buildSessionState({
         sourceText: rawText,
+        detectedSourceLanguage: 'en',
         reasonerAvailable: true,
         rows: settings.targetLanguages.map((lang) => ({
           targetLanguage: lang,
           status: 'done',
           text: `[${lang}] ${rawText}`,
-          grammar: { status: 'idle' },
         })),
       }),
     );
@@ -1041,7 +1042,7 @@ describe('TransMatrix content UI', () => {
       emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Bonjour' });
     });
 
-    const explainBtn = await screen.findByRole('button', { name: /Explain grammar for French/i });
+    const explainBtn = await screen.findByRole('button', { name: /Explain grammar for English/i });
     await act(async () => {
       fireEvent.click(explainBtn);
     });
@@ -1051,13 +1052,14 @@ describe('TransMatrix content UI', () => {
       grammarCallback?.(
         buildSessionState({
           sourceText: 'Bonjour',
+          detectedSourceLanguage: 'en',
           reasonerAvailable: true,
+          sourceGrammar: { status: 'error', error: 'Model timed out' },
           rows: [
             {
               targetLanguage: 'fr',
               status: 'done',
               text: '[fr] Bonjour',
-              grammar: { status: 'error', error: 'Model timed out' },
             },
           ],
         }),
@@ -1078,7 +1080,7 @@ describe('TransMatrix content UI', () => {
       fireEvent.click(retryBtn);
     });
     expect(mock.explainGrammarSpy).toHaveBeenCalledTimes(2);
-    expect(mock.explainGrammarSpy.mock.calls[1]?.[1].grammarLanguage).toBe('ja');
+    expect(mock.explainGrammarSpy.mock.calls[1]?.[0].grammarLanguage).toBe('ja');
 
     await act(async () => {
       emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Next phrase' });
@@ -1136,7 +1138,6 @@ describe('TransMatrix content UI', () => {
             targetLanguage: 'zh',
             status: 'done',
             text: '早上好',
-            grammar: { status: 'idle' },
           },
         ],
       }),
@@ -1177,7 +1178,6 @@ describe('TransMatrix content UI', () => {
               status: 'error',
               text: '',
               error: 'Model download requires a click.',
-              grammar: { status: 'idle' },
             },
           ],
         });
@@ -1190,7 +1190,6 @@ describe('TransMatrix content UI', () => {
             targetLanguage: 'zh',
             status: 'done',
             text: '你好',
-            grammar: { status: 'idle' },
           },
         ],
       });
