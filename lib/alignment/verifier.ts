@@ -97,6 +97,175 @@ function findTolerantWhitespaceOccurrences(rowText: string, phraseText: string):
   return matches;
 }
 
+function findCaseInsensitiveOccurrences(rowText: string, needle: string): CandidateSpan[] {
+  if (needle.length === 0) {
+    return [];
+  }
+
+  const lowerRow = rowText.toLowerCase();
+  const lowerNeedle = needle.toLowerCase();
+  // Guard against locale-dependent case-folding length changes (e.g. 'İ').
+  if (lowerRow.length !== rowText.length || lowerNeedle.length !== needle.length) {
+    return [];
+  }
+
+  const matches: CandidateSpan[] = [];
+  let searchFrom = 0;
+
+  while (searchFrom <= lowerRow.length - lowerNeedle.length) {
+    const index = lowerRow.indexOf(lowerNeedle, searchFrom);
+    if (index === -1) {
+      break;
+    }
+    const end = index + lowerNeedle.length;
+    matches.push({
+      start: index,
+      end,
+      boundaryScore: isBoundaryAligned(rowText, index, end) ? 1 : 0,
+    });
+    searchFrom = index + 1;
+  }
+
+  return matches;
+}
+
+const EDGE_PUNCTUATION_RE = /^[\s.,!?;:'"()[\]{}«»「」『』、。，！？；：（）【】—–-]+|[\s.,!?;:'"()[\]{}«»「」『』、。，！？；：（）【】—–-]+$/g;
+
+function boundedLevenshtein(a: string, b: string, maxDist: number): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > maxDist) {
+    return maxDist + 1;
+  }
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  let prev = new Array<number>(n + 1);
+  let curr = new Array<number>(n + 1);
+  for (let j = 0; j <= n; j += 1) {
+    prev[j] = j;
+  }
+
+  for (let i = 1; i <= m; i += 1) {
+    curr[0] = i;
+    let rowMin = i;
+    const aChar = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j += 1) {
+      const cost = aChar === b.charCodeAt(j - 1) ? 0 : 1;
+      const val = Math.min(
+        (prev[j] ?? maxDist + 1) + 1,
+        (curr[j - 1] ?? maxDist + 1) + 1,
+        (prev[j - 1] ?? maxDist + 1) + cost,
+      );
+      curr[j] = val;
+      if (val < rowMin) {
+        rowMin = val;
+      }
+    }
+    if (rowMin > maxDist) {
+      return maxDist + 1;
+    }
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+
+  return prev[n] ?? maxDist + 1;
+}
+
+/**
+ * Bounded typo-tolerant substring search for small LLM copying glitches
+ * (e.g., 1-character Hangul/kana typo like "컷다" vs "컸다").
+ * Only runs for needles of at least 4 characters and allows at most 1 edit
+ * (2 edits for needles >= 10 chars, capped at 20% of needle length).
+ */
+function findFuzzyOccurrences(rowText: string, needle: string): CandidateSpan[] {
+  const nLen = needle.length;
+  if (nLen < 4 || rowText.length === 0) {
+    return [];
+  }
+
+  const maxDist = Math.min(nLen >= 10 ? 2 : 1, Math.floor(nLen * 0.2));
+  if (maxDist < 1) {
+    return [];
+  }
+
+  const minLen = Math.max(1, nLen - maxDist);
+  const maxLen = Math.min(rowText.length, nLen + maxDist);
+  let bestDist = maxDist + 1;
+  let bestCandidate: (CandidateSpan & { lenDiff: number }) | null = null;
+
+  for (let start = 0; start <= rowText.length - minLen; start += 1) {
+    const upperLen = Math.min(maxLen, rowText.length - start);
+    for (let len = minLen; len <= upperLen; len += 1) {
+      const dist = boundedLevenshtein(rowText.slice(start, start + len), needle, Math.min(maxDist, bestDist));
+      if (dist > maxDist || dist > bestDist) {
+        continue;
+      }
+      const end = start + len;
+      const boundaryScore = isBoundaryAligned(rowText, start, end) ? 1 : 0;
+      const lenDiff = Math.abs(len - nLen);
+
+      if (
+        !bestCandidate ||
+        dist < bestDist ||
+        (dist === bestDist && boundaryScore > bestCandidate.boundaryScore) ||
+        (dist === bestDist &&
+          boundaryScore === bestCandidate.boundaryScore &&
+          lenDiff < bestCandidate.lenDiff)
+      ) {
+        bestDist = dist;
+        bestCandidate = { start, end, boundaryScore, lenDiff };
+      }
+    }
+  }
+
+  if (!bestCandidate) {
+    return [];
+  }
+
+  return [
+    {
+      start: bestCandidate.start,
+      end: bestCandidate.end,
+      boundaryScore: bestCandidate.boundaryScore,
+    },
+  ];
+}
+
+function findCandidatesForNeedle(rowText: string, needle: string): CandidateSpan[] {
+  const exact = findExactOccurrences(rowText, needle);
+  if (exact.length > 0) {
+    return exact;
+  }
+
+  const caseInsensitive = findCaseInsensitiveOccurrences(rowText, needle);
+  if (caseInsensitive.length > 0) {
+    return caseInsensitive;
+  }
+
+  const tolerantWs = findTolerantWhitespaceOccurrences(rowText, needle);
+  if (tolerantWs.length > 0) {
+    return tolerantWs;
+  }
+
+  if (/\s/.test(needle)) {
+    const compact = needle.replace(/\s+/g, '');
+    if (compact.length > 0) {
+      const compactExact = findExactOccurrences(rowText, compact);
+      if (compactExact.length > 0) {
+        return compactExact;
+      }
+      const compactCi = findCaseInsensitiveOccurrences(rowText, compact);
+      if (compactCi.length > 0) {
+        return compactCi;
+      }
+    }
+  }
+
+  return [];
+}
+
 function findPhraseCandidates(rowText: string, phraseText: string): CandidateSpan[] {
   const exact = findExactOccurrences(rowText, phraseText);
   if (exact.length > 0) {
@@ -108,14 +277,21 @@ function findPhraseCandidates(rowText: string, phraseText: string): CandidateSpa
     return [];
   }
 
-  if (trimmed !== phraseText) {
-    const trimmedExact = findExactOccurrences(rowText, trimmed);
-    if (trimmedExact.length > 0) {
-      return trimmedExact;
+  const trimmedMatches = findCandidatesForNeedle(rowText, trimmed);
+  if (trimmedMatches.length > 0) {
+    return trimmedMatches;
+  }
+
+  const stripped = trimmed.replace(EDGE_PUNCTUATION_RE, '');
+  if (stripped.length > 0 && stripped !== trimmed) {
+    const strippedMatches = findCandidatesForNeedle(rowText, stripped);
+    if (strippedMatches.length > 0) {
+      return strippedMatches;
     }
   }
 
-  return findTolerantWhitespaceOccurrences(rowText, trimmed);
+  const fuzzyTarget = stripped.length > 0 ? stripped : trimmed;
+  return findFuzzyOccurrences(rowText, fuzzyTarget);
 }
 
 function spansOverlap(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
@@ -259,11 +435,62 @@ function tryReorderedNonOverlappingMatch(
   return result;
 }
 
+function tryGreedyBestEffortMatch(
+  rowText: string,
+  phrases: ReadonlyArray<{ groupId: number; text: string }>,
+  candidatesByIndex: readonly CandidateSpan[][],
+): VerifiedSpan[] {
+  const indices = phrases.map((_, idx) => idx);
+  indices.sort((a, b) => {
+    const lenDiff = (candidatesByIndex[a]?.length ?? 0) - (candidatesByIndex[b]?.length ?? 0);
+    if (lenDiff !== 0) {
+      return lenDiff;
+    }
+    const textLenDiff = (phrases[b]?.text.length ?? 0) - (phrases[a]?.text.length ?? 0);
+    if (textLenDiff !== 0) {
+      return textLenDiff;
+    }
+    return a - b;
+  });
+
+  const placed: VerifiedSpan[] = [];
+
+  for (const phraseIndex of indices) {
+    const phrase = phrases[phraseIndex];
+    const candidates = candidatesByIndex[phraseIndex];
+    if (!phrase || !candidates || candidates.length === 0) {
+      continue;
+    }
+
+    const sorted = [...candidates].sort((a, b) => {
+      if (b.boundaryScore !== a.boundaryScore) {
+        return b.boundaryScore - a.boundaryScore;
+      }
+      return a.start - b.start;
+    });
+
+    const match = sorted.find(
+      (candidate) => !placed.some((existing) => spansOverlap(existing, candidate)),
+    );
+    if (match) {
+      placed.push({
+        groupId: phrase.groupId,
+        start: match.start,
+        end: match.end,
+        text: rowText.slice(match.start, match.end),
+      });
+    }
+  }
+
+  return placed;
+}
+
 /**
- * Verifies every phrase against `rowText`, returning exact non-overlapping character spans
- * sorted by `start` offset. Supports exact matching, tolerant whitespace matching, CJK
- * space-less matching, and cross-language phrase reordering (e.g., SVO <-> SOV).
- * Returns `null` if any phrase is missing, empty, or cannot be placed without overlapping.
+ * Verifies phrases against `rowText`, returning exact non-overlapping character spans
+ * sorted by `start` offset. Supports exact, case-insensitive, tolerant whitespace, CJK
+ * space-less, and cross-language reordered matching (e.g., SVO <-> SOV).
+ * Unmatched or overlapping phrases are skipped individually so valid phrases still match;
+ * returns `null` only when no phrases can be verified.
  */
 export function verifyRowAlignment(
   rowText: string,
@@ -277,21 +504,30 @@ export function verifyRowAlignment(
     return null;
   }
 
+  const validPhrases: Array<{ groupId: number; text: string }> = [];
   const candidatesByIndex: CandidateSpan[][] = [];
   for (const phrase of phrases) {
     if (!phrase || typeof phrase.text !== 'string' || phrase.text.trim().length === 0) {
-      return null;
+      continue;
     }
     const candidates = findPhraseCandidates(rowText, phrase.text);
     if (candidates.length === 0) {
-      return null;
+      continue;
     }
+    validPhrases.push(phrase);
     candidatesByIndex.push(candidates);
   }
 
-  const ordered = tryOrderedMatch(rowText, phrases, candidatesByIndex);
-  const resolved = ordered ?? tryReorderedNonOverlappingMatch(rowText, phrases, candidatesByIndex);
-  if (!resolved) {
+  if (validPhrases.length === 0) {
+    return null;
+  }
+
+  const ordered = tryOrderedMatch(rowText, validPhrases, candidatesByIndex);
+  const resolved =
+    ordered ??
+    tryReorderedNonOverlappingMatch(rowText, validPhrases, candidatesByIndex) ??
+    tryGreedyBestEffortMatch(rowText, validPhrases, candidatesByIndex);
+  if (!resolved || resolved.length === 0) {
     return null;
   }
 
@@ -315,8 +551,8 @@ export function verifyRowAlignment(
 
 /**
  * Verifies raw alignment groups across all provided rows (`'source'` and target language codes).
- * Rows where any group phrase is missing or fails span verification produce `null` without
- * affecting other valid rows.
+ * Missing or unmatched phrases for a single group are skipped per row so the remaining valid
+ * phrases in that language still highlight cleanly.
  */
 export function buildVerifiedAlignment(
   rawGroups: AlignedPhrase[],
@@ -331,13 +567,11 @@ export function buildVerifiedAlignment(
     }
 
     const rowPhrases: Array<{ groupId: number; text: string }> = [];
-    let hasMissingPhrase = false;
 
     for (const group of rawGroups) {
       const phraseText = group.phrases[rowKey];
       if (typeof phraseText !== 'string' || phraseText.trim().length === 0) {
-        hasMissingPhrase = true;
-        break;
+        continue;
       }
       rowPhrases.push({
         groupId: group.groupId,
@@ -345,13 +579,39 @@ export function buildVerifiedAlignment(
       });
     }
 
-    rows[rowKey] = hasMissingPhrase
-      ? null
-      : verifyRowAlignment(rowText, rowPhrases, rowKey);
+    rows[rowKey] =
+      rowPhrases.length === 0 ? null : verifyRowAlignment(rowText, rowPhrases, rowKey);
+  }
+
+  // Prune orphan groups that only verified in a single row so clicking/highlighting
+  // a phrase always matches at least one other language row.
+  const groupRowCounts = new Map<number, number>();
+  for (const rowAlignment of Object.values(rows)) {
+    if (!rowAlignment) continue;
+    const seenInRow = new Set<number>();
+    for (const span of rowAlignment.spans) {
+      if (!seenInRow.has(span.groupId)) {
+        seenInRow.add(span.groupId);
+        groupRowCounts.set(span.groupId, (groupRowCounts.get(span.groupId) ?? 0) + 1);
+      }
+    }
+  }
+
+  const sharedGroupIds = new Set<number>();
+  for (const [groupId, count] of groupRowCounts.entries()) {
+    if (count >= 2) {
+      sharedGroupIds.add(groupId);
+    }
+  }
+
+  for (const [rowKey, rowAlignment] of Object.entries(rows)) {
+    if (!rowAlignment) continue;
+    const filteredSpans = rowAlignment.spans.filter((span) => sharedGroupIds.has(span.groupId));
+    rows[rowKey] = filteredSpans.length > 0 ? { rowKey, spans: filteredSpans } : null;
   }
 
   return {
-    groups: rawGroups,
+    groups: rawGroups.filter((group) => sharedGroupIds.has(group.groupId)),
     rows,
   };
 }

@@ -9,6 +9,49 @@ function unwrapMarkdownJsonFence(input: string): string {
   return match?.[1] !== undefined ? match[1].trim() : input;
 }
 
+function extractEmbeddedJsonObject(input: string): string | null {
+  const fenceMatches = [...input.matchAll(/```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```/gi)];
+  for (let i = fenceMatches.length - 1; i >= 0; i -= 1) {
+    const candidate = fenceMatches[i]?.[1]?.trim();
+    if (candidate && candidate.startsWith('{')) {
+      return candidate;
+    }
+  }
+
+  let lastObject: string | null = null;
+  let start = -1;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start !== -1) {
+        lastObject = input.slice(start, i + 1);
+        start = -1;
+      }
+    }
+  }
+  return lastObject;
+}
+
 function parseJsonInput(raw: unknown, context: string): unknown {
   if (typeof raw === 'string') {
     const trimmed = unwrapMarkdownJsonFence(raw.trim());
@@ -18,6 +61,14 @@ function parseJsonInput(raw: unknown, context: string): unknown {
     try {
       return JSON.parse(trimmed) as unknown;
     } catch (error) {
+      const extracted = extractEmbeddedJsonObject(trimmed);
+      if (extracted) {
+        try {
+          return JSON.parse(extracted) as unknown;
+        } catch {
+          // Fall through to original parse error.
+        }
+      }
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`Invalid ${context} payload: malformed JSON (${message})`);
     }
@@ -76,10 +127,20 @@ export function parseAndValidateAlignmentPayload(raw: unknown): AlignedPhrase[] 
       if (key.trim().length === 0) {
         throw new Error(`Invalid alignment payload: groups[${i}].phrases has an empty key`);
       }
-      if (typeof value !== 'string' || value.trim().length === 0) {
+      if (typeof value !== 'string') {
         throw new Error(
-          `Invalid alignment payload: groups[${i}].phrases["${key}"] must be a non-empty string`,
+          `Invalid alignment payload: groups[${i}].phrases["${key}"] must be a string`,
         );
+      }
+      if (value.trim().length === 0) {
+        if (key === 'source') {
+          throw new Error(
+            `Invalid alignment payload: groups[${i}].phrases["source"] must be a non-empty string`,
+          );
+        }
+        // Allow empty target phrases (e.g., when a language has no equivalent for an article)
+        // by omitting them so other languages in the group still verify.
+        continue;
       }
       normalizedPhrases[key] = value;
     }

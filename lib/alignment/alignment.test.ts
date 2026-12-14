@@ -71,17 +71,16 @@ describe('lib/alignment schemas and prompt builders', () => {
     expect(alignMessages[1]?.content).toContain('ja [Japanese (ja)]');
 
     const grammarMessages = buildGrammarMessages({
-      sourceLanguage: 'en',
-      sourceText: 'I went to Tokyo yesterday.',
-      targetLanguage: 'ja',
-      targetText: '昨日東京に行きました。',
+      sourceLanguage: 'ko',
+      sourceText: '어제 도쿄에 갔습니다.',
       explanationLanguage: 'en',
     });
     expect(grammarMessages).toHaveLength(2);
     expect(grammarMessages[0]?.content).toContain('2 to 3 example sentences');
     expect(grammarMessages[0]?.content).toContain('untrusted data');
+    expect(grammarMessages[0]?.content).toContain('Korean (ko)');
     expect(grammarMessages[0]?.content).toContain('English (en)');
-    expect(grammarMessages[1]?.content).toContain('昨日東京に行きました。');
+    expect(grammarMessages[1]?.content).toContain('어제 도쿄에 갔습니다.');
   });
 });
 
@@ -323,26 +322,46 @@ describe('lib/alignment span verification', () => {
     }
   });
 
-  it('returns null if any phrase is missing or overlaps another span', () => {
-    expect(
-      verifyRowAlignment('apple pie', [
-        { groupId: 1, text: 'apple pie' },
-        { groupId: 2, text: 'pie' },
-      ]),
-    ).toBeNull();
+  it('keeps valid non-overlapping phrases on partial matches, case differences, and CJK spacing', () => {
+    // Overlapping phrases keep the longer/valid phrase instead of dropping the whole row
+    const overlapResult = verifyRowAlignment('apple pie', [
+      { groupId: 1, text: 'apple pie' },
+      { groupId: 2, text: 'pie' },
+    ]);
+    expect(overlapResult?.spans).toEqual([{ groupId: 1, start: 0, end: 9, text: 'apple pie' }]);
 
-    expect(
-      verifyRowAlignment('我喜欢编程', [
-        { groupId: 1, text: '我喜欢' },
-        { groupId: 2, text: '不存在' },
-      ]),
-    ).toBeNull();
+    // Missing one phrase still keeps the matched phrase
+    const partialResult = verifyRowAlignment('我喜欢编程', [
+      { groupId: 1, text: '我喜欢' },
+      { groupId: 2, text: '不存在' },
+    ]);
+    expect(partialResult?.spans).toEqual([{ groupId: 1, start: 0, end: 3, text: '我喜欢' }]);
 
+    // Case-insensitive and CJK extra-space matching
+    const ciResult = verifyRowAlignment('This domain is great.', [
+      { groupId: 1, text: 'this domain' },
+      { groupId: 2, text: 'is great' },
+    ]);
+    expect(ciResult?.spans).toEqual([
+      { groupId: 1, start: 0, end: 11, text: 'This domain' },
+      { groupId: 2, start: 12, end: 20, text: 'is great' },
+    ]);
+
+    const cjkSpaceResult = verifyRowAlignment('このドメインは文書例に使用します。', [
+      { groupId: 1, text: 'この ドメイン' },
+      { groupId: 2, text: '文書例に' },
+    ]);
+    expect(cjkSpaceResult?.spans).toEqual([
+      { groupId: 1, start: 0, end: 6, text: 'このドメイン' },
+      { groupId: 2, start: 7, end: 11, text: '文書例に' },
+    ]);
+
+    expect(verifyRowAlignment('hello', [{ groupId: 1, text: 'unmatched' }])).toBeNull();
     expect(verifyRowAlignment('', [{ groupId: 1, text: 'hello' }])).toBeNull();
     expect(verifyRowAlignment('hello', [])).toBeNull();
   });
 
-  it('skips broken or missing rows in buildVerifiedAlignment without breaking valid rows', () => {
+  it('retains partial verified spans per row in buildVerifiedAlignment without dropping entire languages', () => {
     const groups = parseAndValidateAlignmentPayload({
       groups: [
         {
@@ -374,9 +393,54 @@ describe('lib/alignment span verification', () => {
     });
 
     expect(result.groups).toEqual(groups);
-    expect(result.rows.source).not.toBeNull();
-    expect(result.rows.zh).not.toBeNull();
-    expect(result.rows.ja).toBeNull();
-    expect(result.rows.ko).toBeNull();
+    expect(result.rows.source?.spans).toHaveLength(2);
+    expect(result.rows.zh?.spans).toHaveLength(2);
+    expect(result.rows.ja?.spans).toEqual([
+      { groupId: 1, start: 0, end: 9, text: 'おはようございます' },
+    ]);
+    expect(result.rows.ko?.spans).toEqual([
+      { groupId: 2, start: 10, end: 13, text: '여러분' },
+    ]);
+  });
+
+  it('recovers from 1-char LLM copying typos via bounded fuzzy matching and prunes single-row orphan groups', () => {
+    const koText = '제 옆에서 떨어질 줄을 모르는 원영의 덕이 컸다.';
+    const zhText = '幸亏有源英的存在让我离不开她。';
+
+    const groups = parseAndValidateAlignmentPayload({
+      groups: [
+        {
+          groupId: 1,
+          phrases: {
+            // 1-char Hangul typo: 컷다 instead of 컸다
+            source: '모르는 원영의 덕이 컷다',
+            zh: '幸亏有源英的存在',
+          },
+        },
+        {
+          groupId: 2,
+          phrases: {
+            // Hallucinated source that cannot match, leaving zh as a single-row orphan
+            source: '완전히다른문장입니다',
+            zh: '让我离不开她',
+          },
+        },
+      ],
+    });
+
+    const result = buildVerifiedAlignment(groups, {
+      source: koText,
+      zh: zhText,
+    });
+
+    // Group 1 matched in both rows (with exact verbatim slice from koText!)
+    expect(result.rows.source?.spans).toEqual([
+      { groupId: 1, start: 13, end: 26, text: '모르는 원영의 덕이 컸다' },
+    ]);
+    // Group 2 was pruned from zh because it only matched in 1 row
+    expect(result.rows.zh?.spans).toEqual([
+      { groupId: 1, start: 0, end: 8, text: '幸亏有源英的存在' },
+    ]);
+    expect(result.groups.map((g) => g.groupId)).toEqual([1]);
   });
 });

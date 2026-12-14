@@ -93,7 +93,7 @@ export function buildAlignmentJsonSchema(
 export const GRAMMAR_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object',
   description:
-    'Key grammar points observed in the translated text, each with an explanation and 2-3 example sentences.',
+    'Key grammar points observed in the original text, each with an explanation and 2-3 example sentences.',
   properties: {
     points: {
       type: 'array',
