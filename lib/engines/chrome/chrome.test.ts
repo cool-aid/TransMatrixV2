@@ -1,0 +1,485 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ALIGNMENT_JSON_SCHEMA, GRAMMAR_JSON_SCHEMA } from '@/lib/alignment';
+import type { DownloadProgress } from '@/lib/types';
+import {
+  ChromeDetector,
+  ChromeReasoner,
+  ChromeTranslator,
+  normalizeToSupportedLanguage,
+  type ChromeAIAvailability,
+  type ChromeCreateMonitor,
+  type ChromeDownloadProgressEvent,
+  type ChromeLanguageDetectorStatic,
+  type ChromeLanguageModelStatic,
+  type ChromeTranslatorStatic,
+} from './index';
+
+function setChromeGlobals(mocks: {
+  LanguageDetector?: ChromeLanguageDetectorStatic;
+  Translator?: ChromeTranslatorStatic;
+  LanguageModel?: ChromeLanguageModelStatic;
+}) {
+  if ('LanguageDetector' in mocks) {
+    (globalThis as Record<string, unknown>).LanguageDetector = mocks.LanguageDetector;
+  }
+  if ('Translator' in mocks) {
+    (globalThis as Record<string, unknown>).Translator = mocks.Translator;
+  }
+  if ('LanguageModel' in mocks) {
+    (globalThis as Record<string, unknown>).LanguageModel = mocks.LanguageModel;
+  }
+}
+
+function createFakeMonitor(events: ChromeDownloadProgressEvent[]) {
+  return (monitor?: (m: ChromeCreateMonitor) => void) => {
+    if (!monitor) {
+      return;
+    }
+    const listeners: Array<(e: ChromeDownloadProgressEvent) => void> = [];
+    monitor({
+      addEventListener: (_type, listener) => {
+        listeners.push(listener);
+      },
+    });
+    for (const event of events) {
+      for (const listener of listeners) {
+        listener(event);
+      }
+    }
+  };
+}
+
+afterEach(() => {
+  delete (globalThis as Record<string, unknown>).LanguageDetector;
+  delete (globalThis as Record<string, unknown>).Translator;
+  delete (globalThis as Record<string, unknown>).LanguageModel;
+  vi.restoreAllMocks();
+});
+
+describe('ChromeDetector', () => {
+  it('checks availability across Chrome 138 statuses', async () => {
+    const detector = new ChromeDetector();
+    expect(await detector.isAvailable()).toBe(false);
+
+    const statuses: Array<[ChromeAIAvailability, boolean]> = [
+      ['available', true],
+      ['downloadable', true],
+      ['downloading', true],
+      ['unavailable', false],
+    ];
+
+    for (const [status, expected] of statuses) {
+      setChromeGlobals({
+        LanguageDetector: {
+          availability: vi.fn().mockResolvedValue(status),
+          create: vi.fn(),
+        },
+      });
+      expect(await detector.isAvailable()).toBe(expected);
+    }
+  });
+
+  it('normalizes BCP-47 tags and picks highest-confidence supported language', async () => {
+    expect(normalizeToSupportedLanguage('zh-Hans')).toBe('zh');
+    expect(normalizeToSupportedLanguage('en-US')).toBe('en');
+    expect(normalizeToSupportedLanguage('nl-NL')).toBeNull();
+
+    const destroyMock = vi.fn();
+    const triggerMonitor = createFakeMonitor([
+      { loaded: 50, total: 100 },
+      { loaded: 100, total: 100 },
+    ]);
+
+    setChromeGlobals({
+      LanguageDetector: {
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        create: vi.fn(async (options) => {
+          triggerMonitor(options?.monitor);
+          return {
+            detect: vi.fn().mockResolvedValue([
+              { detectedLanguage: 'und', confidence: 0.95 },
+              { detectedLanguage: 'zh-Hans', confidence: 0.88 },
+              { detectedLanguage: 'ja', confidence: 0.12 },
+            ]),
+            destroy: destroyMock,
+          };
+        }),
+      },
+    });
+
+    const detector = new ChromeDetector();
+    const progressEvents: DownloadProgress[] = [];
+    const result = await detector.detect('你好世界', {
+      onProgress: (p) => progressEvents.push(p),
+    });
+
+    expect(result).toEqual({ language: 'zh', confidence: 0.88 });
+    expect(progressEvents).toEqual([
+      { kind: 'language-detector', loaded: 50, total: 100, ratio: 0.5 },
+      { kind: 'language-detector', loaded: 100, total: 100, ratio: 1 },
+    ]);
+    expect(destroyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null when unavailable and throws AbortError when aborted', async () => {
+    const detector = new ChromeDetector();
+    expect(await detector.detect('hello')).toBeNull();
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(detector.detect('hello', { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+  });
+});
+
+describe('ChromeTranslator', () => {
+  it('passes through same-language text without calling Translator API', async () => {
+    const availabilityMock = vi.fn();
+    const createMock = vi.fn();
+    setChromeGlobals({
+      Translator: {
+        availability: availabilityMock,
+        create: createMock,
+      },
+    });
+
+    const translator = new ChromeTranslator();
+    const output = await translator.translate({
+      text: 'Same language text',
+      sourceLanguage: 'en',
+      targetLanguage: 'en',
+    });
+
+    expect(output).toBe('Same language text');
+    expect(availabilityMock).not.toHaveBeenCalled();
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('streams incremental delta chunks, emits download progress, and caches per pair', async () => {
+    const destroyMock = vi.fn();
+    const triggerMonitor = createFakeMonitor([{ loaded: 0.4, total: 1 }]);
+    const createMock = vi.fn(async (options) => {
+      triggerMonitor(options.monitor);
+      return {
+        translate: vi.fn(),
+        translateStreaming: vi.fn(async function* () {
+          yield '你好';
+          yield '，';
+          yield '世界';
+        }),
+        destroy: destroyMock,
+      };
+    });
+
+    setChromeGlobals({
+      Translator: {
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        create: createMock,
+      },
+    });
+
+    const translator = new ChromeTranslator();
+    const progress: DownloadProgress[] = [];
+    const chunks: Array<{ accumulated: string; delta: string }> = [];
+
+    const first = await translator.translate({
+      text: 'Hello, world',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      onProgress: (p) => progress.push(p),
+      onChunk: (accumulated, delta) => chunks.push({ accumulated, delta }),
+    });
+
+    expect(first).toBe('你好，世界');
+    expect(chunks).toEqual([
+      { accumulated: '你好', delta: '你好' },
+      { accumulated: '你好，', delta: '，' },
+      { accumulated: '你好，世界', delta: '世界' },
+    ]);
+    expect(progress).toEqual([
+      {
+        kind: 'translator',
+        languagePair: { source: 'en', target: 'zh' },
+        loaded: 0.4,
+        total: 1,
+        ratio: 0.4,
+      },
+    ]);
+
+    // Second call for same pair reuses cached instance without calling create again.
+    const second = await translator.translate({
+      text: 'Hello again',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+    });
+    expect(second).toBe('你好，世界');
+    expect(createMock).toHaveBeenCalledTimes(1);
+
+    translator.dispose();
+    expect(destroyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles cumulative ReadableStream chunks and fallback translate()', async () => {
+    setChromeGlobals({
+      Translator: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn(async ({ targetLanguage }) => {
+          if (targetLanguage === 'ja') {
+            return {
+              translate: vi.fn(),
+              translateStreaming: vi.fn(
+                () =>
+                  new ReadableStream<string>({
+                    start(controller) {
+                      controller.enqueue('こん');
+                      controller.enqueue('こんにち');
+                      controller.enqueue('こんにちは');
+                      controller.close();
+                    },
+                  }),
+              ),
+            };
+          }
+          return {
+            translate: vi.fn().mockResolvedValue('Bonjour'),
+          };
+        }),
+      },
+    });
+
+    const translator = new ChromeTranslator();
+    const jaChunks: Array<{ accumulated: string; delta: string }> = [];
+    const jaResult = await translator.translate({
+      text: 'Hello',
+      sourceLanguage: 'en',
+      targetLanguage: 'ja',
+      onChunk: (accumulated, delta) => jaChunks.push({ accumulated, delta }),
+    });
+    expect(jaResult).toBe('こんにちは');
+    expect(jaChunks).toEqual([
+      { accumulated: 'こん', delta: 'こん' },
+      { accumulated: 'こんにち', delta: 'にち' },
+      { accumulated: 'こんにちは', delta: 'は' },
+    ]);
+
+    const frResult = await translator.translate({
+      text: 'Hello',
+      sourceLanguage: 'en',
+      targetLanguage: 'fr',
+    });
+    expect(frResult).toBe('Bonjour');
+  });
+
+  it('respects AbortSignal mid-stream', async () => {
+    const controller = new AbortController();
+    setChromeGlobals({
+      Translator: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockResolvedValue({
+          translate: vi.fn(),
+          translateStreaming: vi.fn(async function* () {
+            yield 'First';
+            controller.abort();
+            yield 'Second';
+          }),
+        }),
+      },
+    });
+
+    const translator = new ChromeTranslator();
+    await expect(
+      translator.translate({
+        text: 'Hello',
+        sourceLanguage: 'en',
+        targetLanguage: 'es',
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('ChromeReasoner', () => {
+  it('checks LanguageModel availability gracefully', async () => {
+    const reasoner = new ChromeReasoner();
+    expect(await reasoner.isAvailable()).toBe(false);
+
+    setChromeGlobals({
+      LanguageModel: {
+        availability: vi.fn().mockResolvedValue('unavailable'),
+        create: vi.fn(),
+      },
+    });
+    expect(await reasoner.isAvailable()).toBe(false);
+
+    setChromeGlobals({
+      LanguageModel: {
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        create: vi.fn(),
+      },
+    });
+    expect(await reasoner.isAvailable()).toBe(true);
+  });
+
+  it('aligns rows with ALIGNMENT_JSON_SCHEMA, emits download progress, and verifies spans', async () => {
+    const destroyMock = vi.fn();
+    const promptMock = vi.fn().mockResolvedValue(
+      JSON.stringify({
+        groups: [
+          { groupId: 1, phrases: { source: 'I love', zh: '我喜欢', ja: 'hallucinated' } },
+          { groupId: 2, phrases: { source: 'music', zh: '音乐', ja: '音楽' } },
+        ],
+      }),
+    );
+    const triggerMonitor = createFakeMonitor([{ loaded: 25, total: 100 }]);
+
+    setChromeGlobals({
+      LanguageModel: {
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        create: vi.fn(async (options) => {
+          triggerMonitor(options?.monitor);
+          return {
+            prompt: promptMock,
+            destroy: destroyMock,
+          };
+        }),
+      },
+    });
+
+    const reasoner = new ChromeReasoner();
+    const progress: DownloadProgress[] = [];
+    const alignment = await reasoner.align({
+      sourceLanguage: 'en',
+      sourceText: 'I love music.',
+      targets: [
+        { language: 'zh', text: '我喜欢音乐。' },
+        { language: 'ja', text: '私は音楽が好きです。' },
+      ],
+      onProgress: (p) => progress.push(p),
+    });
+
+    expect(promptMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ responseConstraint: ALIGNMENT_JSON_SCHEMA }),
+    );
+    expect(progress).toEqual([
+      { kind: 'language-model', loaded: 25, total: 100, ratio: 0.25 },
+    ]);
+    expect(destroyMock).toHaveBeenCalledTimes(1);
+    expect(alignment).not.toBeNull();
+    expect(alignment?.rows.source?.spans).toHaveLength(2);
+    expect(alignment?.rows.zh?.spans).toEqual([
+      { groupId: 1, start: 0, end: 3, text: '我喜欢' },
+      { groupId: 2, start: 3, end: 5, text: '音乐' },
+    ]);
+    // Unverified row is quietly skipped without breaking valid rows.
+    expect(alignment?.rows.ja).toBeNull();
+  });
+
+  it('explains grammar with GRAMMAR_JSON_SCHEMA and destroys temporary session', async () => {
+    const destroyMock = vi.fn();
+    const promptMock = vi.fn().mockResolvedValue(
+      JSON.stringify({
+        points: [
+          {
+            title: '把字句',
+            explanation: 'Marks the object before the verb.',
+            examples: [
+              { sentence: '我把书看完了。', translation: 'I finished reading the book.' },
+              { sentence: '请把门关上。', translation: 'Please close the door.' },
+            ],
+          },
+        ],
+      }),
+    );
+
+    setChromeGlobals({
+      LanguageModel: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockResolvedValue({
+          prompt: promptMock,
+          destroy: destroyMock,
+        }),
+      },
+    });
+
+    const reasoner = new ChromeReasoner();
+    const grammar = await reasoner.explainGrammar({
+      sourceLanguage: 'en',
+      sourceText: 'Please close the door.',
+      targetLanguage: 'zh',
+      targetText: '请把门关上。',
+      explanationLanguage: 'en',
+    });
+
+    expect(promptMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ responseConstraint: GRAMMAR_JSON_SCHEMA }),
+    );
+    expect(destroyMock).toHaveBeenCalledTimes(1);
+    expect(grammar).toEqual({
+      targetLanguage: 'zh',
+      explanationLanguage: 'en',
+      points: [
+        {
+          title: '把字句',
+          explanation: 'Marks the object before the verb.',
+          examples: [
+            { sentence: '我把书看完了。', translation: 'I finished reading the book.' },
+            { sentence: '请把门关上。', translation: 'Please close the door.' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('returns null cleanly on unavailability, NotAllowedError, or malformed output', async () => {
+    const reasoner = new ChromeReasoner();
+
+    // Missing global
+    expect(
+      await reasoner.align({
+        sourceLanguage: 'en',
+        sourceText: 'Hello',
+        targets: [{ language: 'zh', text: '你好' }],
+      }),
+    ).toBeNull();
+
+    // NotAllowedError from create()
+    setChromeGlobals({
+      LanguageModel: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockRejectedValue(new DOMException('User denied', 'NotAllowedError')),
+      },
+    });
+    expect(
+      await reasoner.explainGrammar({
+        sourceLanguage: 'en',
+        sourceText: 'Hello',
+        targetLanguage: 'zh',
+        targetText: '你好',
+        explanationLanguage: 'en',
+      }),
+    ).toBeNull();
+
+    // Malformed JSON still destroys session and returns null
+    const destroyMock = vi.fn();
+    setChromeGlobals({
+      LanguageModel: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockResolvedValue({
+          prompt: vi.fn().mockResolvedValue('{not valid json'),
+          destroy: destroyMock,
+        }),
+      },
+    });
+    expect(
+      await reasoner.align({
+        sourceLanguage: 'en',
+        sourceText: 'Hello',
+        targets: [{ language: 'zh', text: '你好' }],
+      }),
+    ).toBeNull();
+    expect(destroyMock).toHaveBeenCalledTimes(1);
+  });
+});
