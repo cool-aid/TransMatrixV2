@@ -1,14 +1,10 @@
 import { render } from 'preact';
+import { App } from './App';
+import './style.css';
 
-export function PopupApp() {
-  return (
-    <main>
-      <h1>TransMatrix</h1>
-    </main>
-  );
-}
+export { App as PopupApp };
 
 const root = document.getElementById('app');
 if (root) {
-  render(<PopupApp />, root);
+  render(<App />, root);
 }

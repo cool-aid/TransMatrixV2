@@ -1,0 +1,78 @@
+import { SUPPORTED_LANGUAGES } from '@/lib/constants';
+import type { LanguageCode } from '@/lib/types';
+
+export interface GrammarSectionProps {
+  grammarEnabled: boolean;
+  grammarLanguage: LanguageCode;
+  onToggleGrammar: (enabled: boolean) => void;
+  onChangeGrammarLanguage: (language: LanguageCode) => void;
+}
+
+/**
+ * Renders the Grammar explanations toggle switch and conditional explanation language selector.
+ */
+export function GrammarSection({
+  grammarEnabled,
+  grammarLanguage,
+  onToggleGrammar,
+  onChangeGrammarLanguage,
+}: GrammarSectionProps) {
+  const handleToggle = (event: Event) => {
+    const checked = (event.currentTarget as HTMLInputElement).checked;
+    onToggleGrammar(checked);
+  };
+
+  const handleLanguageChange = (event: Event) => {
+    const value = (event.currentTarget as HTMLSelectElement).value as LanguageCode;
+    onChangeGrammarLanguage(value);
+  };
+
+  return (
+    <section class="card" aria-labelledby="grammar-heading">
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <label id="grammar-heading" htmlFor="grammar-enabled" class="section-title is-inline">
+            Grammar explanations
+          </label>
+          <p class="field-hint">
+            Show an Explain grammar button on each translation row.
+          </p>
+        </div>
+
+        <label class="switch" htmlFor="grammar-enabled">
+          <input
+            id="grammar-enabled"
+            type="checkbox"
+            role="switch"
+            aria-checked={grammarEnabled}
+            checked={grammarEnabled}
+            onChange={handleToggle}
+          />
+          <span class="switch-track" aria-hidden="true">
+            <span class="switch-thumb" />
+          </span>
+        </label>
+      </div>
+
+      {grammarEnabled && (
+        <div class="field-group is-spaced">
+          <label class="field-label" htmlFor="grammar-language">
+            Explanation language
+          </label>
+          <select
+            id="grammar-language"
+            class="select-input"
+            value={grammarLanguage}
+            onChange={handleLanguageChange}
+          >
+            {SUPPORTED_LANGUAGES.map((lang) => (
+              <option key={lang.code} value={lang.code}>
+                {lang.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </section>
+  );
+}
