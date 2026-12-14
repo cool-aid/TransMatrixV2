@@ -11,7 +11,12 @@ export default defineConfig({
     description:
       'Translate selected text into multiple languages simultaneously using on-device AI.',
     permissions: ['storage', 'contextMenus'],
-    host_permissions: ['http://localhost/*', 'http://127.0.0.1/*'],
+    host_permissions: [
+      'http://localhost/*',
+      'https://localhost/*',
+      'http://127.0.0.1/*',
+      'https://127.0.0.1/*',
+    ],
     icons: {
       16: 'icon/16.png',
       48: 'icon/48.png',

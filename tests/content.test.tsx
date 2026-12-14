@@ -150,6 +150,7 @@ interface MockOrchestratorController {
   translateSpy: ReturnType<typeof vi.fn>;
   explainGrammarSpy: ReturnType<typeof vi.fn>;
   cancelSpy: ReturnType<typeof vi.fn>;
+  disposeSpy: ReturnType<typeof vi.fn>;
 }
 
 function createMockOrchestrator(
@@ -200,11 +201,15 @@ function createMockOrchestrator(
   const cancelSpy = vi.fn(() => {
     // No-op mock
   });
+  const disposeSpy = vi.fn(() => {
+    // No-op mock
+  });
 
   const orchestrator = {
     translate: translateSpy,
     explainGrammar: explainGrammarSpy,
     cancel: cancelSpy,
+    dispose: disposeSpy,
     getState: vi.fn(() => currentState),
   } as unknown as TranslationOrchestrator;
 
@@ -219,6 +224,7 @@ function createMockOrchestrator(
     translateSpy,
     explainGrammarSpy,
     cancelSpy,
+    disposeSpy,
   };
 }
 
@@ -640,6 +646,69 @@ describe('TransMatrix content UI', () => {
     });
   });
 
+  it('cleans up drag on pointercancel and blur without breaking outside-click dismissal or double-firing', async () => {
+    const { emitRuntimeMessage } = setupChromeAndBrowserMocks();
+    const mock = createMockOrchestrator();
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    // 1. Pointer drag interrupted by pointercancel: stops moving and preserves outside click dismissal
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Cancel drag test' });
+    });
+    const dialog1 = await screen.findByRole('dialog', { name: /TransMatrix translation/i });
+    const header1 = screen.getByTestId('tm-window-header');
+
+    await act(async () => {
+      fireEvent.pointerDown(header1, { button: 0, clientX: 200, clientY: 100 });
+      // Paired mousedown on pointer devices must not double-start a mouse drag
+      fireEvent.mouseDown(header1, { button: 0, clientX: 200, clientY: 100 });
+      fireEvent.pointerMove(document, { clientX: 260, clientY: 140 });
+      fireEvent.pointerCancel(document);
+    });
+
+    const leftAfterCancel = dialog1.style.left;
+    const topAfterCancel = dialog1.style.top;
+
+    // Subsequent pointer/mouse moves must not move the window after pointercancel
+    await act(async () => {
+      fireEvent.pointerMove(document, { clientX: 500, clientY: 500 });
+      fireEvent.mouseMove(document, { clientX: 500, clientY: 500 });
+    });
+    expect(dialog1.style.left).toBe(leftAfterCancel);
+    expect(dialog1.style.top).toBe(topAfterCancel);
+
+    // Outside click immediately works after pointercancel
+    await act(async () => {
+      fireEvent.click(document.body);
+    });
+    expect(screen.queryByRole('dialog', { name: /TransMatrix translation/i })).toBeNull();
+
+    // 2. Drag interrupted by window blur: cleans up listeners and preserves outside click dismissal
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Blur drag test' });
+    });
+    const dialog2 = await screen.findByRole('dialog', { name: /TransMatrix translation/i });
+    const header2 = screen.getByTestId('tm-window-header');
+
+    await act(async () => {
+      fireEvent.pointerDown(header2, { button: 0, clientX: 150, clientY: 80 });
+      fireEvent.pointerMove(document, { clientX: 210, clientY: 120 });
+      window.dispatchEvent(new Event('blur'));
+    });
+
+    const leftAfterBlur = dialog2.style.left;
+    await act(async () => {
+      fireEvent.pointerMove(document, { clientX: 400, clientY: 400 });
+    });
+    expect(dialog2.style.left).toBe(leftAfterBlur);
+
+    await act(async () => {
+      fireEvent.click(document.body);
+    });
+    expect(screen.queryByRole('dialog', { name: /TransMatrix translation/i })).toBeNull();
+  });
+
   it('switches engine mode on Engine badge click and renders truncation & fallback notices', async () => {
     const { emitRuntimeMessage, syncStore } = setupChromeAndBrowserMocks({
       initialSync: {
@@ -1045,5 +1114,53 @@ describe('TransMatrix content UI', () => {
       fireEvent(document, new Event('selectionchange'));
     });
     expect(screen.queryByRole('button', { name: /Translate with TransMatrix/i })).toBeNull();
+  });
+
+  it('renders Thinking… in the source header when alignmentStatus is thinking', async () => {
+    const { emitRuntimeMessage } = setupChromeAndBrowserMocks({
+      initialSync: {
+        sourceLanguage: 'en',
+        targetLanguages: ['zh'],
+        engineMode: 'local',
+      },
+    });
+
+    const mock = createMockOrchestrator((rawText) =>
+      buildSessionState({
+        sourceText: rawText,
+        activeEngine: 'local',
+        modelName: 'qwen3.5-4b',
+        alignmentStatus: 'thinking',
+        rows: [
+          {
+            targetLanguage: 'zh',
+            status: 'done',
+            text: '早上好',
+            grammar: { status: 'idle' },
+          },
+        ],
+      }),
+    );
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Good morning' });
+    });
+
+    const sourceRow = (await screen.findByLabelText('Original text')) as HTMLElement;
+    expect(within(sourceRow).getByText('Thinking…')).toBeTruthy();
+    expect(within(sourceRow).queryByText('Linking phrases…')).toBeNull();
+  });
+
+  it('disposes the orchestrator on unmount', () => {
+    setupChromeAndBrowserMocks();
+    const mock = createMockOrchestrator();
+
+    const { unmount } = render(<App orchestrator={mock.orchestrator} />);
+    expect(mock.disposeSpy).not.toHaveBeenCalled();
+
+    unmount();
+    expect(mock.disposeSpy).toHaveBeenCalledTimes(1);
   });
 });

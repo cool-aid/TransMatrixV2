@@ -125,7 +125,7 @@ describe('lib/alignment validators', () => {
     }
   });
 
-  it('parses and validates valid grammar payloads', () => {
+  it('parses and validates valid grammar payloads with 2 or 3 examples', () => {
     const json = JSON.stringify({
       points: [
         {
@@ -136,18 +136,28 @@ describe('lib/alignment validators', () => {
             { sentence: '駅に行きました。' },
           ],
         },
+        {
+          title: 'Particle に',
+          explanation: 'Marks destination.',
+          examples: [
+            { sentence: '東京に行きます。', translation: 'I go to Tokyo.' },
+            { sentence: '学校に着きました。', translation: 'I arrived at school.' },
+            { sentence: '家に戻ります。', translation: 'I return home.' },
+          ],
+        },
       ],
     });
 
     const parsed = parseAndValidateGrammarPayload(json);
-    expect(parsed.points).toHaveLength(1);
+    expect(parsed.points).toHaveLength(2);
     expect(parsed.points[0]?.examples).toEqual([
       { sentence: '昨日食べました。', translation: 'I ate yesterday.' },
       { sentence: '駅に行きました。' },
     ]);
+    expect(parsed.points[1]?.examples).toHaveLength(3);
   });
 
-  it('rejects malformed or invalid grammar payloads', () => {
+  it('rejects malformed or invalid grammar payloads including <2 or >3 examples', () => {
     const invalidInputs: unknown[] = [
       '',
       '{bad json',
@@ -155,23 +165,61 @@ describe('lib/alignment validators', () => {
       JSON.stringify({}),
       JSON.stringify({ points: [] }),
       JSON.stringify({
-        points: [{ title: '', explanation: 'desc', examples: [{ sentence: 'hi' }] }],
+        points: [
+          {
+            title: '',
+            explanation: 'desc',
+            examples: [{ sentence: 'hi' }, { sentence: 'there' }],
+          },
+        ],
       }),
       JSON.stringify({
-        points: [{ title: 'Title', explanation: '', examples: [{ sentence: 'hi' }] }],
+        points: [
+          {
+            title: 'Title',
+            explanation: '',
+            examples: [{ sentence: 'hi' }, { sentence: 'there' }],
+          },
+        ],
       }),
       JSON.stringify({
         points: [{ title: 'Title', explanation: 'desc', examples: [] }],
       }),
       JSON.stringify({
-        points: [{ title: 'Title', explanation: 'desc', examples: [{ sentence: '  ' }] }],
+        points: [{ title: 'Title', explanation: 'desc', examples: [{ sentence: 'only one' }] }],
       }),
       JSON.stringify({
         points: [
           {
             title: 'Title',
             explanation: 'desc',
-            examples: [{ sentence: 'ok', translation: '   ' }],
+            examples: [
+              { sentence: 'one' },
+              { sentence: 'two' },
+              { sentence: 'three' },
+              { sentence: 'four' },
+            ],
+          },
+        ],
+      }),
+      JSON.stringify({
+        points: [
+          {
+            title: 'Title',
+            explanation: 'desc',
+            examples: [{ sentence: '  ' }, { sentence: 'ok' }],
+          },
+        ],
+      }),
+      JSON.stringify({
+        points: [
+          {
+            title: 'Title',
+            explanation: 'desc',
+            examples: [
+              { sentence: 'ok', translation: '   ' },
+              { sentence: 'ok2', translation: 'fine' },
+            ],
           },
         ],
       }),

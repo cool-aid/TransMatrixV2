@@ -297,6 +297,62 @@ describe('ChromeTranslator', () => {
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
   });
+
+  it('does not wedge subsequent callers when the first caller aborts during pending create()', async () => {
+    const deferred: {
+      resolve?: (instance: { translate: (text: string) => Promise<string> }) => void;
+    } = {};
+    const createMock = vi.fn(
+      (options?: { signal?: AbortSignal }) =>
+        new Promise<{ translate: (text: string) => Promise<string> }>((resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+          deferred.resolve = resolve;
+        }),
+    );
+
+    setChromeGlobals({
+      Translator: {
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        create: createMock,
+      },
+    });
+
+    const translator = new ChromeTranslator();
+    const controller1 = new AbortController();
+    const controller2 = new AbortController();
+
+    const firstPromise = translator.translate({
+      text: 'First',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      signal: controller1.signal,
+    });
+
+    await vi.waitFor(() => {
+      expect(createMock).toHaveBeenCalledTimes(1);
+    });
+    expect(createMock.mock.calls[0]?.[0]?.signal).toBeUndefined();
+
+    // Cancel caller 1 before create() settles, then immediately start caller 2 for the same pair.
+    controller1.abort();
+    await expect(firstPromise).rejects.toMatchObject({ name: 'AbortError' });
+
+    const secondPromise = translator.translate({
+      text: 'Second',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      signal: controller2.signal,
+    });
+
+    expect(createMock).toHaveBeenCalledTimes(1);
+    deferred.resolve?.({
+      translate: vi.fn(async (text: string) => `ZH:${text}`),
+    });
+
+    await expect(secondPromise).resolves.toBe('ZH:Second');
+  });
 });
 
 describe('ChromeReasoner', () => {

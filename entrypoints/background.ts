@@ -1,23 +1,76 @@
 import { defineBackground } from 'wxt/utils/define-background';
+import { SessionCache } from '@/lib/cache';
 import { CONTEXT_MENU_ID } from '@/lib/constants';
 import { initializeSettingsOnInstall } from '@/lib/settings';
 import {
   listLocalModels,
-  runLocalChatCompletion,
   streamLocalChatCompletion,
   testLocalConnection,
 } from '@/lib/engines/local';
 import {
   LOCAL_STREAM_PORT,
-  type LocalChatCompletionResponse,
   type LocalListModelsResponse,
   type LocalStreamClientMessage,
   type LocalStreamServerMessage,
   type LocalTestConnectionResponse,
   type RuntimeMessage,
+  type SessionCacheGetResponse,
+  type SessionCacheSetResponse,
 } from '@/lib/messaging/protocol';
 
 const CONTEXT_MENU_TITLE = 'Translate with TransMatrix';
+const SESSION_CACHE_STORAGE_KEY = 'transmatrix_session_cache_v2';
+
+const backgroundSessionCache = new SessionCache();
+let sessionCacheHydrationPromise: Promise<void> | null = null;
+
+/**
+ * Clears the background in-memory session cache and resets hydration state (for tests).
+ */
+export function resetBackgroundSessionCache(): void {
+  backgroundSessionCache.clear();
+  sessionCacheHydrationPromise = null;
+}
+
+async function ensureSessionCacheHydrated(): Promise<void> {
+  if (sessionCacheHydrationPromise) {
+    return sessionCacheHydrationPromise;
+  }
+
+  sessionCacheHydrationPromise = (async () => {
+    try {
+      const sessionStorage = chrome.storage?.session;
+      if (!sessionStorage?.get) {
+        return;
+      }
+      const stored = await sessionStorage.get(SESSION_CACHE_STORAGE_KEY);
+      const rawSnapshot = stored?.[SESSION_CACHE_STORAGE_KEY];
+      if (rawSnapshot !== undefined) {
+        backgroundSessionCache.loadSnapshot(rawSnapshot);
+      }
+    } catch {
+      // Ignore chrome.storage.session errors; in-memory SessionCache still operates.
+    }
+  })();
+
+  return sessionCacheHydrationPromise;
+}
+
+function mirrorSessionCacheToStorage(): void {
+  try {
+    const sessionStorage = chrome.storage?.session;
+    if (!sessionStorage?.set) {
+      return;
+    }
+    void Promise.resolve(
+      sessionStorage.set({
+        [SESSION_CACHE_STORAGE_KEY]: backgroundSessionCache.entriesSnapshot(),
+      }),
+    ).catch(() => undefined);
+  } catch {
+    // Ignore chrome.storage.session write errors.
+  }
+}
 
 function getErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -125,15 +178,30 @@ export function handleRuntimeMessage(
       return true;
     }
 
-    case 'LOCAL_CHAT_COMPLETION': {
-      void runLocalChatCompletion(msg.payload)
-        .then(
-          (res): LocalChatCompletionResponse =>
-            res.thinking
-              ? { ok: true, content: res.content, thinking: res.thinking }
-              : { ok: true, content: res.content },
-        )
-        .catch((err): LocalChatCompletionResponse => ({ ok: false, error: getErrorMessage(err) }))
+    case 'SESSION_CACHE_GET': {
+      void ensureSessionCacheHydrated()
+        .then((): SessionCacheGetResponse => {
+          const entry =
+            typeof msg.key === 'string' && msg.key.length > 0
+              ? (backgroundSessionCache.get(msg.key) ?? null)
+              : null;
+          return { ok: true, entry };
+        })
+        .catch((err): SessionCacheGetResponse => ({ ok: false, error: getErrorMessage(err) }))
+        .then(sendResponse);
+      return true;
+    }
+
+    case 'SESSION_CACHE_SET': {
+      void ensureSessionCacheHydrated()
+        .then((): SessionCacheSetResponse => {
+          if (typeof msg.key === 'string' && msg.key.length > 0 && msg.entry) {
+            backgroundSessionCache.set(msg.key, msg.entry);
+            mirrorSessionCacheToStorage();
+          }
+          return { ok: true };
+        })
+        .catch((err): SessionCacheSetResponse => ({ ok: false, error: getErrorMessage(err) }))
         .then(sendResponse);
       return true;
     }

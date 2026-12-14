@@ -10,11 +10,6 @@ interface OpenAIModelItem {
 }
 
 interface OpenAIChatChoice {
-  message?: {
-    content?: unknown;
-    reasoning_content?: unknown;
-    reasoning?: unknown;
-  };
   delta?: {
     content?: unknown;
     reasoning_content?: unknown;
@@ -39,23 +34,11 @@ function extractErrorMessage(err: unknown): string {
   return String(err);
 }
 
-function extractInlineThinkText(raw: string): string {
-  const matches: string[] = [];
-  const regex = /<think>([\s\S]*?)(?:<\/think>|$)/gi;
-  let match: RegExpExecArray | null = regex.exec(raw);
-  while (match !== null) {
-    const inner = match[1]?.trim();
-    if (inner) matches.push(inner);
-    match = regex.exec(raw);
-  }
-  return matches.join('\n').trim();
-}
-
-function buildCompletionBody(req: LocalChatCompletionRequest, stream: boolean): string {
+function buildCompletionBody(req: LocalChatCompletionRequest): string {
   const body: Record<string, unknown> = {
     model: req.model,
     messages: req.messages,
-    stream,
+    stream: true,
     chat_template_kwargs: {
       enable_thinking: req.enableThinking,
     },
@@ -166,45 +149,6 @@ export async function testLocalConnection(
 }
 
 /**
- * Executes a non-streaming chat completion request against the local server and strips
- * any `<think>...</think>` blocks from the returned content.
- */
-export async function runLocalChatCompletion(
-  req: LocalChatCompletionRequest,
-  signal?: AbortSignal,
-): Promise<{ content: string; thinking?: string }> {
-  const baseUrl = assertLocalServerUrl(req.serverUrl);
-  const response = await fetch(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: buildCompletionBody(req, false),
-    signal,
-  });
-
-  if (!response.ok) {
-    const bodyText = await response.text().catch(() => '');
-    const detail = bodyText.trim() ? `: ${bodyText.trim()}` : '';
-    throw new Error(`Local chat completion failed: HTTP ${response.status}${detail}`);
-  }
-
-  const data = (await response.json()) as OpenAIChatResponse;
-  const message = data.choices?.[0]?.message;
-  const rawContent = typeof message?.content === 'string' ? message.content : '';
-  const reasoning =
-    typeof message?.reasoning_content === 'string'
-      ? message.reasoning_content
-      : typeof message?.reasoning === 'string'
-        ? message.reasoning
-        : '';
-
-  const inlineThinking = extractInlineThinkText(rawContent);
-  const combinedThinking = [reasoning.trim(), inlineThinking].filter(Boolean).join('\n').trim();
-  const content = stripThinkingBlocks(rawContent);
-
-  return combinedThinking ? { content, thinking: combinedThinking } : { content };
-}
-
-/**
  * Streams an SSE chat completion request from the local server, routing reasoning tokens
  * and `<think>...</think>` blocks through the streaming thinking parser.
  */
@@ -233,7 +177,7 @@ export async function streamLocalChatCompletion(
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: buildCompletionBody(req, true),
+      body: buildCompletionBody(req),
       signal,
     });
 

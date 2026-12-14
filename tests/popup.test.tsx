@@ -464,4 +464,60 @@ describe('TransMatrix popup UI', () => {
     });
     expect(syncStore.grammarLanguage).toBe('fr');
   });
+
+  it('preserves newer optimistic state across overlapping saves and rolls back on failure', async () => {
+    const { syncStore, spies } = setupChromeMock({
+      initialSync: {
+        sourceLanguage: 'auto',
+        grammarEnabled: false,
+      },
+    });
+
+    const firstSave: { resolve?: () => void } = {};
+    const originalSet = spies.set.getMockImplementation()!;
+    spies.set
+      .mockImplementationOnce(
+        (items: Record<string, unknown>) =>
+          new Promise<void>((resolve) => {
+            firstSave.resolve = () => {
+              void originalSet(items).then(resolve);
+            };
+          }),
+      )
+      .mockImplementation(originalSet);
+
+    render(<App />);
+
+    const sourceSelect = (await screen.findByLabelText('Source language')) as HTMLSelectElement;
+    const grammarSwitch = screen.getByRole('switch', { name: /Grammar explanations/i });
+
+    // Trigger overlapping saves: sourceLanguage='en' (deferred) then grammarEnabled=true
+    fireEvent.change(sourceSelect, { target: { value: 'en' } });
+    fireEvent.click(grammarSwitch);
+
+    expect(sourceSelect.value).toBe('en');
+    expect(grammarSwitch.getAttribute('aria-checked')).toBe('true');
+
+    // Resolving the first save must NOT clobber the newer optimistic grammarEnabled=true state
+    await waitFor(() => {
+      expect(firstSave.resolve).toBeDefined();
+    });
+    firstSave.resolve?.();
+
+    await waitFor(() => {
+      expect(syncStore.grammarEnabled).toBe(true);
+    });
+    expect(sourceSelect.value).toBe('en');
+    expect(grammarSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(await screen.findByText('Saved')).toBeTruthy();
+
+    // Persistence failure shows Save failed and rolls back to persisted state
+    spies.set.mockRejectedValueOnce(new Error('Quota exceeded'));
+    fireEvent.click(grammarSwitch);
+
+    expect(await screen.findByText('Save failed')).toBeTruthy();
+    await waitFor(() => {
+      expect(grammarSwitch.getAttribute('aria-checked')).toBe('true');
+    });
+  });
 });

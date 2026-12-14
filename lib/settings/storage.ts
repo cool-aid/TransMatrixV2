@@ -76,6 +76,7 @@ function assignSettingKey<K extends keyof Settings>(
  */
 export function subscribeSettings(onChange: (settings: Settings) => void): () => void {
   let active = true;
+  let seq = 0;
 
   const listener = (
     changes: Record<string, chrome.storage.StorageChange>,
@@ -90,11 +91,16 @@ export function subscribeSettings(onChange: (settings: Settings) => void): () =>
       return;
     }
 
-    void loadSettings().then((settings) => {
-      if (active) {
-        onChange(settings);
-      }
-    });
+    const callSeq = ++seq;
+    void loadSettings()
+      .then((settings) => {
+        if (active && callSeq === seq) {
+          onChange(settings);
+        }
+      })
+      .catch(() => {
+        // Ignore transient storage failures in change listener.
+      });
   };
 
   chrome.storage.onChanged.addListener(listener);

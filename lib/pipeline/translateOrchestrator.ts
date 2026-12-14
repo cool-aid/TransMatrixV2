@@ -1,10 +1,16 @@
 import {
   SessionCache,
+  type SessionCacheEntry,
+  type SessionCacheEntryInput,
   buildSessionCacheKey,
   truncateSelection,
 } from '@/lib/cache';
 import { MAX_SELECTION_LENGTH } from '@/lib/constants';
 import { EngineRegistry } from '@/lib/engines';
+import type {
+  RuntimeMessage,
+  SessionCacheGetResponse,
+} from '@/lib/messaging/protocol';
 import type {
   AlignTargetInput,
   DownloadProgress,
@@ -41,11 +47,6 @@ function createAbortError(message = 'Operation aborted.'): Error {
   const err = new Error(message);
   err.name = 'AbortError';
   return err;
-}
-
-function isAbortError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  return (err as { name?: unknown }).name === 'AbortError';
 }
 
 function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -99,6 +100,36 @@ function dedupeLanguages(languages: readonly LanguageCode[]): LanguageCode[] {
   return Array.from(new Set(languages));
 }
 
+async function readBackgroundSessionCache(key: string): Promise<SessionCacheEntry | null> {
+  try {
+    if (typeof chrome === 'undefined' || typeof chrome.runtime?.sendMessage !== 'function') {
+      return null;
+    }
+    const msg: RuntimeMessage = { type: 'SESSION_CACHE_GET', key };
+    const response = (await chrome.runtime.sendMessage(msg)) as
+      | SessionCacheGetResponse
+      | undefined;
+    if (response?.ok && response.entry) {
+      return response.entry;
+    }
+  } catch {
+    // Ignore background cache errors so translation proceeds uninterrupted.
+  }
+  return null;
+}
+
+function writeBackgroundSessionCache(key: string, entry: SessionCacheEntryInput): void {
+  try {
+    if (typeof chrome === 'undefined' || typeof chrome.runtime?.sendMessage !== 'function') {
+      return;
+    }
+    const msg: RuntimeMessage = { type: 'SESSION_CACHE_SET', key, entry };
+    void Promise.resolve(chrome.runtime.sendMessage(msg)).catch(() => undefined);
+  } catch {
+    // Ignore background cache write errors.
+  }
+}
+
 /**
  * Coordinates selection truncation, language detection, session caching, parallel target
  * translations, background phrase alignment, and on-demand grammar explanations.
@@ -128,6 +159,11 @@ export class TranslationOrchestrator {
       this.activeController.abort();
       this.activeController = null;
     }
+  }
+
+  dispose(): void {
+    this.cancel();
+    this.registry.dispose();
   }
 
   async translate(
@@ -196,7 +232,7 @@ export class TranslationOrchestrator {
     try {
       resolution = await raceWithAbort(this.registry.resolve(settings), signal);
     } catch (err) {
-      if (!isCurrentSession() || isAbortError(err)) {
+      if (!isCurrentSession()) {
         return cloneSessionState(this.currentState ?? state);
       }
       throw err;
@@ -230,14 +266,35 @@ export class TranslationOrchestrator {
     this.activeCacheKey = cacheKey;
     this.activeResolution = resolution;
 
-    // Check session cache after engine resolution so activeEngine/modelName/thinkingMode isolate entries.
-    const cached = this.cache.get(cacheKey);
-    const hasAllTranslations =
-      cached !== undefined &&
-      targetLanguages.every((lang) => typeof cached.translations[lang] === 'string') &&
-      (settings.sourceLanguage !== 'auto' || cached.detectedSourceLanguage !== null);
+    // Check L1 cache first, then background L2 browser-session cache so repeats across tabs/navigations are instant.
+    const hasCompleteEntry = (
+      entry: SessionCacheEntry | undefined | null,
+    ): entry is SessionCacheEntry =>
+      entry !== undefined &&
+      entry !== null &&
+      targetLanguages.every((lang) => typeof entry.translations[lang] === 'string') &&
+      (settings.sourceLanguage !== 'auto' || entry.detectedSourceLanguage !== null);
 
-    if (cached && hasAllTranslations) {
+    let cached = this.cache.get(cacheKey);
+    if (!hasCompleteEntry(cached)) {
+      let l2Entry: SessionCacheEntry | null = null;
+      try {
+        l2Entry = await raceWithAbort(readBackgroundSessionCache(cacheKey), signal);
+      } catch {
+        if (!isCurrentSession()) {
+          return cloneSessionState(this.currentState ?? state);
+        }
+        l2Entry = null;
+      }
+      if (!isCurrentSession()) {
+        return cloneSessionState(this.currentState ?? state);
+      }
+      if (l2Entry) {
+        cached = this.cache.set(cacheKey, l2Entry);
+      }
+    }
+
+    if (hasCompleteEntry(cached)) {
       state.detectedSourceLanguage =
         settings.sourceLanguage === 'auto'
           ? cached.detectedSourceLanguage
@@ -306,7 +363,7 @@ export class TranslationOrchestrator {
         this.cache.setDetectedSourceLanguage(cacheKey, sourceLanguage);
         emit(state);
       } catch (err) {
-        if (!isCurrentSession() || isAbortError(err)) {
+        if (!isCurrentSession()) {
           return cloneSessionState(this.currentState ?? state);
         }
         const message = getErrorMessage(err);
@@ -377,7 +434,7 @@ export class TranslationOrchestrator {
               this.cache.setTranslation(cacheKey, targetLanguage, translated);
               emit(state);
             } catch (err) {
-              if (!isCurrentSession() || isAbortError(err)) {
+              if (!isCurrentSession()) {
                 return;
               }
               const row = findRow();
@@ -393,7 +450,7 @@ export class TranslationOrchestrator {
         signal,
       );
     } catch (err) {
-      if (!isCurrentSession() || isAbortError(err)) {
+      if (!isCurrentSession()) {
         return cloneSessionState(this.currentState ?? state);
       }
       throw err;
@@ -404,6 +461,19 @@ export class TranslationOrchestrator {
     }
 
     state.downloadProgress = undefined;
+
+    const succeededTranslations: Partial<Record<LanguageCode, string>> = {};
+    for (const row of state.rows) {
+      if (row.status === 'done') {
+        succeededTranslations[row.targetLanguage] = row.text;
+      }
+    }
+    if (Object.keys(succeededTranslations).length > 0) {
+      writeBackgroundSessionCache(cacheKey, {
+        detectedSourceLanguage: sourceLanguage,
+        translations: succeededTranslations,
+      });
+    }
 
     // Run background phrase alignment after translations finish for rows that succeeded.
     const succeededTargets: AlignTargetInput[] = state.rows
@@ -428,6 +498,12 @@ export class TranslationOrchestrator {
           sourceText: truncated.text,
           targets: succeededTargets,
           signal,
+          onThinking: (isThinking) => {
+            if (!isCurrentSession()) return;
+            if (state.alignmentStatus === 'done' || state.alignmentStatus === 'unavailable') return;
+            state.alignmentStatus = isThinking ? 'thinking' : 'loading';
+            emit(state);
+          },
           onProgress: (progress) => {
             if (!isCurrentSession()) return;
             state.downloadProgress = progress;
@@ -450,6 +526,7 @@ export class TranslationOrchestrator {
       state.alignment = alignmentResult;
       state.alignmentStatus = 'done';
       this.cache.setAlignmentResult(cacheKey, alignmentResult);
+      writeBackgroundSessionCache(cacheKey, { alignmentResult });
     } else {
       state.alignment = null;
       state.alignmentStatus = 'unavailable';
@@ -487,11 +564,25 @@ export class TranslationOrchestrator {
       onStateChange(cloneSessionState(state));
     };
 
-    const cachedGrammar = this.cache.getGrammarExplanation(
+    let cachedGrammar = this.cache.getGrammarExplanation(
       cacheKey,
       targetLanguage,
       settings.grammarLanguage,
     );
+    if (!cachedGrammar) {
+      const l2Entry = await readBackgroundSessionCache(cacheKey);
+      if (!isCurrentSession()) {
+        return;
+      }
+      if (l2Entry) {
+        this.cache.set(cacheKey, l2Entry);
+        cachedGrammar = this.cache.getGrammarExplanation(
+          cacheKey,
+          targetLanguage,
+          settings.grammarLanguage,
+        );
+      }
+    }
     if (cachedGrammar) {
       row.grammar = { status: 'done', data: cachedGrammar };
       emit();
@@ -544,6 +635,11 @@ export class TranslationOrchestrator {
       if (explanation) {
         row.grammar = { status: 'done', data: explanation };
         this.cache.setGrammarExplanation(cacheKey, explanation);
+        writeBackgroundSessionCache(cacheKey, {
+          grammarExplanations: {
+            [`${explanation.targetLanguage}:${explanation.explanationLanguage}`]: explanation,
+          },
+        });
       } else {
         row.grammar = {
           status: 'error',
@@ -552,7 +648,7 @@ export class TranslationOrchestrator {
       }
       emit();
     } catch (err) {
-      if (!isCurrentSession() || isAbortError(err)) return;
+      if (!isCurrentSession()) return;
       state.downloadProgress = undefined;
       row.grammar = {
         status: 'error',

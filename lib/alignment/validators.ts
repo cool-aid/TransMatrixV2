@@ -126,9 +126,9 @@ export function parseAndValidateGrammarPayload(raw: unknown): { points: GrammarP
         `Invalid grammar payload: points[${i}].explanation must be a non-empty string`,
       );
     }
-    if (!Array.isArray(examples) || examples.length === 0) {
+    if (!Array.isArray(examples) || examples.length < 2 || examples.length > 3) {
       throw new Error(
-        `Invalid grammar payload: points[${i}].examples must be a non-empty array`,
+        `Invalid grammar payload: points[${i}].examples must contain 2 to 3 examples`,
       );
     }
 

@@ -92,6 +92,7 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
   const dragKindRef = useRef<'pointer' | 'mouse' | null>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const justDraggedRef = useRef(false);
+  const justDragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const getEffectiveShadowHost = useCallback((): Element | null => {
     if (shadowHost) return shadowHost;
@@ -173,10 +174,17 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
       mountedRef.current = false;
       unsubscribe?.();
       dragCleanupRef.current?.();
+      if (justDragTimerRef.current !== null) {
+        clearTimeout(justDragTimerRef.current);
+      }
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
       }
-      orchestrator.cancel();
+      if (typeof orchestrator.dispose === 'function') {
+        orchestrator.dispose();
+      } else {
+        orchestrator.cancel();
+      }
     };
   }, [orchestrator]);
 
@@ -191,6 +199,7 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
   }, []);
 
   const closeWindow = useCallback(() => {
+    dragCleanupRef.current?.();
     requestSeqRef.current += 1;
     orchestrator.cancel();
     setWindowOpen(false);
@@ -364,7 +373,10 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
     };
 
     const handleOutsideEvent = (event: Event): void => {
-      if (!windowOpenRef.current || justDraggedRef.current) {
+      if (!windowOpenRef.current || dragKindRef.current !== null) {
+        return;
+      }
+      if (event.type === 'click' && justDraggedRef.current) {
         return;
       }
       if (!isEventInsideUi(event)) {
@@ -412,6 +424,11 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
         return;
       }
 
+      if (justDragTimerRef.current !== null) {
+        clearTimeout(justDragTimerRef.current);
+        justDragTimerRef.current = null;
+      }
+
       dragKindRef.current = kind;
       justDraggedRef.current = true;
 
@@ -438,30 +455,51 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
         setWindowPosition(clamped);
       };
 
-      const cleanup = (): void => {
+      const cleanup = (immediateReset: boolean): void => {
         window.removeEventListener(moveEventName, handleMove);
         window.removeEventListener(upEventName, handleUp);
+        if (kind === 'pointer') {
+          window.removeEventListener('pointercancel', handleCancel);
+        }
+        window.removeEventListener('blur', handleCancel);
         dragKindRef.current = null;
         dragCleanupRef.current = null;
-        setTimeout(() => {
+        if (justDragTimerRef.current !== null) {
+          clearTimeout(justDragTimerRef.current);
+          justDragTimerRef.current = null;
+        }
+        if (immediateReset) {
           justDraggedRef.current = false;
-        }, 0);
+        } else {
+          justDragTimerRef.current = setTimeout(() => {
+            justDragTimerRef.current = null;
+            justDraggedRef.current = false;
+          }, 0);
+        }
       };
 
       const handleUp = (): void => {
-        cleanup();
+        cleanup(false);
       };
 
-      dragCleanupRef.current = cleanup;
+      const handleCancel = (): void => {
+        cleanup(true);
+      };
+
+      dragCleanupRef.current = () => cleanup(true);
       window.addEventListener(moveEventName, handleMove);
       window.addEventListener(upEventName, handleUp);
+      if (kind === 'pointer') {
+        window.addEventListener('pointercancel', handleCancel);
+      }
+      window.addEventListener('blur', handleCancel);
     },
     [getMeasuredWindowSize],
   );
 
   const handleStartDragPointer = useCallback(
     (event: JSX.TargetedPointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || dragKindRef.current !== null) return;
       event.preventDefault();
       startDrag('pointer', event.clientX, event.clientY, event.target);
     },
@@ -470,7 +508,7 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
 
   const handleStartDragMouse = useCallback(
     (event: JSX.TargetedMouseEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || dragKindRef.current !== null) return;
       event.preventDefault();
       startDrag('mouse', event.clientX, event.clientY, event.target);
     },
