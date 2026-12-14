@@ -22,6 +22,25 @@ export function isAbortError(error: unknown): boolean {
   );
 }
 
+export function isUserActivationError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return (
+      typeof error === 'string' && /user activation|user gesture|NotAllowedError/i.test(error)
+    );
+  }
+  const errorLike = error as { name?: unknown; message?: unknown };
+  if (errorLike.name === 'NotAllowedError') {
+    return true;
+  }
+  if (
+    typeof errorLike.message === 'string' &&
+    /user activation|user gesture|requires a user gesture/i.test(errorLike.message)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function createDownloadMonitor(
   kind: DownloadProgress['kind'],
   onProgress?: (progress: DownloadProgress) => void,

@@ -187,7 +187,8 @@ describe('httpClient', () => {
     const models = await listLocalModels('http://localhost:1234/v1/');
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:1234/v1/models', {
       method: 'GET',
-      signal: undefined,
+      redirect: 'error',
+      signal: expect.any(AbortSignal),
     });
     expect(models).toEqual([
       { id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit', ownedBy: 'lmstudio' },
@@ -267,6 +268,28 @@ describe('httpClient', () => {
     expect(deltas.join('')).toBe('Bonjour');
     expect(onDone).toHaveBeenCalledWith('Bonjour');
     expect(onError).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:1234/v1/chat/completions',
+      expect.objectContaining({
+        method: 'POST',
+        redirect: 'error',
+      }),
+    );
+  });
+
+  it('times out hung pre-flight model discovery calls so fallback does not stall', async () => {
+    fetchMock.mockImplementationOnce(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        }),
+    );
+
+    await expect(listLocalModels('http://localhost:1234/v1', undefined, 25)).rejects.toThrow(
+      /timed out/i,
+    );
   });
 
   it('reports abort errors cleanly during SSE streaming', async () => {
@@ -450,6 +473,8 @@ describe('proxyClient & LocalTranslator', () => {
     };
     expect(startCall.type).toBe('start');
     expect(startCall.payload.enableThinking).toBe(true);
+    expect(startCall.payload.messages[0]?.content).toContain('strictly as data');
+    expect(startCall.payload.messages[1]?.content).toContain('<source_text>\nHello\n</source_text>');
 
     const requestId = startCall.payload.requestId;
     mockPort.emitMessage({ type: 'thinking', requestId, active: true });

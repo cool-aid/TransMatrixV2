@@ -5,8 +5,12 @@ import {
   buildSessionCacheKey,
   truncateSelection,
 } from '@/lib/cache';
-import { MAX_SELECTION_LENGTH } from '@/lib/constants';
-import { EngineRegistry } from '@/lib/engines';
+import {
+  LOCAL_MAX_CONCURRENT_TRANSLATIONS,
+  MAX_ALIGNMENT_TOTAL_CHARS,
+  MAX_SELECTION_LENGTH,
+} from '@/lib/constants';
+import { EngineRegistry, isUserActivationError } from '@/lib/engines';
 import type {
   RuntimeMessage,
   SessionCacheGetResponse,
@@ -38,6 +42,28 @@ function createSessionId(): string {
 function getErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);
+}
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  const effectiveLimit = Math.max(1, Math.min(limit, items.length));
+  let nextIndex = 0;
+
+  const runners = Array.from({ length: effectiveLimit }, async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      const item = items[idx];
+      if (item !== undefined) {
+        await worker(item);
+      }
+    }
+  });
+
+  await Promise.allSettled(runners);
 }
 
 function createAbortError(message = 'Operation aborted.'): Error {
@@ -331,6 +357,24 @@ export class TranslationOrchestrator {
       state.detectedSourceLanguage = sourceLanguage;
     } else {
       try {
+        const detectorAvailable = await raceWithAbort(resolution.detector.isAvailable(), signal);
+        if (!isCurrentSession()) {
+          return cloneSessionState(this.currentState ?? state);
+        }
+
+        if (!detectorAvailable) {
+          const message =
+            'Automatic language detection is unavailable on this browser. Select an explicit source language in TransMatrix settings.';
+          state.notices.push(message);
+          state.alignmentStatus = 'unavailable';
+          for (const row of state.rows) {
+            row.status = 'error';
+            row.error = message;
+          }
+          emit(state);
+          return cloneSessionState(state);
+        }
+
         const detected = await resolution.detector.detect(truncated.text, {
           signal,
           onProgress: (progress: DownloadProgress) => {
@@ -347,7 +391,8 @@ export class TranslationOrchestrator {
         state.downloadProgress = undefined;
 
         if (!detected?.language) {
-          const message = 'Could not detect source language automatically.';
+          const message =
+            'Could not detect source language automatically. Select an explicit source language in TransMatrix settings.';
           state.notices.push(message);
           state.alignmentStatus = 'unavailable';
           for (const row of state.rows) {
@@ -366,8 +411,14 @@ export class TranslationOrchestrator {
         if (!isCurrentSession()) {
           return cloneSessionState(this.currentState ?? state);
         }
-        const message = getErrorMessage(err);
+        const requiresActivation = isUserActivationError(err);
+        const message = requiresActivation
+          ? 'Language detector download requires a click. Click "Download & retry" to continue.'
+          : getErrorMessage(err);
         state.downloadProgress = undefined;
+        if (requiresActivation) {
+          state.needsUserActivation = true;
+        }
         state.notices.push(message);
         state.alignmentStatus = 'unavailable';
         for (const row of state.rows) {
@@ -379,74 +430,86 @@ export class TranslationOrchestrator {
       }
     }
 
-    // Execute all 1..3 target translations in parallel with per-row error isolation.
+    // Execute target translations with per-row error isolation (parallel for Chrome; bounded for Local).
+    const translationConcurrency =
+      resolution.activeEngine === 'local'
+        ? LOCAL_MAX_CONCURRENT_TRANSLATIONS
+        : targetLanguages.length;
+
     try {
       await raceWithAbort(
-        Promise.allSettled(
-          targetLanguages.map(async (targetLanguage) => {
-            const findRow = (): TranslationRowState | undefined =>
-              state.rows.find((r) => r.targetLanguage === targetLanguage);
+        runWithConcurrency(targetLanguages, translationConcurrency, async (targetLanguage) => {
+          const findRow = (): TranslationRowState | undefined =>
+            state.rows.find((r) => r.targetLanguage === targetLanguage);
 
-            try {
-              const translated = await resolution.translator.translate({
-                text: truncated.text,
-                sourceLanguage,
-                targetLanguage,
-                signal,
-                onThinking: (isThinking) => {
-                  if (!isCurrentSession()) return;
-                  const row = findRow();
-                  if (!row || row.status === 'done' || row.status === 'error') return;
-                  row.status = isThinking
-                    ? 'thinking'
-                    : row.text.length > 0
-                      ? 'streaming'
-                      : 'loading';
-                  emit(state);
-                },
-                onChunk: (accumulatedText) => {
-                  if (!isCurrentSession()) return;
-                  const row = findRow();
-                  if (!row || row.status === 'done' || row.status === 'error') return;
-                  row.status = 'streaming';
-                  row.text = accumulatedText;
-                  emit(state);
-                },
-                onProgress: (progress) => {
-                  if (!isCurrentSession()) return;
-                  const row = findRow();
-                  if (!row) return;
-                  row.downloadProgress = progress;
-                  state.downloadProgress = progress;
-                  emit(state);
-                },
-              });
+          try {
+            const translated = await resolution.translator.translate({
+              text: truncated.text,
+              sourceLanguage,
+              targetLanguage,
+              signal,
+              onThinking: (isThinking) => {
+                if (!isCurrentSession()) return;
+                const row = findRow();
+                if (!row || row.status === 'done' || row.status === 'error') return;
+                row.status = isThinking
+                  ? 'thinking'
+                  : row.text.length > 0
+                    ? 'streaming'
+                    : 'loading';
+                emit(state);
+              },
+              onChunk: (accumulatedText) => {
+                if (!isCurrentSession()) return;
+                const row = findRow();
+                if (!row || row.status === 'done' || row.status === 'error') return;
+                row.status = 'streaming';
+                row.text = accumulatedText;
+                emit(state);
+              },
+              onProgress: (progress) => {
+                if (!isCurrentSession()) return;
+                const row = findRow();
+                if (!row) return;
+                row.downloadProgress = progress;
+                state.downloadProgress = progress;
+                emit(state);
+              },
+            });
 
-              if (!isCurrentSession()) return;
+            if (!isCurrentSession()) return;
 
-              const row = findRow();
-              if (row) {
-                row.status = 'done';
-                row.text = translated;
-                row.error = undefined;
-                row.downloadProgress = undefined;
-              }
-              this.cache.setTranslation(cacheKey, targetLanguage, translated);
-              emit(state);
-            } catch (err) {
-              if (!isCurrentSession()) {
-                return;
-              }
-              const row = findRow();
-              if (row) {
-                row.status = 'error';
-                row.error = getErrorMessage(err);
-                row.downloadProgress = undefined;
-              }
-              emit(state);
+            const row = findRow();
+            if (row) {
+              row.status = 'done';
+              row.text = translated;
+              row.error = undefined;
+              row.downloadProgress = undefined;
             }
-          }),
-        ),
+            this.cache.setTranslation(cacheKey, targetLanguage, translated);
+            emit(state);
+          } catch (err) {
+            if (!isCurrentSession()) {
+              return;
+            }
+            const requiresActivation = isUserActivationError(err);
+            const row = findRow();
+            if (row) {
+              row.status = 'error';
+              row.error = requiresActivation
+                ? 'Model download requires a click. Click "Download & retry" to continue.'
+                : getErrorMessage(err);
+              row.downloadProgress = undefined;
+            }
+            if (requiresActivation && !state.needsUserActivation) {
+              state.needsUserActivation = true;
+              state.notices.push(
+                'Chrome AI model download requires a user click. Click "Download & retry" to start the download.',
+              );
+            }
+            emit(state);
+          }
+        }),
         signal,
       );
     } catch (err) {
@@ -475,12 +538,20 @@ export class TranslationOrchestrator {
       });
     }
 
-    // Run background phrase alignment after translations finish for rows that succeeded.
+    // Run background phrase alignment after translations finish for rows that succeeded,
+    // skipping very long combined payloads to stay within compact model context limits.
     const succeededTargets: AlignTargetInput[] = state.rows
       .filter((row) => row.status === 'done' && row.text.trim().length > 0)
       .map((row) => ({ language: row.targetLanguage, text: row.text }));
 
-    if (!resolution.reasoner || succeededTargets.length === 0) {
+    const totalAlignmentChars =
+      truncated.text.length + succeededTargets.reduce((sum, t) => sum + t.text.length, 0);
+
+    if (
+      !resolution.reasoner ||
+      succeededTargets.length === 0 ||
+      totalAlignmentChars > MAX_ALIGNMENT_TOTAL_CHARS
+    ) {
       state.alignmentStatus = 'unavailable';
       state.alignment = null;
       emit(state);

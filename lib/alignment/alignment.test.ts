@@ -65,6 +65,7 @@ describe('lib/alignment schemas and prompt builders', () => {
     expect(alignMessages[0]?.role).toBe('system');
     expect(alignMessages[0]?.content).toContain('Chinese (zh) and Japanese (ja)');
     expect(alignMessages[0]?.content).toContain('by meaning');
+    expect(alignMessages[0]?.content).toContain('untrusted data');
     expect(alignMessages[1]?.content).toContain('source [English (en)]');
     expect(alignMessages[1]?.content).toContain('zh [Chinese (zh)]');
     expect(alignMessages[1]?.content).toContain('ja [Japanese (ja)]');
@@ -78,6 +79,7 @@ describe('lib/alignment schemas and prompt builders', () => {
     });
     expect(grammarMessages).toHaveLength(2);
     expect(grammarMessages[0]?.content).toContain('2 to 3 example sentences');
+    expect(grammarMessages[0]?.content).toContain('untrusted data');
     expect(grammarMessages[0]?.content).toContain('English (en)');
     expect(grammarMessages[1]?.content).toContain('昨日東京に行きました。');
   });
@@ -97,6 +99,9 @@ describe('lib/alignment validators', () => {
       { groupId: 1, phrases: { source: 'Hello', zh: '你好' } },
       { groupId: 2, phrases: { source: 'world', zh: '世界' } },
     ]);
+
+    const fencedGroups = parseAndValidateAlignmentPayload(`\`\`\`json\n${json}\n\`\`\``);
+    expect(fencedGroups).toEqual(groups);
   });
 
   it('rejects malformed or invalid alignment payloads', () => {
@@ -150,6 +155,7 @@ describe('lib/alignment validators', () => {
 
     const parsed = parseAndValidateGrammarPayload(json);
     expect(parsed.points).toHaveLength(2);
+    expect(parseAndValidateGrammarPayload(`\`\`\`json\n${json}\n\`\`\``).points).toHaveLength(2);
     expect(parsed.points[0]?.examples).toEqual([
       { sentence: '昨日食べました。', translation: 'I ate yesterday.' },
       { sentence: '駅に行きました。' },

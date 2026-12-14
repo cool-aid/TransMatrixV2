@@ -1153,6 +1153,75 @@ describe('TransMatrix content UI', () => {
     expect(within(sourceRow).queryByText('Linking phrases…')).toBeNull();
   });
 
+  it('renders Download & retry button when needsUserActivation is true and retries on click', async () => {
+    const { emitRuntimeMessage } = setupChromeAndBrowserMocks({
+      initialSync: {
+        sourceLanguage: 'en',
+        targetLanguages: ['zh'],
+        engineMode: 'chrome',
+      },
+    });
+
+    let callIndex = 0;
+    const mock = createMockOrchestrator((rawText) => {
+      callIndex += 1;
+      if (callIndex === 1) {
+        return buildSessionState({
+          sourceText: rawText,
+          activeEngine: 'chrome',
+          needsUserActivation: true,
+          notices: ['Chrome AI model download requires a user click. Click "Download & retry" to start the download.'],
+          rows: [
+            {
+              targetLanguage: 'zh',
+              status: 'error',
+              text: '',
+              error: 'Model download requires a click.',
+              grammar: { status: 'idle' },
+            },
+          ],
+        });
+      }
+      return buildSessionState({
+        sourceText: rawText,
+        activeEngine: 'chrome',
+        rows: [
+          {
+            targetLanguage: 'zh',
+            status: 'done',
+            text: '你好',
+            grammar: { status: 'idle' },
+          },
+        ],
+      });
+    });
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Hello' });
+    });
+
+    const retryBtn = await screen.findByRole('button', { name: /Download & retry/i });
+    expect(retryBtn).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(retryBtn);
+    });
+
+    await waitFor(() => {
+      expect(mock.translateSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(mock.translateSpy.mock.calls[1]?.[0]).toBe('Hello');
+    expect(mock.translateSpy.mock.calls[1]?.[1]).toMatchObject({
+      sourceLanguage: 'en',
+      targetLanguages: ['zh'],
+      engineMode: 'chrome',
+    });
+    expect(await screen.findByText('你好')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Download & retry/i })).toBeNull();
+  });
+
   it('disposes the orchestrator on unmount', () => {
     setupChromeAndBrowserMocks();
     const mock = createMockOrchestrator();

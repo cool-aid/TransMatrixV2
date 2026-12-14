@@ -131,6 +131,22 @@ describe('ChromeDetector', () => {
       name: 'AbortError',
     });
   });
+
+  it('rethrows NotAllowedError when downloadable detector creation requires user activation', async () => {
+    setChromeGlobals({
+      LanguageDetector: {
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        create: vi.fn(async () => {
+          throw new DOMException('Requires a user gesture', 'NotAllowedError');
+        }),
+      },
+    });
+
+    const detector = new ChromeDetector();
+    await expect(detector.detect('hello')).rejects.toMatchObject({
+      name: 'NotAllowedError',
+    });
+  });
 });
 
 describe('ChromeTranslator', () => {

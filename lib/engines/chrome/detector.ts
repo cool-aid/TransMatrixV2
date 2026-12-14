@@ -4,6 +4,7 @@ import {
   createDownloadMonitor,
   isAbortError,
   isUsableAvailability,
+  isUserActivationError,
   throwIfAborted,
 } from './shared';
 import { getChromeLanguageDetectorApi, type ChromeLanguageDetector } from './types';
@@ -95,7 +96,7 @@ export class ChromeDetector implements Detector {
 
       return null;
     } catch (error) {
-      if (isAbortError(error) || options?.signal?.aborted) {
+      if (isAbortError(error) || isUserActivationError(error) || options?.signal?.aborted) {
         throw error;
       }
       return null;

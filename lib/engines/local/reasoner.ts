@@ -59,7 +59,7 @@ export class LocalReasoner implements Reasoner {
 
   private async runStructuredStream(
     messages: LocalChatMessage[],
-    responseFormat: LocalJsonSchemaFormat,
+    responseFormat: LocalJsonSchemaFormat | undefined,
     enableThinking: boolean,
     options?: {
       signal?: AbortSignal;
@@ -79,7 +79,7 @@ export class LocalReasoner implements Reasoner {
           model: this.modelName,
           messages,
           enableThinking,
-          responseFormat,
+          ...(responseFormat ? { responseFormat } : {}),
         },
         {
           onThinking: (active) => {
@@ -114,14 +114,16 @@ export class LocalReasoner implements Reasoner {
 
     const rawOutput = await this.runStructuredStream(
       messages,
-      {
-        type: 'json_schema',
-        json_schema: {
-          name: 'phrase_alignment',
-          strict: true,
-          schema,
-        },
-      },
+      enableThinking
+        ? undefined
+        : {
+            type: 'json_schema',
+            json_schema: {
+              name: 'phrase_alignment',
+              strict: true,
+              schema,
+            },
+          },
       enableThinking,
       {
         signal: request.signal,
@@ -157,14 +159,16 @@ export class LocalReasoner implements Reasoner {
 
     const rawOutput = await this.runStructuredStream(
       messages,
-      {
-        type: 'json_schema',
-        json_schema: {
-          name: 'grammar_explanation',
-          strict: true,
-          schema: GRAMMAR_JSON_SCHEMA,
-        },
-      },
+      enableThinking
+        ? undefined
+        : {
+            type: 'json_schema',
+            json_schema: {
+              name: 'grammar_explanation',
+              strict: true,
+              schema: GRAMMAR_JSON_SCHEMA,
+            },
+          },
       enableThinking,
       {
         signal: request.signal,

@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL_MATCH } from '@/lib/constants';
+import { DEFAULT_MODEL_MATCH, LOCAL_CONNECT_TIMEOUT_MS } from '@/lib/constants';
 import type { LocalChatCompletionRequest } from '@/lib/messaging/protocol';
 import type { ConnectionTestResult, LocalModelInfo } from '@/lib/types';
 import { createThinkingStreamParser, stripThinkingBlocks } from './thinkingParser';
@@ -63,16 +63,55 @@ export function selectDefaultModel(models: LocalModelInfo[]): string | null {
 
 /**
  * Lists models available on the local OpenAI-compatible server (`GET <serverUrl>/models`).
+ * Rejects HTTP redirects and enforces a pre-flight connection timeout so unreachable ports
+ * fail promptly instead of stalling fallback.
  */
 export async function listLocalModels(
   serverUrl: string,
   signal?: AbortSignal,
+  timeoutMs = LOCAL_CONNECT_TIMEOUT_MS,
 ): Promise<LocalModelInfo[]> {
   const baseUrl = assertLocalServerUrl(serverUrl);
-  const response = await fetch(`${baseUrl}/models`, {
-    method: 'GET',
-    signal,
-  });
+
+  const timeoutController = new AbortController();
+  let timedOut = false;
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          timeoutController.abort();
+        }, timeoutMs)
+      : null;
+
+  const onCallerAbort = (): void => {
+    timeoutController.abort();
+  };
+  if (signal) {
+    if (signal.aborted) {
+      if (timer !== null) clearTimeout(timer);
+      throw new Error('Request aborted');
+    }
+    signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/models`, {
+      method: 'GET',
+      redirect: 'error',
+      signal: timeoutController.signal,
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw new Error(`Local server connection timed out after ${timeoutMs}ms.`);
+    }
+    throw err;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+    if (signal) {
+      signal.removeEventListener('abort', onCallerAbort);
+    }
+  }
 
   if (!response.ok) {
     throw new Error(`Failed to list local models: HTTP ${response.status}`);
@@ -177,6 +216,7 @@ export async function streamLocalChatCompletion(
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      redirect: 'error',
       body: buildCompletionBody(req),
       signal,
     });

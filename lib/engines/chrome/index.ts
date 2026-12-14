@@ -1,6 +1,7 @@
 export { ChromeDetector, normalizeToSupportedLanguage } from './detector';
 export { ChromeTranslator } from './translator';
 export { ChromeReasoner } from './reasoner';
+export { isUserActivationError } from './shared';
 export type {
   ChromeAIAvailability,
   ChromeCreateMonitor,

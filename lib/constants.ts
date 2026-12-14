@@ -30,6 +30,12 @@ export const MAX_TARGET_LANGUAGES = 3;
 
 export const MAX_SELECTION_LENGTH = 2000;
 
+export const MAX_ALIGNMENT_TOTAL_CHARS = 2400;
+
+export const LOCAL_CONNECT_TIMEOUT_MS = 5000;
+
+export const LOCAL_MAX_CONCURRENT_TRANSLATIONS = 2;
+
 export const DEFAULT_LOCAL_SERVER_URL = 'http://localhost:1234/v1';
 
 export const DEFAULT_MODEL_MATCH = 'qwen3.5-4b';

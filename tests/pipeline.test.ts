@@ -4,7 +4,12 @@ import {
   handleStreamPort,
   resetBackgroundSessionCache,
 } from '@/entrypoints/background';
-import { DEFAULT_SETTINGS, MAX_SELECTION_LENGTH } from '@/lib/constants';
+import {
+  DEFAULT_SETTINGS,
+  LOCAL_MAX_CONCURRENT_TRANSLATIONS,
+  MAX_ALIGNMENT_TOTAL_CHARS,
+  MAX_SELECTION_LENGTH,
+} from '@/lib/constants';
 import { EngineRegistry, LocalReasoner, resolveEngines } from '@/lib/engines';
 import { createTranslationOrchestrator } from '@/lib/pipeline';
 import type { Settings, TranslationSessionState } from '@/lib/types';
@@ -309,9 +314,12 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
 
       const body = JSON.parse(String(init?.body)) as {
         model: string;
+        messages: Array<{ role: string; content: string }>;
         chat_template_kwargs: { enable_thinking: boolean };
-        response_format?: { json_schema?: { name: string } };
+        response_format?: { type?: string; json_schema?: { name: string } };
       };
+
+      const systemText = body.messages[0]?.content ?? '';
 
       if (body.response_format?.json_schema?.name === 'phrase_alignment') {
         expect(body.chat_template_kwargs.enable_thinking).toBe(false);
@@ -328,13 +336,15 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
         );
       }
 
-      if (body.response_format?.json_schema?.name === 'grammar_explanation') {
+      if (systemText.includes('language teacher explaining grammar')) {
         expect(body.chat_template_kwargs.enable_thinking).toBe(true);
+        // When thinking is enabled, response_format: json_schema is omitted so inline <think> is not blocked.
+        expect(body.response_format).toBeUndefined();
         return new Response(
           createSseStream([
             'data: {"choices":[{"delta":{"content":"<think>analyzing</think>"}}]}\n\n',
             `data: {"choices":[{"delta":{"content":${JSON.stringify(
-              JSON.stringify({
+              `\`\`\`json\n${JSON.stringify({
                 points: [
                   {
                     title: 'Greeting',
@@ -345,7 +355,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
                     ],
                   },
                 ],
-              }),
+              })}\n\`\`\``,
             )}}}]}\n\n`,
             'data: [DONE]\n\n',
           ]),
@@ -762,6 +772,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
 
   it('LocalReasoner respects thinkingMode (off vs grammar-only vs always), strips <think>, and returns null on malformed/aborted output', async () => {
     const capturedThinkingFlags: boolean[] = [];
+    const capturedResponseFormats: Array<unknown> = [];
 
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
@@ -770,8 +781,10 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       }
       const body = JSON.parse(String(init?.body)) as {
         chat_template_kwargs: { enable_thinking: boolean };
+        response_format?: unknown;
       };
       capturedThinkingFlags.push(body.chat_template_kwargs.enable_thinking);
+      capturedResponseFormats.push(body.response_format);
       return new Response(
         createSseStream([
           'data: {"choices":[{"delta":{"content":"<think>thinking</think>"}}]}\n\n',
@@ -801,6 +814,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       onThinking: (active) => thinkingStates.push(active),
     });
     expect(capturedThinkingFlags).toEqual([true]);
+    expect(capturedResponseFormats[0]).toBeUndefined();
     expect(thinkingStates).toEqual([true, false]);
     expect(aligned?.rows.zh?.spans[0]?.text).toBe('嗨');
 
@@ -817,6 +831,10 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
       explanationLanguage: 'en',
     });
     expect(capturedThinkingFlags).toEqual([true, false]);
+    expect(capturedResponseFormats[1]).toEqual({
+      type: 'json_schema',
+      json_schema: expect.objectContaining({ name: 'grammar_explanation' }),
+    });
 
     // Malformed JSON returns null cleanly
     fetchMock.mockResolvedValueOnce(
@@ -858,9 +876,13 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
         return new Response(JSON.stringify({ data: [{ id: 'qwen3.5-4b' }] }), { status: 200 });
       }
       const body = JSON.parse(String(init?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+        chat_template_kwargs: { enable_thinking: boolean };
         response_format?: { json_schema?: { name: string } };
       };
-      if (body.response_format?.json_schema?.name === 'phrase_alignment') {
+      if ((body.messages[0]?.content ?? '').includes('phrase aligner')) {
+        expect(body.chat_template_kwargs.enable_thinking).toBe(true);
+        expect(body.response_format).toBeUndefined();
         return new Response(
           createSseStream([
             'data: {"choices":[{"delta":{"content":"<think>aligning phrases</think>"}}]}\n\n',
@@ -971,5 +993,149 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(detectSpy).toHaveBeenCalledTimes(1);
     expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
     expect(promptSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('bounds concurrent local target translations and skips alignment above MAX_ALIGNMENT_TOTAL_CHARS', async () => {
+    let inFlightTranslations = 0;
+    let maxInFlightTranslations = 0;
+    let alignCalls = 0;
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/models')) {
+        return new Response(JSON.stringify({ data: [{ id: 'qwen3.5-4b' }] }), { status: 200 });
+      }
+      const body = JSON.parse(String(init?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      if ((body.messages[0]?.content ?? '').includes('phrase aligner')) {
+        alignCalls += 1;
+        return new Response(
+          createSseStream([
+            'data: {"choices":[{"delta":{"content":"{}"}}]}\n\n',
+            'data: [DONE]\n\n',
+          ]),
+          { status: 200 },
+        );
+      }
+
+      inFlightTranslations += 1;
+      maxInFlightTranslations = Math.max(maxInFlightTranslations, inFlightTranslations);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      inFlightTranslations -= 1;
+
+      const longTranslated = 'T'.repeat(700);
+      return new Response(
+        createSseStream([
+          `data: {"choices":[{"delta":{"content":${JSON.stringify(longTranslated)}}}]}\n\n`,
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      );
+    });
+
+    const sourceText = 'S'.repeat(700);
+    expect(sourceText.length + 3 * 700).toBeGreaterThan(MAX_ALIGNMENT_TOTAL_CHARS);
+
+    const orchestrator = createTranslationOrchestrator();
+    const finalState = await orchestrator.translate(
+      sourceText,
+      createSettings({
+        sourceLanguage: 'en',
+        targetLanguages: ['zh', 'ja', 'ko'],
+        engineMode: 'local',
+        thinkingMode: 'off',
+      }),
+      () => undefined,
+    );
+
+    expect(maxInFlightTranslations).toBeLessThanOrEqual(LOCAL_MAX_CONCURRENT_TRANSLATIONS);
+    expect(finalState.rows.every((r) => r.status === 'done')).toBe(true);
+    expect(alignCalls).toBe(0);
+    expect(finalState.alignmentStatus).toBe('unavailable');
+    expect(finalState.alignment).toBeNull();
+  });
+
+  it('surfaces actionable guidance when LanguageDetector is unavailable in auto mode', async () => {
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const finalState = await orchestrator.translate(
+      'Hello world',
+      createSettings({ sourceLanguage: 'auto', targetLanguages: ['zh'] }),
+      () => undefined,
+    );
+
+    expect(
+      finalState.notices.some((n) => n.includes('Select an explicit source language')),
+    ).toBe(true);
+    expect(finalState.rows[0]?.status).toBe('error');
+  });
+
+  it('sets needsUserActivation when Chrome AI creation throws NotAllowedError', async () => {
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'downloadable'),
+      create: vi.fn(async () => {
+        throw new DOMException('Requires a user gesture', 'NotAllowedError');
+      }),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const finalState = await orchestrator.translate(
+      'Hello world',
+      createSettings({ sourceLanguage: 'en', targetLanguages: ['zh'] }),
+      () => undefined,
+    );
+
+    expect(finalState.needsUserActivation).toBe(true);
+    expect(finalState.notices.some((n) => n.includes('Download & retry'))).toBe(true);
+    expect(finalState.rows[0]?.status).toBe('error');
+  });
+
+  it('sets needsUserActivation when LanguageDetector creation throws NotAllowedError in auto mode', async () => {
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'downloadable'),
+      create: vi.fn(async () => {
+        throw new DOMException('Requires a user gesture', 'NotAllowedError');
+      }),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const finalState = await orchestrator.translate(
+      'Hello world',
+      createSettings({ sourceLanguage: 'auto', targetLanguages: ['zh'] }),
+      () => undefined,
+    );
+
+    expect(finalState.needsUserActivation).toBe(true);
+    expect(finalState.notices.some((n) => n.includes('Download & retry'))).toBe(true);
+    expect(finalState.rows[0]?.status).toBe('error');
   });
 });

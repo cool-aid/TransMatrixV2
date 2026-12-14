@@ -582,6 +582,12 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
     [orchestrator],
   );
 
+  const handleRetryTranslation = useCallback(() => {
+    if (currentQueryTextRef.current.trim().length > 0) {
+      void runTranslation(currentQueryTextRef.current, settingsRef.current);
+    }
+  }, [runTranslation]);
+
   const handleToggleGrammarCollapse = useCallback((targetLanguage: LanguageCode) => {
     setCollapsedGrammar((prev) => ({
       ...prev,
@@ -622,6 +628,7 @@ export function App({ orchestrator: providedOrchestrator, shadowHost }: AppProps
           onHoverGroup={setActiveGroupId}
           onExplainGrammar={handleExplainGrammar}
           onToggleGrammarCollapse={handleToggleGrammarCollapse}
+          onRetry={handleRetryTranslation}
         />
       )}
     </div>

@@ -4,9 +4,14 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function unwrapMarkdownJsonFence(input: string): string {
+  const match = input.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
+  return match?.[1] !== undefined ? match[1].trim() : input;
+}
+
 function parseJsonInput(raw: unknown, context: string): unknown {
   if (typeof raw === 'string') {
-    const trimmed = raw.trim();
+    const trimmed = unwrapMarkdownJsonFence(raw.trim());
     if (trimmed.length === 0) {
       throw new Error(`Invalid ${context} payload: empty JSON string`);
     }

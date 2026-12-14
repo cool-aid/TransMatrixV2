@@ -52,6 +52,7 @@ export interface TranslationWindowProps {
   onHoverGroup: (groupId: number | null) => void;
   onExplainGrammar: (targetLanguage: LanguageCode) => void;
   onToggleGrammarCollapse: (targetLanguage: LanguageCode) => void;
+  onRetry?: () => void;
 }
 
 /**
@@ -76,6 +77,7 @@ export function TranslationWindow({
   onHoverGroup,
   onExplainGrammar,
   onToggleGrammarCollapse,
+  onRetry,
 }: TranslationWindowProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const suppressMouseDragRef = useRef(false);
@@ -248,13 +250,24 @@ export function TranslationWindow({
       </header>
 
       <div class="tm-body">
-        {sessionState && sessionState.notices.length > 0 && (
+        {sessionState && (sessionState.notices.length > 0 || sessionState.needsUserActivation) && (
           <div class="tm-notices">
             {sessionState.notices.map((notice, index) => (
               <div key={index} class="tm-notice" role="status">
                 {notice}
               </div>
             ))}
+            {sessionState.needsUserActivation && onRetry && (
+              <div class="tm-activation-actions">
+                <button
+                  type="button"
+                  class="tm-retry-btn"
+                  onClick={onRetry}
+                >
+                  Download &amp; retry
+                </button>
+              </div>
+            )}
           </div>
         )}
 

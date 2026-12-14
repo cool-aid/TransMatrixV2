@@ -211,6 +211,7 @@ export interface TranslationSessionState {
   activeEngine: EngineMode | null;
   modelName?: string;
   notices: string[];
+  needsUserActivation?: boolean;
   downloadProgress?: DownloadProgress;
   rows: TranslationRowState[];
   alignmentStatus: 'idle' | 'loading' | 'thinking' | 'done' | 'unavailable';
