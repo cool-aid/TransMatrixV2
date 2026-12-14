@@ -1,0 +1,147 @@
+import type {
+  ConnectionTestResult,
+  Detector,
+  EngineResolution,
+  Reasoner,
+  Settings,
+} from '@/lib/types';
+import { ChromeDetector, ChromeReasoner, ChromeTranslator } from './chrome';
+import {
+  LocalReasoner,
+  LocalTranslator,
+  assertLocalServerUrl,
+  isLocalServerUrl,
+  testConnectionViaBackground,
+} from './local';
+
+export interface ResolveEnginesOptions {
+  detector?: Detector;
+  chromeTranslator?: ChromeTranslator;
+  chromeReasoner?: ChromeReasoner;
+}
+
+function buildLocalFallbackNotice(
+  settings: Settings,
+  connection: ConnectionTestResult,
+): string {
+  const preferredModel = settings.localModel.trim();
+  if (!isLocalServerUrl(settings.localServerUrl)) {
+    return `Local server URL "${settings.localServerUrl}" is invalid (must be localhost or 127.0.0.1). Falling back to Chrome Built-in AI.`;
+  }
+  if (!connection.reachable) {
+    const detail = connection.error ? ` (${connection.error})` : '';
+    return `Local server at ${settings.localServerUrl} is unreachable${detail}. Falling back to Chrome Built-in AI.`;
+  }
+  if (preferredModel) {
+    return `Local model "${preferredModel}" is not loaded on ${settings.localServerUrl}. Falling back to Chrome Built-in AI.`;
+  }
+  return `No local model is loaded on ${settings.localServerUrl}. Falling back to Chrome Built-in AI.`;
+}
+
+async function resolveChromeReasoner(chromeReasoner: ChromeReasoner): Promise<Reasoner | null> {
+  try {
+    const available = await chromeReasoner.isAvailable();
+    return available ? chromeReasoner : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveEnginesInternal(
+  settings: Settings,
+  deps: {
+    detector: Detector;
+    chromeTranslator: ChromeTranslator;
+    chromeReasoner: ChromeReasoner;
+  },
+): Promise<EngineResolution> {
+  if (settings.engineMode === 'local') {
+    const preferredModel = settings.localModel.trim() || undefined;
+    const connection = await testConnectionViaBackground(settings.localServerUrl, preferredModel);
+
+    if (
+      connection.ok &&
+      connection.reachable &&
+      connection.modelLoaded &&
+      connection.selectedModel
+    ) {
+      const serverUrl = assertLocalServerUrl(settings.localServerUrl);
+      const modelName = connection.selectedModel;
+      return {
+        requestedEngine: 'local',
+        activeEngine: 'local',
+        modelName,
+        detector: deps.detector,
+        translator: new LocalTranslator({
+          serverUrl,
+          modelName,
+          thinkingMode: settings.thinkingMode,
+        }),
+        reasoner: new LocalReasoner({
+          serverUrl,
+          modelName,
+          thinkingMode: settings.thinkingMode,
+        }),
+      };
+    }
+
+    const reasoner = await resolveChromeReasoner(deps.chromeReasoner);
+    return {
+      requestedEngine: 'local',
+      activeEngine: 'chrome',
+      fallbackNotice: buildLocalFallbackNotice(settings, connection),
+      detector: deps.detector,
+      translator: deps.chromeTranslator,
+      reasoner,
+    };
+  }
+
+  const reasoner = await resolveChromeReasoner(deps.chromeReasoner);
+  return {
+    requestedEngine: 'chrome',
+    activeEngine: 'chrome',
+    detector: deps.detector,
+    translator: deps.chromeTranslator,
+    reasoner,
+  };
+}
+
+/**
+ * Resolves the active detector, translator, and reasoner for a single request,
+ * handling local server validation, model selection, and per-request fallback to Chrome AI.
+ */
+export async function resolveEngines(
+  settings: Settings,
+  options?: ResolveEnginesOptions,
+): Promise<EngineResolution> {
+  return resolveEnginesInternal(settings, {
+    detector: options?.detector ?? new ChromeDetector(),
+    chromeTranslator: options?.chromeTranslator ?? new ChromeTranslator(),
+    chromeReasoner: options?.chromeReasoner ?? new ChromeReasoner(),
+  });
+}
+
+/**
+ * Stateful engine registry that reuses Chrome detector/translator/reasoner instances across
+ * requests while resolving local vs Chrome engines per request.
+ */
+export class EngineRegistry {
+  private readonly detector = new ChromeDetector();
+  private readonly chromeTranslator = new ChromeTranslator();
+  private readonly chromeReasoner = new ChromeReasoner();
+
+  async resolve(
+    settings: Settings,
+    options?: ResolveEnginesOptions,
+  ): Promise<EngineResolution> {
+    return resolveEnginesInternal(settings, {
+      detector: options?.detector ?? this.detector,
+      chromeTranslator: options?.chromeTranslator ?? this.chromeTranslator,
+      chromeReasoner: options?.chromeReasoner ?? this.chromeReasoner,
+    });
+  }
+
+  dispose(): void {
+    this.chromeTranslator.dispose();
+  }
+}
