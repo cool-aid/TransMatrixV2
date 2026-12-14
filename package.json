@@ -1,0 +1,27 @@
+{
+  "name": "transmatrix",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Translate selected text into multiple languages simultaneously using on-device AI.",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "preact": "^10.25.4"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.9.3",
+    "@testing-library/preact": "^3.2.4",
+    "@types/chrome": "^0.0.315",
+    "happy-dom": "^17.4.4",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1",
+    "wxt": "^0.20.6"
+  }
+}

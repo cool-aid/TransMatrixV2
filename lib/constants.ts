@@ -1,0 +1,53 @@
+import type { LanguageCode, LanguageInfo, Settings } from './types';
+
+export const SUPPORTED_LANGUAGES: readonly LanguageInfo[] = [
+  { code: 'zh', name: 'Chinese' },
+  { code: 'en', name: 'English' },
+  { code: 'fr', name: 'French' },
+  { code: 'de', name: 'German' },
+  { code: 'it', name: 'Italian' },
+  { code: 'ja', name: 'Japanese' },
+  { code: 'ko', name: 'Korean' },
+  { code: 'pt', name: 'Portuguese' },
+  { code: 'ru', name: 'Russian' },
+  { code: 'es', name: 'Spanish' },
+] as const;
+
+export const SUPPORTED_LANGUAGE_CODES: readonly LanguageCode[] = [
+  'zh',
+  'en',
+  'fr',
+  'de',
+  'it',
+  'ja',
+  'ko',
+  'pt',
+  'ru',
+  'es',
+] as const;
+
+export const MAX_TARGET_LANGUAGES = 3;
+
+export const MAX_SELECTION_LENGTH = 2000;
+
+export const DEFAULT_LOCAL_SERVER_URL = 'http://localhost:1234/v1';
+
+export const DEFAULT_MODEL_MATCH = 'qwen3.5-4b';
+
+export const V1_STORAGE_KEYS = {
+  SOURCE_LANGUAGE: 'sourceLanguage',
+  TARGET_LANGUAGES: 'targetLanguages',
+} as const;
+
+export const CONTEXT_MENU_ID = 'transmatrix-translate-selection';
+
+export const DEFAULT_SETTINGS: Settings = {
+  sourceLanguage: 'auto',
+  targetLanguages: ['zh', 'ja', 'ko'],
+  engineMode: 'chrome',
+  localServerUrl: DEFAULT_LOCAL_SERVER_URL,
+  localModel: '',
+  thinkingMode: 'grammar-only',
+  grammarEnabled: false,
+  grammarLanguage: 'en',
+};
