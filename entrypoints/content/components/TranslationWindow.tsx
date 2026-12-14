@@ -4,6 +4,7 @@ import { SUPPORTED_LANGUAGES } from '@/lib/constants';
 import type {
   DownloadProgress,
   LanguageCode,
+  SelectedPhraseInput,
   Settings,
   TranslationRowState,
   TranslationSessionState,
@@ -50,6 +51,8 @@ export interface TranslationWindowProps {
   onSwitchEngine: () => void;
   onCopyRow: (targetLanguage: LanguageCode, text: string) => void;
   onHoverGroup: (groupId: number | null) => void;
+  onSelectPhrase?: (selection: SelectedPhraseInput) => void;
+  onClearSelection?: () => void;
   onExplainGrammar: () => void;
   onToggleGrammarCollapse: () => void;
   onRetry?: () => void;
@@ -75,6 +78,8 @@ export function TranslationWindow({
   onSwitchEngine,
   onCopyRow,
   onHoverGroup,
+  onSelectPhrase,
+  onClearSelection,
   onExplainGrammar,
   onToggleGrammarCollapse,
   onRetry,
@@ -178,10 +183,13 @@ export function TranslationWindow({
     return (
       <div class="tm-row-text">
         <AlignedText
+          rowKey={row.targetLanguage}
           text={row.text}
           alignment={sessionState?.alignment?.rows[row.targetLanguage]}
           activeGroupId={activeGroupId}
           onHoverGroup={onHoverGroup}
+          onSelectPhrase={sessionState?.reasonerAvailable ? onSelectPhrase : undefined}
+          onClearSelection={onClearSelection}
         />
       </div>
     );
@@ -327,15 +335,18 @@ export function TranslationWindow({
                     <span>Thinking…</span>
                   </span>
                 ) : sessionState.alignmentStatus === 'loading' ? (
-                  <span class="tm-aligning-hint">Linking phrases…</span>
+                  <span class="tm-aligning-hint">Matching…</span>
                 ) : null}
               </div>
               <div class="tm-row-text tm-source-text">
                 <AlignedText
+                  rowKey="source"
                   text={sessionState.sourceText}
                   alignment={sessionState.alignment?.rows['source']}
                   activeGroupId={activeGroupId}
                   onHoverGroup={onHoverGroup}
+                  onSelectPhrase={sessionState.reasonerAvailable ? onSelectPhrase : undefined}
+                  onClearSelection={onClearSelection}
                 />
               </div>
               {settings.grammarEnabled &&

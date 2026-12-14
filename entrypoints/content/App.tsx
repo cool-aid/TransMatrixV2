@@ -10,6 +10,7 @@ import { loadSettings, saveSettings, subscribeSettings } from '@/lib/settings';
 import type {
   EngineMode,
   LanguageCode,
+  SelectedPhraseInput,
   Settings,
   TranslationSessionState,
 } from '@/lib/types';
@@ -612,6 +613,34 @@ export function App({
     setGrammarCollapsed((prev) => !prev);
   }, []);
 
+  const handleSelectPhrase = useCallback(
+    (selection: SelectedPhraseInput) => {
+      if (typeof orchestrator.matchPhrase !== 'function') {
+        return;
+      }
+      setActiveGroupId(1);
+      void orchestrator
+        .matchPhrase(selection, (nextState) => {
+          if (mountedRef.current) {
+            setSessionState(nextState);
+          }
+        })
+        .catch(() => undefined);
+    },
+    [orchestrator],
+  );
+
+  const handleClearSelection = useCallback(() => {
+    setActiveGroupId(null);
+    if (typeof orchestrator.clearPhraseMatch === 'function') {
+      orchestrator.clearPhraseMatch((nextState) => {
+        if (mountedRef.current) {
+          setSessionState(nextState);
+        }
+      });
+    }
+  }, [orchestrator]);
+
   return (
     <div ref={uiRootRef} class="tm-root">
       {trigger && !windowOpen && (
@@ -643,6 +672,8 @@ export function App({
           onSwitchEngine={handleSwitchEngine}
           onCopyRow={handleCopyRow}
           onHoverGroup={setActiveGroupId}
+          onSelectPhrase={handleSelectPhrase}
+          onClearSelection={handleClearSelection}
           onExplainGrammar={handleExplainGrammar}
           onToggleGrammarCollapse={handleToggleGrammarCollapse}
           onRetry={handleRetryTranslation}
