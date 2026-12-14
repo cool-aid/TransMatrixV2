@@ -1,0 +1,848 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handleRuntimeMessage, handleStreamPort } from '@/entrypoints/background';
+import { DEFAULT_SETTINGS, MAX_SELECTION_LENGTH } from '@/lib/constants';
+import { EngineRegistry, LocalReasoner, resolveEngines } from '@/lib/engines';
+import { createTranslationOrchestrator } from '@/lib/pipeline';
+import type { Settings, TranslationSessionState } from '@/lib/types';
+
+function createSettings(overrides: Partial<Settings> = {}): Settings {
+  return {
+    ...DEFAULT_SETTINGS,
+    ...overrides,
+  };
+}
+
+function createSseStream(chunks: string[]): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk));
+      }
+      controller.close();
+    },
+  });
+}
+
+function createPortBridge(name: string) {
+  const clientMessageListeners = new Set<(msg: unknown) => void>();
+  const clientDisconnectListeners = new Set<() => void>();
+  const serverMessageListeners = new Set<(msg: unknown) => void>();
+  const serverDisconnectListeners = new Set<() => void>();
+
+  let disconnected = false;
+
+  const clientPort = {
+    name,
+    postMessage(msg: unknown) {
+      if (disconnected) return;
+      for (const fn of [...serverMessageListeners]) {
+        fn(msg);
+      }
+    },
+    disconnect() {
+      if (disconnected) return;
+      disconnected = true;
+      for (const fn of [...serverDisconnectListeners]) {
+        fn();
+      }
+    },
+    onMessage: {
+      addListener: (fn: (msg: unknown) => void) => clientMessageListeners.add(fn),
+      removeListener: (fn: (msg: unknown) => void) => clientMessageListeners.delete(fn),
+    },
+    onDisconnect: {
+      addListener: (fn: () => void) => clientDisconnectListeners.add(fn),
+      removeListener: (fn: () => void) => clientDisconnectListeners.delete(fn),
+    },
+  };
+
+  const serverPort = {
+    name,
+    postMessage(msg: unknown) {
+      if (disconnected) return;
+      queueMicrotask(() => {
+        if (disconnected) return;
+        for (const fn of [...clientMessageListeners]) {
+          fn(msg);
+        }
+      });
+    },
+    disconnect() {
+      if (disconnected) return;
+      disconnected = true;
+      for (const fn of [...clientDisconnectListeners]) {
+        fn();
+      }
+    },
+    onMessage: {
+      addListener: (fn: (msg: unknown) => void) => serverMessageListeners.add(fn),
+      removeListener: (fn: (msg: unknown) => void) => serverMessageListeners.delete(fn),
+    },
+    onDisconnect: {
+      addListener: (fn: () => void) => serverDisconnectListeners.add(fn),
+      removeListener: (fn: () => void) => serverDisconnectListeners.delete(fn),
+    },
+  };
+
+  return {
+    clientPort: clientPort as unknown as chrome.runtime.Port,
+    serverPort: serverPort as unknown as chrome.runtime.Port,
+  };
+}
+
+function setupChromeRuntimeBridge() {
+  const chromeMock = {
+    runtime: {
+      lastError: undefined as chrome.runtime.LastError | undefined,
+      sendMessage: vi.fn((message: unknown) => {
+        return new Promise((resolve) => {
+          const handled = handleRuntimeMessage(
+            message,
+            {} as chrome.runtime.MessageSender,
+            resolve,
+          );
+          if (!handled) {
+            resolve(undefined);
+          }
+        });
+      }),
+      connect: vi.fn(({ name }: { name: string }) => {
+        const { clientPort, serverPort } = createPortBridge(name);
+        handleStreamPort(serverPort);
+        return clientPort;
+      }),
+    },
+  };
+
+  vi.stubGlobal('chrome', chromeMock);
+  return chromeMock;
+}
+
+describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+    setupChromeRuntimeBridge();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('skips LanguageDetector when sourceLanguage is explicit and runs it when auto (with progress)', async () => {
+    const detectSpy = vi.fn(async () => [{ detectedLanguage: 'en', confidence: 0.99 }]);
+    const detectorCreateSpy = vi.fn(
+      async (opts?: {
+        monitor?: (m: {
+          addEventListener: (
+            type: 'downloadprogress',
+            cb: (ev: { loaded: number; total: number }) => void,
+          ) => void;
+        }) => void;
+      }) => {
+        opts?.monitor?.({
+          addEventListener: (_type, cb) => {
+            cb({ loaded: 50, total: 100 });
+            cb({ loaded: 100, total: 100 });
+          },
+        });
+        return { detect: detectSpy, destroy: vi.fn() };
+      },
+    );
+
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'downloadable'),
+      create: detectorCreateSpy,
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async ({ targetLanguage }: { targetLanguage: string }) => ({
+        translate: vi.fn(async (text: string) => `[${targetLanguage}] ${text}`),
+        destroy: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+
+    // Explicit source language skips LanguageDetector completely.
+    const explicitStates: TranslationSessionState[] = [];
+    const explicitFinal = await orchestrator.translate(
+      'Hello world',
+      createSettings({ sourceLanguage: 'en', targetLanguages: ['zh'] }),
+      (s) => explicitStates.push(s),
+    );
+
+    expect(detectSpy).not.toHaveBeenCalled();
+    expect(detectorCreateSpy).not.toHaveBeenCalled();
+    expect(explicitFinal.detectedSourceLanguage).toBe('en');
+    expect(explicitFinal.rows[0]?.text).toBe('[zh] Hello world');
+
+    // Auto source language invokes LanguageDetector and reports download progress.
+    const autoStates: TranslationSessionState[] = [];
+    const autoFinal = await orchestrator.translate(
+      'Good morning',
+      createSettings({ sourceLanguage: 'auto', targetLanguages: ['ja'] }),
+      (s) => autoStates.push(s),
+    );
+
+    expect(detectorCreateSpy).toHaveBeenCalledTimes(1);
+    expect(detectSpy).toHaveBeenCalledWith('Good morning', expect.anything());
+    expect(autoFinal.detectedSourceLanguage).toBe('en');
+    expect(
+      autoStates.some((s) => s.downloadProgress?.kind === 'language-detector'),
+    ).toBe(true);
+  });
+
+  it('truncates selections exceeding 2,000 characters and emits a clear truncation notice', async () => {
+    const translateMock = vi.fn(async (text: string) => `ZH:${text.length}`);
+
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        translate: translateMock,
+        destroy: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const longText = 'A'.repeat(2350);
+    const orchestrator = createTranslationOrchestrator();
+    const finalState = await orchestrator.translate(
+      longText,
+      createSettings({ sourceLanguage: 'en', targetLanguages: ['zh'] }),
+      () => undefined,
+    );
+
+    expect(finalState.wasTruncated).toBe(true);
+    expect(finalState.originalLength).toBe(2350);
+    expect(finalState.sourceText).toHaveLength(MAX_SELECTION_LENGTH);
+    expect(finalState.notices.some((n) => n.includes('2000'))).toBe(true);
+    expect(translateMock).toHaveBeenCalledWith(
+      'A'.repeat(MAX_SELECTION_LENGTH),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it('executes targets in parallel with streaming chunks and isolates single-target errors', async () => {
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async ({ targetLanguage }: { targetLanguage: string }) =>
+        targetLanguage === 'ko' ? 'unavailable' : 'available',
+      ),
+      create: vi.fn(async ({ targetLanguage }: { targetLanguage: string }) => ({
+        translate: vi.fn(),
+        translateStreaming: vi.fn(async function* () {
+          if (targetLanguage === 'zh') {
+            yield '你好';
+            yield '你好世界';
+          } else if (targetLanguage === 'ja') {
+            yield 'こんにちは';
+            yield '世界';
+          }
+        }),
+        destroy: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const snapshots: TranslationSessionState[] = [];
+    const finalState = await orchestrator.translate(
+      'Hello world',
+      createSettings({ sourceLanguage: 'en', targetLanguages: ['zh', 'ja', 'ko'] }),
+      (s) => snapshots.push(s),
+    );
+
+    expect(
+      snapshots.some((s) =>
+        s.rows.some((r) => r.targetLanguage === 'zh' && r.status === 'streaming'),
+      ),
+    ).toBe(true);
+
+    const zhRow = finalState.rows.find((r) => r.targetLanguage === 'zh');
+    const jaRow = finalState.rows.find((r) => r.targetLanguage === 'ja');
+    const koRow = finalState.rows.find((r) => r.targetLanguage === 'ko');
+
+    expect(zhRow).toMatchObject({ status: 'done', text: '你好世界' });
+    expect(jaRow).toMatchObject({ status: 'done', text: 'こんにちは世界' });
+    expect(koRow?.status).toBe('error');
+    expect(koRow?.error).toContain('unavailable');
+  });
+
+  it('uses LocalTranslator + LocalReasoner when LM Studio is reachable and falls back to Chrome with notice when unreachable or model missing', async () => {
+    // Reachable LM Studio with loaded qwen3.5-4b model
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/models')) {
+        return new Response(
+          JSON.stringify({
+            data: [{ id: 'lmstudio-community/Qwen3.5-4B-MLX-4bit' }],
+          }),
+          { status: 200 },
+        );
+      }
+
+      const body = JSON.parse(String(init?.body)) as {
+        model: string;
+        chat_template_kwargs: { enable_thinking: boolean };
+        response_format?: { json_schema?: { name: string } };
+      };
+
+      if (body.response_format?.json_schema?.name === 'phrase_alignment') {
+        expect(body.chat_template_kwargs.enable_thinking).toBe(false);
+        return new Response(
+          createSseStream([
+            `data: {"choices":[{"delta":{"content":${JSON.stringify(
+              JSON.stringify({
+                groups: [{ groupId: 1, phrases: { source: 'Hello', zh: '你好' } }],
+              }),
+            )}}}]}\n\n`,
+            'data: [DONE]\n\n',
+          ]),
+          { status: 200 },
+        );
+      }
+
+      if (body.response_format?.json_schema?.name === 'grammar_explanation') {
+        expect(body.chat_template_kwargs.enable_thinking).toBe(true);
+        return new Response(
+          createSseStream([
+            'data: {"choices":[{"delta":{"content":"<think>analyzing</think>"}}]}\n\n',
+            `data: {"choices":[{"delta":{"content":${JSON.stringify(
+              JSON.stringify({
+                points: [
+                  {
+                    title: 'Greeting',
+                    explanation: 'Standard polite greeting.',
+                    examples: [
+                      { sentence: '你好！', translation: 'Hello!' },
+                      { sentence: '你好吗？', translation: 'How are you?' },
+                    ],
+                  },
+                ],
+              }),
+            )}}}]}\n\n`,
+            'data: [DONE]\n\n',
+          ]),
+          { status: 200 },
+        );
+      }
+
+      expect(body.model).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
+      expect(body.chat_template_kwargs.enable_thinking).toBe(false);
+      return new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"你"}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"好"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      );
+    });
+
+    const localSettings = createSettings({
+      sourceLanguage: 'en',
+      targetLanguages: ['zh'],
+      engineMode: 'local',
+      localServerUrl: 'http://localhost:1234/v1',
+      localModel: '',
+      thinkingMode: 'grammar-only',
+      grammarLanguage: 'en',
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const localState = await orchestrator.translate('Hello', localSettings, () => undefined);
+
+    expect(localState.activeEngine).toBe('local');
+    expect(localState.modelName).toBe('lmstudio-community/Qwen3.5-4B-MLX-4bit');
+    expect(localState.notices).toEqual([]);
+    expect(localState.rows[0]).toMatchObject({ status: 'done', text: '你好' });
+    expect(localState.alignmentStatus).toBe('done');
+    expect(localState.alignment?.rows.zh?.spans[0]).toMatchObject({
+      groupId: 1,
+      start: 0,
+      end: 2,
+      text: '你好',
+    });
+
+    // Grammar explanation in local mode emits thinking -> done
+    const grammarStates: TranslationSessionState[] = [];
+    await orchestrator.explainGrammar('zh', localSettings, (s) => grammarStates.push(s));
+    expect(grammarStates.some((s) => s.rows[0]?.grammar.status === 'thinking')).toBe(true);
+    expect(grammarStates.at(-1)?.rows[0]?.grammar.status).toBe('done');
+
+    // Now test fallback when LM Studio is unreachable -> falls back to Chrome + fallbackNotice
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        translate: vi.fn(async () => 'Chrome你好'),
+        destroy: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+    const fallbackState = await orchestrator.translate('Hello', localSettings, () => undefined);
+    expect(fallbackState.activeEngine).toBe('chrome');
+    expect(fallbackState.modelName).toBeUndefined();
+    expect(fallbackState.notices.some((n) => n.includes('Falling back to Chrome Built-in AI'))).toBe(
+      true,
+    );
+    expect(fallbackState.rows[0]).toMatchObject({ status: 'done', text: 'Chrome你好' });
+
+    // Also verify missing model fallback in resolveEngines directly
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [{ id: 'other-model' }] }), { status: 200 }),
+    );
+    const missingModelRes = await resolveEngines(
+      createSettings({
+        engineMode: 'local',
+        localModel: 'missing-model',
+      }),
+    );
+    expect(missingModelRes.requestedEngine).toBe('local');
+    expect(missingModelRes.activeEngine).toBe('chrome');
+    expect(missingModelRes.fallbackNotice).toContain('missing-model');
+  });
+
+  it('disables alignment and grammar cleanly when no reasoner is available without blocking translation', async () => {
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        translate: vi.fn(async () => 'Bonjour'),
+        destroy: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const settings = createSettings({ sourceLanguage: 'en', targetLanguages: ['fr'] });
+    const finalState = await orchestrator.translate('Hello', settings, () => undefined);
+
+    expect(finalState.reasonerAvailable).toBe(false);
+    expect(finalState.alignmentStatus).toBe('unavailable');
+    expect(finalState.alignment).toBeNull();
+    expect(finalState.rows[0]).toMatchObject({ status: 'done', text: 'Bonjour' });
+
+    const grammarStates: TranslationSessionState[] = [];
+    await orchestrator.explainGrammar('fr', settings, (s) => grammarStates.push(s));
+    expect(grammarStates.at(-1)?.rows[0]?.grammar.status).toBe('error');
+  });
+
+  it('runs background alignment after translations, populates verified spans, and quietly skips unverified rows', async () => {
+    let translationsCompletedBeforeAlign = false;
+
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async ({ targetLanguage }: { targetLanguage: string }) => ({
+        translate: vi.fn(async () => (targetLanguage === 'zh' ? '早上好' : 'おはようございます')),
+        destroy: vi.fn(),
+      })),
+    });
+
+    const promptSpy = vi.fn(async () => {
+      // Confirm translations finished before alignment started
+      expect(translationsCompletedBeforeAlign).toBe(true);
+      return JSON.stringify({
+        groups: [
+          {
+            groupId: 1,
+            phrases: {
+              source: 'Good morning',
+              zh: '早上好',
+              // Intentionally hallucinated Japanese phrase that is NOT in 'おはようございます'
+              ja: 'こんばんは',
+            },
+          },
+        ],
+      });
+    });
+
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        prompt: promptSpy,
+        destroy: vi.fn(),
+      })),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const snapshots: TranslationSessionState[] = [];
+    const finalState = await orchestrator.translate(
+      'Good morning',
+      createSettings({ sourceLanguage: 'en', targetLanguages: ['zh', 'ja'] }),
+      (s) => {
+        snapshots.push(s);
+        if (
+          s.alignmentStatus === 'idle' &&
+          s.rows.every((r) => r.status === 'done')
+        ) {
+          translationsCompletedBeforeAlign = true;
+        }
+      },
+    );
+
+    expect(promptSpy).toHaveBeenCalledTimes(1);
+    expect(snapshots.some((s) => s.alignmentStatus === 'loading')).toBe(true);
+    expect(finalState.alignmentStatus).toBe('done');
+    expect(finalState.alignment?.rows.source?.spans).toHaveLength(1);
+    expect(finalState.alignment?.rows.zh?.spans[0]?.text).toBe('早上好');
+    expect(finalState.alignment?.rows.ja).toBeNull();
+  });
+
+  it('caches grammar explanations per (targetLanguage, explanationLanguage) and tracks thinking state', async () => {
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        translate: vi.fn(async () => 'Bonjour le monde'),
+        destroy: vi.fn(),
+      })),
+    });
+
+    const promptSpy = vi.fn(async (userPrompt: string) => {
+      if (userPrompt.includes('Align the following parallel texts')) {
+        return JSON.stringify({
+          groups: [{ groupId: 1, phrases: { source: 'Hello world', fr: 'Bonjour le monde' } }],
+        });
+      }
+      return JSON.stringify({
+        points: [
+          {
+            title: 'Definite article',
+            explanation: 'Used before masculine singular noun.',
+            examples: [
+              { sentence: 'le monde', translation: 'the world' },
+              { sentence: 'le soleil', translation: 'the sun' },
+            ],
+          },
+        ],
+      });
+    });
+
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        prompt: promptSpy,
+        destroy: vi.fn(),
+      })),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const settings = createSettings({
+      sourceLanguage: 'en',
+      targetLanguages: ['fr'],
+      grammarLanguage: 'en',
+    });
+
+    await orchestrator.translate('Hello world', settings, () => undefined);
+    expect(promptSpy).toHaveBeenCalledTimes(1); // alignment only
+
+    const states1: TranslationSessionState[] = [];
+    await orchestrator.explainGrammar('fr', settings, (s) => states1.push(s));
+    expect(promptSpy).toHaveBeenCalledTimes(2);
+    expect(states1[0]?.rows[0]?.grammar.status).toBe('loading');
+    expect(states1.at(-1)?.rows[0]?.grammar.status).toBe('done');
+
+    // Second call with same grammarLanguage hits cache without calling LanguageModel
+    const states2: TranslationSessionState[] = [];
+    await orchestrator.explainGrammar('fr', settings, (s) => states2.push(s));
+    expect(promptSpy).toHaveBeenCalledTimes(2);
+    expect(states2.at(-1)?.rows[0]?.grammar.status).toBe('done');
+
+    // Changing grammarLanguage triggers a fresh LanguageModel call
+    await orchestrator.explainGrammar(
+      'fr',
+      createSettings({ ...settings, grammarLanguage: 'zh' }),
+      () => undefined,
+    );
+    expect(promptSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('hits session cache immediately without re-invoking engines and isolates by engine, languages, and text', async () => {
+    const detectSpy = vi.fn(async () => [{ detectedLanguage: 'en', confidence: 0.99 }]);
+    const chromeTranslateSpy = vi.fn(async (text: string) => `CHR:${text}`);
+    const alignPromptSpy = vi.fn(async () =>
+      JSON.stringify({
+        groups: [{ groupId: 1, phrases: { source: 'Hello', zh: 'CHR:Hello' } }],
+      }),
+    );
+
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({ detect: detectSpy, destroy: vi.fn() })),
+    });
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({ translate: chromeTranslateSpy, destroy: vi.fn() })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({ prompt: alignPromptSpy, destroy: vi.fn() })),
+    });
+
+    const orchestrator = createTranslationOrchestrator({
+      registry: new EngineRegistry(),
+    });
+    const chromeSettings = createSettings({
+      sourceLanguage: 'auto',
+      targetLanguages: ['zh'],
+      engineMode: 'chrome',
+    });
+
+    const first = await orchestrator.translate('Hello', chromeSettings, () => undefined);
+    expect(first.fromCache).toBe(false);
+    expect(detectSpy).toHaveBeenCalledTimes(1);
+    expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
+    expect(alignPromptSpy).toHaveBeenCalledTimes(1);
+
+    // Identical request hits cache immediately without calling any engine
+    const second = await orchestrator.translate('Hello', chromeSettings, () => undefined);
+    expect(second.fromCache).toBe(true);
+    expect(second.detectedSourceLanguage).toBe('en');
+    expect(second.rows[0]?.text).toBe('CHR:Hello');
+    expect(second.alignmentStatus).toBe('done');
+    expect(detectSpy).toHaveBeenCalledTimes(1);
+    expect(chromeTranslateSpy).toHaveBeenCalledTimes(1);
+    expect(alignPromptSpy).toHaveBeenCalledTimes(1);
+
+    // Different target language misses cache
+    await orchestrator.translate(
+      'Hello',
+      createSettings({ ...chromeSettings, targetLanguages: ['ja'] }),
+      () => undefined,
+    );
+    expect(chromeTranslateSpy).toHaveBeenCalledTimes(2);
+
+    // Different text misses cache
+    await orchestrator.translate('World', chromeSettings, () => undefined);
+    expect(chromeTranslateSpy).toHaveBeenCalledTimes(3);
+
+    // Different engine (local) isolates cache even for identical text & languages
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/models')) {
+        return new Response(JSON.stringify({ data: [{ id: 'qwen3.5-4b' }] }), { status: 200 });
+      }
+      return new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"LOC:Hello"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      );
+    });
+
+    const localResult = await orchestrator.translate(
+      'Hello',
+      createSettings({
+        sourceLanguage: 'auto',
+        targetLanguages: ['zh'],
+        engineMode: 'local',
+      }),
+      () => undefined,
+    );
+    expect(localResult.fromCache).toBe(false);
+    expect(localResult.activeEngine).toBe('local');
+    expect(localResult.rows[0]?.text).toBe('LOC:Hello');
+  });
+
+  it('aborts in-flight session on cancel() or superseding translate()', async () => {
+    let firstSignal: AbortSignal | undefined;
+    let callCount = 0;
+
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        translate: vi.fn((text: string, opts?: { signal?: AbortSignal }) => {
+          callCount += 1;
+          if (callCount === 1) {
+            firstSignal = opts?.signal;
+            return new Promise<string>(() => {
+              // Hang indefinitely until aborted
+            });
+          }
+          return Promise.resolve(`Done:${text}`);
+        }),
+        destroy: vi.fn(),
+      })),
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn(async () => 'unavailable'),
+      create: vi.fn(),
+    });
+
+    const orchestrator = createTranslationOrchestrator();
+    const firstStates: TranslationSessionState[] = [];
+    const firstPromise = orchestrator.translate(
+      'First',
+      createSettings({ sourceLanguage: 'en', targetLanguages: ['zh'] }),
+      (s) => firstStates.push(s),
+    );
+
+    await vi.waitFor(() => {
+      expect(firstSignal).toBeDefined();
+    });
+    expect(firstSignal?.aborted).toBe(false);
+
+    // Superseding translate cancels the first signal cleanly
+    const secondStates: TranslationSessionState[] = [];
+    const secondFinal = await orchestrator.translate(
+      'Second',
+      createSettings({ sourceLanguage: 'en', targetLanguages: ['zh'] }),
+      (s) => secondStates.push(s),
+    );
+
+    expect(firstSignal?.aborted).toBe(true);
+    expect(secondFinal.rows[0]).toMatchObject({ status: 'done', text: 'Done:Second' });
+    await firstPromise;
+    expect(firstStates.every((s) => s.rows[0]?.status !== 'done')).toBe(true);
+
+    // Explicit cancel() also aborts in-flight session
+    let thirdSignal: AbortSignal | undefined;
+    vi.stubGlobal('Translator', {
+      availability: vi.fn(async () => 'available'),
+      create: vi.fn(async () => ({
+        translate: vi.fn((_text: string, opts?: { signal?: AbortSignal }) => {
+          thirdSignal = opts?.signal;
+          return new Promise<string>(() => {});
+        }),
+        destroy: vi.fn(),
+      })),
+    });
+
+    const cancelOrchestrator = createTranslationOrchestrator();
+    const cancelPromise = cancelOrchestrator.translate(
+      'Third',
+      createSettings({ sourceLanguage: 'en', targetLanguages: ['zh'] }),
+      () => undefined,
+    );
+    await vi.waitFor(() => {
+      expect(thirdSignal).toBeDefined();
+    });
+    cancelOrchestrator.cancel();
+    expect(thirdSignal?.aborted).toBe(true);
+    await cancelPromise;
+  });
+
+  it('LocalReasoner respects thinkingMode (off vs grammar-only vs always), strips <think>, and returns null on malformed/aborted output', async () => {
+    const capturedThinkingFlags: boolean[] = [];
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/models')) {
+        return new Response(JSON.stringify({ data: [{ id: 'qwen3.5-4b' }] }), { status: 200 });
+      }
+      const body = JSON.parse(String(init?.body)) as {
+        chat_template_kwargs: { enable_thinking: boolean };
+      };
+      capturedThinkingFlags.push(body.chat_template_kwargs.enable_thinking);
+      return new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"<think>thinking</think>"}}]}\n\n',
+          `data: {"choices":[{"delta":{"content":${JSON.stringify(
+            JSON.stringify({
+              groups: [{ groupId: 1, phrases: { source: 'Hi', zh: '嗨' } }],
+            }),
+          )}}}]}\n\n`,
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      );
+    });
+
+    const alwaysReasoner = new LocalReasoner({
+      serverUrl: 'http://localhost:1234/v1',
+      modelName: 'qwen3.5-4b',
+      thinkingMode: 'always',
+    });
+    expect(await alwaysReasoner.isAvailable()).toBe(true);
+
+    const thinkingStates: boolean[] = [];
+    const aligned = await alwaysReasoner.align({
+      sourceLanguage: 'en',
+      sourceText: 'Hi',
+      targets: [{ language: 'zh', text: '嗨' }],
+      onThinking: (active) => thinkingStates.push(active),
+    });
+    expect(capturedThinkingFlags).toEqual([true]);
+    expect(thinkingStates).toEqual([true, false]);
+    expect(aligned?.rows.zh?.spans[0]?.text).toBe('嗨');
+
+    const offReasoner = new LocalReasoner({
+      serverUrl: 'http://localhost:1234/v1',
+      modelName: 'qwen3.5-4b',
+      thinkingMode: 'off',
+    });
+    await offReasoner.explainGrammar({
+      sourceLanguage: 'en',
+      sourceText: 'Hi',
+      targetLanguage: 'zh',
+      targetText: '嗨',
+      explanationLanguage: 'en',
+    });
+    expect(capturedThinkingFlags).toEqual([true, false]);
+
+    // Malformed JSON returns null cleanly
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"not-json"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      ),
+    );
+    expect(
+      await offReasoner.align({
+        sourceLanguage: 'en',
+        sourceText: 'Hi',
+        targets: [{ language: 'zh', text: '嗨' }],
+      }),
+    ).toBeNull();
+
+    // Aborted signal returns null cleanly
+    const aborted = new AbortController();
+    aborted.abort();
+    expect(
+      await offReasoner.explainGrammar({
+        sourceLanguage: 'en',
+        sourceText: 'Hi',
+        targetLanguage: 'zh',
+        targetText: '嗨',
+        explanationLanguage: 'en',
+        signal: aborted.signal,
+      }),
+    ).toBeNull();
+  });
+});

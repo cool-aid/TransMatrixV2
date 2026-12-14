@@ -1,5 +1,6 @@
 import { defineBackground } from 'wxt/utils/define-background';
-import { CONTEXT_MENU_ID, DEFAULT_SETTINGS } from '@/lib/constants';
+import { CONTEXT_MENU_ID } from '@/lib/constants';
+import { initializeSettingsOnInstall } from '@/lib/settings';
 import {
   listLocalModels,
   runLocalChatCompletion,
@@ -47,31 +48,15 @@ export function registerContextMenu(): void {
 
 /**
  * Handles extension install/update lifecycle events.
- * Seeds `DEFAULT_SETTINGS` ONLY on initial `'install'` without overwriting existing keys,
- * and never resets settings on `'update'`.
+ * Delegates to `initializeSettingsOnInstall` for default seeding and v1->v2 migration.
  */
 export async function handleInstalled(
   details: chrome.runtime.InstalledDetails,
 ): Promise<void> {
   registerContextMenu();
 
-  if (details.reason !== 'install') {
-    return;
-  }
-
   try {
-    const existing = ((await chrome.storage.sync.get(null)) ?? {}) as Record<string, unknown>;
-    const defaultsToApply: Record<string, unknown> = {};
-
-    for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-      if (existing[key] === undefined) {
-        defaultsToApply[key] = value;
-      }
-    }
-
-    if (Object.keys(defaultsToApply).length > 0) {
-      await chrome.storage.sync.set(defaultsToApply);
-    }
+    await initializeSettingsOnInstall(details.reason);
   } catch {
     // Ignore storage failures during install hook so context menu remains active.
   }

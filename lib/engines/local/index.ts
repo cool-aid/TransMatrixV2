@@ -26,3 +26,4 @@ export {
   type LocalTranslatorOptions,
   type ThinkingJob,
 } from './translator';
+export { LocalReasoner, type LocalReasonerOptions } from './reasoner';

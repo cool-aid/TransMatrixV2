@@ -136,7 +136,7 @@ describe('background service worker', () => {
     expect(syncStore.localServerUrl).toBe(DEFAULT_SETTINGS.localServerUrl);
   });
 
-  it('preserves v1/existing settings and never resets storage on update', async () => {
+  it('preserves v1/existing settings on update and only backfills missing v2 keys', async () => {
     const v1Settings = {
       sourceLanguage: 'ja',
       targetLanguages: ['en', 'fr'],
@@ -149,8 +149,22 @@ describe('background service worker', () => {
     } as chrome.runtime.InstalledDetails);
 
     expect(chromeMock.contextMenus.create).toHaveBeenCalledTimes(1);
+    expect(syncStore.sourceLanguage).toBe('ja');
+    expect(syncStore.targetLanguages).toEqual(['en', 'fr']);
+    expect(syncStore.engineMode).toBe(DEFAULT_SETTINGS.engineMode);
+    expect(syncStore.localServerUrl).toBe(DEFAULT_SETTINGS.localServerUrl);
+    expect(chromeMock.storage.sync.set).toHaveBeenCalledTimes(1);
+    const written = chromeMock.storage.sync.set.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(written).not.toHaveProperty('sourceLanguage');
+    expect(written).not.toHaveProperty('targetLanguages');
+
+    // When all v2 keys already exist, update makes no storage writes.
+    chromeMock.storage.sync.set.mockClear();
+    await handleInstalled({
+      reason: 'update',
+      previousVersion: '2.0.0',
+    } as chrome.runtime.InstalledDetails);
     expect(chromeMock.storage.sync.set).not.toHaveBeenCalled();
-    expect(syncStore).toEqual(v1Settings);
   });
 
   it('dispatches TRANSLATE_SELECTION to tab on context menu click and handles tabs without content script', () => {
