@@ -1,0 +1,1049 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { render as preactRender } from 'preact';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { TranslationOrchestrator } from '@/lib/pipeline';
+import type {
+  AlignmentResult,
+  GrammarExplanation,
+  LanguageCode,
+  Settings,
+  TranslationSessionState,
+} from '@/lib/types';
+import { App } from '../entrypoints/content/App';
+import {
+  DEFAULT_WINDOW_HEIGHT,
+  DEFAULT_WINDOW_WIDTH,
+  VIEWPORT_MARGIN,
+  clampPosition,
+} from '../entrypoints/content/positioning';
+
+type StorageChangedListener = (
+  changes: Record<string, chrome.storage.StorageChange>,
+  areaName: string,
+) => void;
+
+type RuntimeMessageListener = (
+  message: unknown,
+  sender: chrome.runtime.MessageSender,
+  sendResponse: (response?: unknown) => void,
+) => void;
+
+interface MockChromeOptions {
+  initialSync?: Record<string, unknown>;
+}
+
+function setupChromeAndBrowserMocks({ initialSync = {} }: MockChromeOptions = {}) {
+  const syncStore: Record<string, unknown> = { ...initialSync };
+  const storageListeners = new Set<StorageChangedListener>();
+  const runtimeMessageListeners = new Set<RuntimeMessageListener>();
+
+  const get = vi.fn(async (keys?: string | string[] | Record<string, unknown> | null) => {
+    if (keys === null || keys === undefined) {
+      return { ...syncStore };
+    }
+    if (typeof keys === 'string') {
+      return keys in syncStore ? { [keys]: syncStore[keys] } : {};
+    }
+    if (Array.isArray(keys)) {
+      const out: Record<string, unknown> = {};
+      for (const k of keys) {
+        if (k in syncStore) out[k] = syncStore[k];
+      }
+      return out;
+    }
+    return { ...keys, ...syncStore };
+  });
+
+  const set = vi.fn(async (items: Record<string, unknown>) => {
+    const changes: Record<string, chrome.storage.StorageChange> = {};
+    for (const [key, newValue] of Object.entries(items)) {
+      const oldValue = syncStore[key];
+      syncStore[key] = newValue;
+      changes[key] = { oldValue, newValue };
+    }
+    for (const listener of storageListeners) {
+      listener(changes, 'sync');
+    }
+  });
+
+  const addStorageListener = vi.fn((fn: StorageChangedListener) => {
+    storageListeners.add(fn);
+  });
+  const removeStorageListener = vi.fn((fn: StorageChangedListener) => {
+    storageListeners.delete(fn);
+  });
+
+  const addMessageListener = vi.fn((fn: RuntimeMessageListener) => {
+    runtimeMessageListeners.add(fn);
+  });
+  const removeMessageListener = vi.fn((fn: RuntimeMessageListener) => {
+    runtimeMessageListeners.delete(fn);
+  });
+
+  const getURL = vi.fn((path: string) => `chrome-extension://test-ext-id/${path}`);
+  const writeText = vi.fn(async () => undefined);
+
+  vi.stubGlobal('chrome', {
+    storage: {
+      sync: { get, set },
+      onChanged: {
+        addListener: addStorageListener,
+        removeListener: removeStorageListener,
+      },
+    },
+    runtime: {
+      getURL,
+      onMessage: {
+        addListener: addMessageListener,
+        removeListener: removeMessageListener,
+      },
+    },
+    i18n: {
+      getUILanguage: vi.fn(() => 'en-US'),
+    },
+  });
+
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
+  });
+
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: 1024,
+  });
+  Object.defineProperty(window, 'innerHeight', {
+    configurable: true,
+    writable: true,
+    value: 768,
+  });
+
+  const emitRuntimeMessage = (message: unknown) => {
+    for (const listener of runtimeMessageListeners) {
+      listener(message, {} as chrome.runtime.MessageSender, vi.fn());
+    }
+  };
+
+  const updateStorageExternally = async (items: Record<string, unknown>) => {
+    await set(items);
+  };
+
+  return {
+    syncStore,
+    emitRuntimeMessage,
+    updateStorageExternally,
+    spies: {
+      get,
+      set,
+      getURL,
+      writeText,
+    },
+  };
+}
+
+interface MockOrchestratorController {
+  orchestrator: TranslationOrchestrator;
+  emitState: (state: TranslationSessionState) => void;
+  getLastOnStateChange: () => ((state: TranslationSessionState) => void) | null;
+  getLastGrammarOnStateChange: () => ((state: TranslationSessionState) => void) | null;
+  translateSpy: ReturnType<typeof vi.fn>;
+  explainGrammarSpy: ReturnType<typeof vi.fn>;
+  cancelSpy: ReturnType<typeof vi.fn>;
+}
+
+function createMockOrchestrator(
+  initialAutoState?: (text: string, settings: Settings) => TranslationSessionState,
+): MockOrchestratorController {
+  let lastOnStateChange: ((state: TranslationSessionState) => void) | null = null;
+  let lastGrammarOnStateChange: ((state: TranslationSessionState) => void) | null = null;
+  let currentState: TranslationSessionState | null = null;
+
+  const translateSpy = vi.fn(
+    async (
+      rawText: string,
+      settings: Settings,
+      onStateChange: (state: TranslationSessionState) => void,
+    ) => {
+      lastOnStateChange = onStateChange;
+      if (initialAutoState) {
+        currentState = initialAutoState(rawText, settings);
+        onStateChange(currentState);
+        return currentState;
+      }
+      currentState = buildSessionState({
+        sourceText: rawText,
+        activeEngine: settings.engineMode,
+        modelName: settings.engineMode === 'local' ? 'qwen3.5-4b' : undefined,
+        rows: settings.targetLanguages.map((lang) => ({
+          targetLanguage: lang,
+          status: 'done',
+          text: `[${lang}] ${rawText}`,
+          grammar: { status: 'idle' },
+        })),
+      });
+      onStateChange(currentState);
+      return currentState;
+    },
+  );
+
+  const explainGrammarSpy = vi.fn(
+    async (
+      _targetLanguage: LanguageCode,
+      _settings: Settings,
+      onStateChange: (state: TranslationSessionState) => void,
+    ) => {
+      lastGrammarOnStateChange = onStateChange;
+    },
+  );
+
+  const cancelSpy = vi.fn(() => {
+    // No-op mock
+  });
+
+  const orchestrator = {
+    translate: translateSpy,
+    explainGrammar: explainGrammarSpy,
+    cancel: cancelSpy,
+    getState: vi.fn(() => currentState),
+  } as unknown as TranslationOrchestrator;
+
+  return {
+    orchestrator,
+    emitState: (state: TranslationSessionState) => {
+      currentState = state;
+      lastOnStateChange?.(state);
+    },
+    getLastOnStateChange: () => lastOnStateChange,
+    getLastGrammarOnStateChange: () => lastGrammarOnStateChange,
+    translateSpy,
+    explainGrammarSpy,
+    cancelSpy,
+  };
+}
+
+function buildSessionState(
+  overrides: Partial<TranslationSessionState> = {},
+): TranslationSessionState {
+  return {
+    sessionId: 'session-1',
+    sourceText: 'Good morning',
+    wasTruncated: false,
+    originalLength: 12,
+    detectedSourceLanguage: 'en',
+    activeEngine: 'chrome',
+    notices: [],
+    rows: [
+      {
+        targetLanguage: 'zh',
+        status: 'done',
+        text: '早上好',
+        grammar: { status: 'idle' },
+      },
+      {
+        targetLanguage: 'ja',
+        status: 'done',
+        text: 'おはようございます',
+        grammar: { status: 'idle' },
+      },
+    ],
+    alignmentStatus: 'done',
+    alignment: null,
+    reasonerAvailable: true,
+    fromCache: false,
+    ...overrides,
+  };
+}
+
+function mockPageSelection(
+  text: string,
+  rect: { top: number; left: number; right: number; bottom: number; width: number; height: number },
+  anchorNode: Node = document.body,
+) {
+  const domRect = {
+    ...rect,
+    x: rect.left,
+    y: rect.top,
+    toJSON: () => rect,
+  } as DOMRect;
+
+  const range = {
+    commonAncestorContainer: anchorNode,
+    getBoundingClientRect: () => domRect,
+    getClientRects: () => [domRect] as unknown as DOMRectList,
+  } as unknown as Range;
+
+  const selection = {
+    isCollapsed: text.length === 0,
+    rangeCount: text.length > 0 ? 1 : 0,
+    anchorNode,
+    focusNode: anchorNode,
+    toString: () => text,
+    getRangeAt: () => range,
+  } as unknown as Selection;
+
+  vi.spyOn(window, 'getSelection').mockReturnValue(selection);
+  return selection;
+}
+
+function mountInShadowRoot(ui: preact.VNode, hostTag = 'transmatrix-ui') {
+  const shadowHost = document.createElement(hostTag);
+  document.body.appendChild(shadowHost);
+  const shadow = shadowHost.attachShadow({ mode: 'open' });
+  const container = document.createElement('div');
+  shadow.appendChild(container);
+
+  const rendered = render(ui, { container });
+
+  return {
+    shadowHost,
+    shadow,
+    container,
+    unmount: () => {
+      rendered.unmount();
+      preactRender(null, container);
+      shadowHost.remove();
+    },
+  };
+}
+
+describe('TransMatrix content UI', () => {
+  const cleanups: Array<() => void> = [];
+
+  afterEach(() => {
+    while (cleanups.length > 0) {
+      cleanups.pop()?.();
+    }
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+  });
+
+  it('shows floating trigger near selection and opens translation window on click', async () => {
+    const { spies } = setupChromeAndBrowserMocks({
+      initialSync: {
+        sourceLanguage: 'en',
+        targetLanguages: ['zh', 'ja'],
+      },
+    });
+    const mock = createMockOrchestrator();
+
+    const paragraph = document.createElement('p');
+    paragraph.textContent = 'Good morning';
+    document.body.appendChild(paragraph);
+    mockPageSelection('Good morning', {
+      top: 100,
+      left: 120,
+      right: 220,
+      bottom: 120,
+      width: 100,
+      height: 20,
+    }, paragraph.firstChild!);
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      fireEvent.mouseUp(paragraph, { clientX: 220, clientY: 120 });
+    });
+
+    const trigger = await screen.findByRole('button', { name: /Translate with TransMatrix/i });
+    const icon = trigger.querySelector('img') as HTMLImageElement;
+    expect(icon).toBeTruthy();
+    expect(icon.getAttribute('src')).toBe('chrome-extension://test-ext-id/icon/48.png');
+    expect(spies.getURL).toHaveBeenCalledWith('icon/48.png');
+
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+
+    await waitFor(() => {
+      expect(mock.translateSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(mock.translateSpy.mock.calls[0]?.[0]).toBe('Good morning');
+    expect(screen.getByRole('dialog', { name: /TransMatrix translation/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Translate with TransMatrix/i })).toBeNull();
+    expect(screen.getByText('[zh] Good morning')).toBeTruthy();
+    expect(screen.getByText('[ja] Good morning')).toBeTruthy();
+  });
+
+  it('ignores selections made inside the Shadow DOM host', async () => {
+    setupChromeAndBrowserMocks();
+    const mock = createMockOrchestrator();
+
+    const mounted = mountInShadowRoot(<App orchestrator={mock.orchestrator} />);
+    cleanups.push(mounted.unmount);
+
+    const internalNode = document.createElement('span');
+    internalNode.textContent = 'Internal text';
+    mounted.container.appendChild(internalNode);
+
+    mockPageSelection(
+      'Internal text',
+      { top: 50, left: 50, right: 150, bottom: 70, width: 100, height: 20 },
+      internalNode.firstChild!,
+    );
+
+    await act(async () => {
+      fireEvent.mouseUp(document, { clientX: 150, clientY: 70 });
+    });
+
+    expect(mounted.shadow.querySelector('.tm-trigger')).toBeNull();
+  });
+
+  it('opens translation window directly on TRANSLATE_SELECTION runtime message', async () => {
+    const { emitRuntimeMessage } = setupChromeAndBrowserMocks({
+      initialSync: {
+        sourceLanguage: 'en',
+        targetLanguages: ['fr'],
+      },
+    });
+    const mock = createMockOrchestrator();
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Context menu phrase' });
+    });
+
+    await waitFor(() => {
+      expect(mock.translateSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(mock.translateSpy.mock.calls[0]?.[0]).toBe('Context menu phrase');
+    expect(screen.getByRole('dialog', { name: /TransMatrix translation/i })).toBeTruthy();
+    expect(screen.getByText('[fr] Context menu phrase')).toBeTruthy();
+  });
+
+  it('renders thinking indicator, download progress, parallel streaming, and isolated per-row errors', async () => {
+    const { emitRuntimeMessage } = setupChromeAndBrowserMocks({
+      initialSync: {
+        sourceLanguage: 'auto',
+        targetLanguages: ['zh', 'ja', 'ko'],
+        engineMode: 'local',
+      },
+    });
+
+    let capturedOnState: ((s: TranslationSessionState) => void) | null = null;
+    const mock = createMockOrchestrator((rawText) => {
+      return buildSessionState({
+        sourceText: rawText,
+        detectedSourceLanguage: null,
+        activeEngine: 'local',
+        modelName: 'qwen3.5-4b',
+        downloadProgress: {
+          kind: 'translator',
+          languagePair: { source: 'en', target: 'zh' },
+          loaded: 45,
+          total: 100,
+          ratio: 0.45,
+        },
+        rows: [
+          { targetLanguage: 'zh', status: 'thinking', text: '', grammar: { status: 'idle' } },
+          { targetLanguage: 'ja', status: 'streaming', text: 'おは', grammar: { status: 'idle' } },
+          {
+            targetLanguage: 'ko',
+            status: 'error',
+            text: '',
+            error: 'Language pack unavailable',
+            grammar: { status: 'idle' },
+          },
+        ],
+      });
+    });
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Good morning' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Thinking…')).toBeTruthy();
+    });
+
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('45');
+    expect(screen.getByText('45%')).toBeTruthy();
+    expect(screen.getByText('おは')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Language pack unavailable');
+
+    capturedOnState = mock.getLastOnStateChange();
+    expect(capturedOnState).toBeTruthy();
+
+    await act(async () => {
+      capturedOnState?.(
+        buildSessionState({
+          sourceText: 'Good morning',
+          detectedSourceLanguage: 'en',
+          activeEngine: 'local',
+          modelName: 'qwen3.5-4b',
+          rows: [
+            { targetLanguage: 'zh', status: 'done', text: '早上好', grammar: { status: 'idle' } },
+            {
+              targetLanguage: 'ja',
+              status: 'done',
+              text: 'おはようございます',
+              grammar: { status: 'idle' },
+            },
+            {
+              targetLanguage: 'ko',
+              status: 'error',
+              text: '',
+              error: 'Language pack unavailable',
+              grammar: { status: 'idle' },
+            },
+          ],
+        }),
+      );
+    });
+
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByText('早上好')).toBeTruthy();
+    expect(screen.getByText('おはようございます')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Language pack unavailable');
+  });
+
+  it('copies target row text to clipboard and displays Copied feedback', async () => {
+    const { emitRuntimeMessage, spies } = setupChromeAndBrowserMocks({
+      initialSync: { targetLanguages: ['zh', 'ja'] },
+    });
+    const mock = createMockOrchestrator();
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Hello' });
+    });
+
+    const copyZhBtn = await screen.findByRole('button', { name: /Copy Chinese translation/i });
+    await act(async () => {
+      fireEvent.click(copyZhBtn);
+    });
+
+    expect(spies.writeText).toHaveBeenCalledWith('[zh] Hello');
+    expect(copyZhBtn.textContent).toBe('Copied');
+  });
+
+  it('closes via close button, Escape key, and outside click while preserving open state on Shadow DOM clicks', async () => {
+    const { emitRuntimeMessage } = setupChromeAndBrowserMocks();
+    const mock = createMockOrchestrator();
+
+    const mounted = mountInShadowRoot(<App orchestrator={mock.orchestrator} />);
+    cleanups.push(mounted.unmount);
+
+    const openWindow = async () => {
+      await act(async () => {
+        emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Test close' });
+      });
+      await waitFor(() => {
+        expect(mounted.shadow.querySelector('.tm-window')).toBeTruthy();
+      });
+    };
+
+    // 1. Close via × button
+    await openWindow();
+    const closeBtn = mounted.shadow.querySelector('.tm-close-btn') as HTMLButtonElement;
+    await act(async () => {
+      fireEvent.click(closeBtn);
+    });
+    expect(mounted.shadow.querySelector('.tm-window')).toBeNull();
+    expect(mock.cancelSpy).toHaveBeenCalledTimes(1);
+
+    // 2. Close via Escape key
+    await openWindow();
+    await act(async () => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(mounted.shadow.querySelector('.tm-window')).toBeNull();
+    expect(mock.cancelSpy).toHaveBeenCalledTimes(2);
+
+    // 3. Clicking inside Shadow DOM keeps window open; clicking outside closes it
+    await openWindow();
+    const rowInsideShadow = mounted.shadow.querySelector('.tm-source-row') as HTMLElement;
+    await act(async () => {
+      fireEvent.mouseDown(rowInsideShadow);
+      fireEvent.click(rowInsideShadow);
+    });
+    expect(mounted.shadow.querySelector('.tm-window')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.mouseDown(document.body);
+    });
+    expect(mounted.shadow.querySelector('.tm-window')).toBeNull();
+    expect(mock.cancelSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('supports dragging by header and clamps position strictly inside viewport bounds', async () => {
+    const { emitRuntimeMessage } = setupChromeAndBrowserMocks();
+    const mock = createMockOrchestrator();
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Drag me' });
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: /TransMatrix translation/i });
+    const header = screen.getByTestId('tm-window-header');
+
+    // Drag to valid position
+    await act(async () => {
+      fireEvent.mouseDown(header, { button: 0, clientX: 300, clientY: 60 });
+      fireEvent.mouseMove(document, { clientX: 400, clientY: 160 });
+      fireEvent.mouseUp(document);
+    });
+
+    const leftAfterMove = parseInt(dialog.style.left, 10);
+    const topAfterMove = parseInt(dialog.style.top, 10);
+    expect(leftAfterMove).toBeGreaterThanOrEqual(VIEWPORT_MARGIN);
+    expect(topAfterMove).toBeGreaterThanOrEqual(VIEWPORT_MARGIN);
+    expect(leftAfterMove).toBeLessThanOrEqual(1024 - DEFAULT_WINDOW_WIDTH - VIEWPORT_MARGIN);
+    expect(topAfterMove).toBeLessThanOrEqual(768 - DEFAULT_WINDOW_HEIGHT - VIEWPORT_MARGIN);
+
+    // Drag far out of bounds (bottom-right overflow)
+    await act(async () => {
+      fireEvent.mouseDown(header, { button: 0, clientX: 400, clientY: 160 });
+      fireEvent.mouseMove(document, { clientX: 4000, clientY: 4000 });
+      fireEvent.mouseUp(document);
+    });
+
+    expect(dialog.style.left).toBe(`${1024 - DEFAULT_WINDOW_WIDTH - VIEWPORT_MARGIN}px`);
+    expect(dialog.style.top).toBe(`${768 - DEFAULT_WINDOW_HEIGHT - VIEWPORT_MARGIN}px`);
+
+    // Drag far negative (top-left overflow)
+    await act(async () => {
+      fireEvent.mouseDown(header, { button: 0, clientX: 400, clientY: 160 });
+      fireEvent.mouseMove(document, { clientX: -2000, clientY: -2000 });
+      fireEvent.mouseUp(document);
+    });
+
+    expect(dialog.style.left).toBe(`${VIEWPORT_MARGIN}px`);
+    expect(dialog.style.top).toBe(`${VIEWPORT_MARGIN}px`);
+
+    // Re-drag to bottom-right and shrink viewport to verify resize re-clamping
+    await act(async () => {
+      fireEvent.mouseDown(header, { button: 0, clientX: 12, clientY: 12 });
+      fireEvent.mouseMove(document, { clientX: 500, clientY: 400 });
+      fireEvent.mouseUp(document);
+    });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 600 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 500 });
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(parseInt(dialog.style.left, 10)).toBeLessThanOrEqual(600 - DEFAULT_WINDOW_WIDTH - VIEWPORT_MARGIN);
+    expect(parseInt(dialog.style.top, 10)).toBeLessThanOrEqual(500 - DEFAULT_WINDOW_HEIGHT - VIEWPORT_MARGIN);
+
+    // Verify pure clamping helper directly as well
+    expect(clampPosition(900, 700, 440, 320, { width: 1024, height: 768 }, 12)).toEqual({
+      x: 572,
+      y: 436,
+    });
+  });
+
+  it('switches engine mode on Engine badge click and renders truncation & fallback notices', async () => {
+    const { emitRuntimeMessage, syncStore } = setupChromeAndBrowserMocks({
+      initialSync: {
+        engineMode: 'chrome',
+        targetLanguages: ['zh'],
+      },
+    });
+
+    const mock = createMockOrchestrator((rawText, settings) => {
+      if (settings.engineMode === 'local') {
+        return buildSessionState({
+          sourceText: rawText,
+          activeEngine: 'local',
+          modelName: 'qwen3.5-4b',
+          notices: [
+            'Selection exceeded 2000 characters (2400 chars) and was truncated.',
+          ],
+          rows: [
+            { targetLanguage: 'zh', status: 'done', text: '本地翻译', grammar: { status: 'idle' } },
+          ],
+        });
+      }
+      return buildSessionState({
+        sourceText: rawText,
+        activeEngine: 'chrome',
+        notices: [
+          'Selection exceeded 2000 characters (2400 chars) and was truncated.',
+          'Local server at http://localhost:1234/v1 is unreachable. Falling back to Chrome Built-in AI.',
+        ],
+        rows: [
+          { targetLanguage: 'zh', status: 'done', text: 'Chrome翻译', grammar: { status: 'idle' } },
+        ],
+      });
+    });
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'A'.repeat(2400) });
+    });
+
+    const badge = await screen.findByRole('button', { name: /Engine: Chrome Built-in/i });
+    expect(badge.textContent).toBe('Chrome Built-in');
+    expect(
+      screen.getByText('Selection exceeded 2000 characters (2400 chars) and was truncated.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Local server at http://localhost:1234/v1 is unreachable. Falling back to Chrome Built-in AI.',
+      ),
+    ).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(badge);
+    });
+
+    await waitFor(() => {
+      expect(mock.translateSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(syncStore.engineMode).toBe('local');
+    expect(mock.translateSpy.mock.calls[1]?.[1].engineMode).toBe('local');
+    expect(screen.getByRole('button', { name: /Engine: Local · qwen3.5-4b/i }).textContent).toBe(
+      'Local · qwen3.5-4b',
+    );
+    expect(screen.getByText('本地翻译')).toBeTruthy();
+  });
+
+  it('highlights matching cross-language spans across rows and quietly skips unverified null rows', async () => {
+    const { emitRuntimeMessage } = setupChromeAndBrowserMocks({
+      initialSync: { targetLanguages: ['zh', 'ja'] },
+    });
+
+    const sourceText = 'The red cat sleeps.';
+    const zhText = '那只红猫在睡觉。';
+    const jaText = '赤い猫が寝ています。';
+
+    const alignment: AlignmentResult = {
+      groups: [
+        {
+          groupId: 1,
+          phrases: { source: 'red cat', zh: '红猫', ja: '赤い猫' },
+        },
+        {
+          groupId: 2,
+          phrases: { source: 'sleeps', zh: '在睡觉', ja: '寝ています' },
+        },
+      ],
+      rows: {
+        source: {
+          rowKey: 'source',
+          spans: [
+            { groupId: 1, start: 4, end: 11, text: 'red cat' },
+            { groupId: 2, start: 12, end: 18, text: 'sleeps' },
+          ],
+        },
+        zh: {
+          rowKey: 'zh',
+          spans: [
+            { groupId: 1, start: 2, end: 4, text: '红猫' },
+            { groupId: 2, start: 4, end: 7, text: '在睡觉' },
+          ],
+        },
+        // Simulate verification failure for Japanese row: must quietly render plain text!
+        ja: null,
+      },
+    };
+
+    const mock = createMockOrchestrator(() =>
+      buildSessionState({
+        sourceText,
+        rows: [
+          { targetLanguage: 'zh', status: 'done', text: zhText, grammar: { status: 'idle' } },
+          { targetLanguage: 'ja', status: 'done', text: jaText, grammar: { status: 'idle' } },
+        ],
+        alignmentStatus: 'done',
+        alignment,
+      }),
+    );
+
+    const { container } = render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: sourceText });
+    });
+
+    const sourceRow = (await screen.findByLabelText('Original text')) as HTMLElement;
+    const zhRow = screen.getByLabelText('Chinese translation') as HTMLElement;
+    const jaRow = screen.getByLabelText('Japanese translation') as HTMLElement;
+
+    // Verbatim character preservation including spaces & punctuation
+    expect(sourceRow.querySelector('.tm-aligned-text')?.textContent).toBe(sourceText);
+    expect(zhRow.querySelector('.tm-aligned-text')?.textContent).toBe(zhText);
+    // Japanese unverified row renders plain text with zero aligned phrase spans
+    expect(jaRow.querySelectorAll('.tm-aligned-phrase').length).toBe(0);
+    expect(within(jaRow).getByText(jaText)).toBeTruthy();
+
+    const zhPhrase = zhRow.querySelector('[data-group-id="1"]') as HTMLElement;
+    const sourcePhrase = sourceRow.querySelector('[data-group-id="1"]') as HTMLElement;
+    const sourceOther = sourceRow.querySelector('[data-group-id="2"]') as HTMLElement;
+    expect(zhPhrase).toBeTruthy();
+    expect(sourcePhrase).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.mouseEnter(zhPhrase);
+    });
+
+    expect(zhPhrase.getAttribute('data-highlighted')).toBe('true');
+    expect(sourcePhrase.getAttribute('data-highlighted')).toBe('true');
+    expect(sourceOther.getAttribute('data-highlighted')).toBe('false');
+    expect(container.querySelectorAll('[data-highlighted="true"]').length).toBe(2);
+
+    await act(async () => {
+      fireEvent.mouseLeave(zhPhrase);
+    });
+
+    expect(container.querySelectorAll('[data-highlighted="true"]').length).toBe(0);
+  });
+
+  it('gates grammar button on grammarEnabled && reasonerAvailable, explains grammar, and updates live via storage.onChanged', async () => {
+    const { emitRuntimeMessage, updateStorageExternally } = setupChromeAndBrowserMocks({
+      initialSync: {
+        grammarEnabled: false,
+        grammarLanguage: 'en',
+        targetLanguages: ['ja'],
+      },
+    });
+
+    const mock = createMockOrchestrator((rawText) =>
+      buildSessionState({
+        sourceText: rawText,
+        reasonerAvailable: true,
+        rows: [
+          {
+            targetLanguage: 'ja',
+            status: 'done',
+            text: '本を読んでいます。',
+            grammar: { status: 'idle' },
+          },
+        ],
+      }),
+    );
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'I am reading a book.' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('本を読んでいます。')).toBeTruthy();
+    });
+    // Off by default
+    expect(screen.queryByRole('button', { name: /Explain grammar/i })).toBeNull();
+
+    // Live storage update enables grammar immediately in the open tab
+    await act(async () => {
+      await updateStorageExternally({ grammarEnabled: true });
+    });
+
+    const explainBtn = await screen.findByRole('button', {
+      name: /Explain grammar for Japanese/i,
+    });
+
+    await act(async () => {
+      fireEvent.click(explainBtn);
+    });
+
+    expect(mock.explainGrammarSpy).toHaveBeenCalledTimes(1);
+    expect(mock.explainGrammarSpy.mock.calls[0]?.[0]).toBe('ja');
+
+    const grammarCallback = mock.getLastGrammarOnStateChange();
+    expect(grammarCallback).toBeTruthy();
+
+    await act(async () => {
+      grammarCallback?.(
+        buildSessionState({
+          sourceText: 'I am reading a book.',
+          reasonerAvailable: true,
+          rows: [
+            {
+              targetLanguage: 'ja',
+              status: 'done',
+              text: '本を読んでいます。',
+              grammar: { status: 'thinking' },
+            },
+          ],
+        }),
+      );
+    });
+
+    expect(screen.getByText('Thinking…')).toBeTruthy();
+
+    const explanation: GrammarExplanation = {
+      targetLanguage: 'ja',
+      explanationLanguage: 'en',
+      points: [
+        {
+          title: '〜ている (Progressive aspect)',
+          explanation: 'Expresses an ongoing action in progress.',
+          examples: [
+            {
+              sentence: '映画を見ています。',
+              translation: 'I am watching a movie.',
+            },
+            {
+              sentence: '音楽を聴いています。',
+              translation: 'I am listening to music.',
+            },
+          ],
+        },
+      ],
+    };
+
+    await act(async () => {
+      grammarCallback?.(
+        buildSessionState({
+          sourceText: 'I am reading a book.',
+          reasonerAvailable: true,
+          rows: [
+            {
+              targetLanguage: 'ja',
+              status: 'done',
+              text: '本を読んでいます。',
+              grammar: { status: 'done', data: explanation },
+            },
+          ],
+        }),
+      );
+    });
+
+    expect(screen.getByText('〜ている (Progressive aspect)')).toBeTruthy();
+    expect(screen.getByText('Expresses an ongoing action in progress.')).toBeTruthy();
+    expect(screen.getByText('映画を見ています。')).toBeTruthy();
+    expect(screen.getByText('I am watching a movie.')).toBeTruthy();
+
+    // Collapse & expand support
+    const toggleBtn = screen.getByRole('button', { name: /Hide grammar/i });
+    await act(async () => {
+      fireEvent.click(toggleBtn);
+    });
+    expect(screen.queryByText('〜ている (Progressive aspect)')).toBeNull();
+    expect(screen.getByRole('button', { name: /Show grammar/i })).toBeTruthy();
+
+    // If reasoner becomes unavailable, grammar controls stay hidden
+    await act(async () => {
+      grammarCallback?.(
+        buildSessionState({
+          sourceText: 'I am reading a book.',
+          reasonerAvailable: false,
+          rows: [
+            {
+              targetLanguage: 'ja',
+              status: 'done',
+              text: '本を読んでいます。',
+              grammar: { status: 'done', data: explanation },
+            },
+          ],
+        }),
+      );
+    });
+    expect(screen.queryByRole('button', { name: /Show grammar|Hide grammar|Explain grammar/i })).toBeNull();
+  });
+
+  it('supports grammar retry on error and applies live target/grammarLanguage updates to subsequent requests', async () => {
+    const { emitRuntimeMessage, updateStorageExternally } = setupChromeAndBrowserMocks({
+      initialSync: {
+        grammarEnabled: true,
+        grammarLanguage: 'en',
+        sourceLanguage: 'auto',
+        targetLanguages: ['fr'],
+      },
+    });
+
+    const mock = createMockOrchestrator((rawText, settings) =>
+      buildSessionState({
+        sourceText: rawText,
+        reasonerAvailable: true,
+        rows: settings.targetLanguages.map((lang) => ({
+          targetLanguage: lang,
+          status: 'done',
+          text: `[${lang}] ${rawText}`,
+          grammar: { status: 'idle' },
+        })),
+      }),
+    );
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Bonjour' });
+    });
+
+    const explainBtn = await screen.findByRole('button', { name: /Explain grammar for French/i });
+    await act(async () => {
+      fireEvent.click(explainBtn);
+    });
+
+    const grammarCallback = mock.getLastGrammarOnStateChange();
+    await act(async () => {
+      grammarCallback?.(
+        buildSessionState({
+          sourceText: 'Bonjour',
+          reasonerAvailable: true,
+          rows: [
+            {
+              targetLanguage: 'fr',
+              status: 'done',
+              text: '[fr] Bonjour',
+              grammar: { status: 'error', error: 'Model timed out' },
+            },
+          ],
+        }),
+      );
+    });
+
+    expect(screen.getByText('Model timed out')).toBeTruthy();
+    const retryBtn = screen.getByRole('button', { name: /Retry/i });
+
+    await act(async () => {
+      await updateStorageExternally({
+        targetLanguages: ['es'],
+        grammarLanguage: 'ja',
+      });
+    });
+
+    await act(async () => {
+      fireEvent.click(retryBtn);
+    });
+    expect(mock.explainGrammarSpy).toHaveBeenCalledTimes(2);
+    expect(mock.explainGrammarSpy.mock.calls[1]?.[1].grammarLanguage).toBe('ja');
+
+    await act(async () => {
+      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Next phrase' });
+    });
+    await waitFor(() => {
+      expect(mock.translateSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(mock.translateSpy.mock.calls[1]?.[1].targetLanguages).toEqual(['es']);
+  });
+
+  it('hides floating trigger when selection clears on selectionchange', async () => {
+    setupChromeAndBrowserMocks();
+    const mock = createMockOrchestrator();
+
+    const paragraph = document.createElement('p');
+    paragraph.textContent = 'Select me';
+    document.body.appendChild(paragraph);
+    mockPageSelection(
+      'Select me',
+      { top: 40, left: 40, right: 120, bottom: 60, width: 80, height: 20 },
+      paragraph.firstChild!,
+    );
+
+    render(<App orchestrator={mock.orchestrator} />);
+
+    await act(async () => {
+      fireEvent.keyUp(document, { key: 'ArrowRight' });
+    });
+    expect(screen.getByRole('button', { name: /Translate with TransMatrix/i })).toBeTruthy();
+
+    mockPageSelection('', { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 });
+    await act(async () => {
+      fireEvent(document, new Event('selectionchange'));
+    });
+    expect(screen.queryByRole('button', { name: /Translate with TransMatrix/i })).toBeNull();
+  });
+});
