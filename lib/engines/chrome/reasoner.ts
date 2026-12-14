@@ -1,0 +1,145 @@
+import {
+  ALIGNMENT_JSON_SCHEMA,
+  GRAMMAR_JSON_SCHEMA,
+  buildAlignmentMessages,
+  buildGrammarMessages,
+  buildVerifiedAlignment,
+  parseAndValidateAlignmentPayload,
+  parseAndValidateGrammarPayload,
+  type AlignmentPromptMessage,
+} from '../../alignment';
+import type {
+  AlignRequest,
+  AlignmentResult,
+  DownloadProgress,
+  ExplainGrammarRequest,
+  GrammarExplanation,
+  Reasoner,
+} from '../../types';
+import { createDownloadMonitor, isUsableAvailability } from './shared';
+import { getChromeLanguageModelApi, type ChromeLanguageModelSession } from './types';
+
+export class ChromeReasoner implements Reasoner {
+  readonly engine = 'chrome' as const;
+  readonly modelName = 'Gemini Nano';
+
+  async isAvailable(): Promise<boolean> {
+    const api = getChromeLanguageModelApi();
+    if (!api || typeof api.availability !== 'function') {
+      return false;
+    }
+    try {
+      const status = await api.availability();
+      return isUsableAvailability(status);
+    } catch {
+      return false;
+    }
+  }
+
+  private async runStructuredPrompt(
+    messages: AlignmentPromptMessage[],
+    responseConstraint: Record<string, unknown>,
+    options?: {
+      signal?: AbortSignal;
+      onProgress?: (progress: DownloadProgress) => void;
+    },
+  ): Promise<string | null> {
+    if (options?.signal?.aborted) {
+      return null;
+    }
+
+    const api = getChromeLanguageModelApi();
+    if (!api || typeof api.availability !== 'function' || typeof api.create !== 'function') {
+      return null;
+    }
+
+    let session: ChromeLanguageModelSession | undefined;
+    try {
+      const status = await api.availability();
+      if (!isUsableAvailability(status) || options?.signal?.aborted) {
+        return null;
+      }
+
+      const initialPrompts = messages.filter((m) => m.role === 'system');
+      const userPrompt = messages
+        .filter((m) => m.role !== 'system')
+        .map((m) => m.content)
+        .join('\n\n');
+
+      const monitor = createDownloadMonitor('language-model', options?.onProgress);
+      session = await api.create({
+        ...(initialPrompts.length > 0 ? { initialPrompts } : {}),
+        ...(options?.signal ? { signal: options.signal } : {}),
+        ...(monitor ? { monitor } : {}),
+      });
+
+      if (options?.signal?.aborted) {
+        return null;
+      }
+
+      return await session.prompt(userPrompt, {
+        responseConstraint,
+        ...(options?.signal ? { signal: options.signal } : {}),
+      });
+    } catch {
+      // Never throw from ChromeReasoner so translation continues uninterrupted.
+      return null;
+    } finally {
+      session?.destroy?.();
+    }
+  }
+
+  async align(request: AlignRequest): Promise<AlignmentResult | null> {
+    if (!request.sourceText.trim() || request.targets.length === 0) {
+      return null;
+    }
+
+    const messages = buildAlignmentMessages(request);
+    const rawOutput = await this.runStructuredPrompt(messages, ALIGNMENT_JSON_SCHEMA, {
+      signal: request.signal,
+      onProgress: request.onProgress,
+    });
+    if (rawOutput === null) {
+      return null;
+    }
+
+    try {
+      const groups = parseAndValidateAlignmentPayload(rawOutput);
+      const rowTexts: Record<string, string> = {
+        source: request.sourceText,
+      };
+      for (const target of request.targets) {
+        rowTexts[target.language] = target.text;
+      }
+      return buildVerifiedAlignment(groups, rowTexts);
+    } catch {
+      return null;
+    }
+  }
+
+  async explainGrammar(request: ExplainGrammarRequest): Promise<GrammarExplanation | null> {
+    if (!request.targetText.trim()) {
+      return null;
+    }
+
+    const messages = buildGrammarMessages(request);
+    const rawOutput = await this.runStructuredPrompt(messages, GRAMMAR_JSON_SCHEMA, {
+      signal: request.signal,
+      onProgress: request.onProgress,
+    });
+    if (rawOutput === null) {
+      return null;
+    }
+
+    try {
+      const validated = parseAndValidateGrammarPayload(rawOutput);
+      return {
+        targetLanguage: request.targetLanguage,
+        explanationLanguage: request.explanationLanguage,
+        points: validated.points,
+      };
+    } catch {
+      return null;
+    }
+  }
+}
