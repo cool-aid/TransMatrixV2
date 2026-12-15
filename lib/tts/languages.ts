@@ -2,8 +2,9 @@ import type { LanguageCode } from '../types';
 
 /**
  * TransMatrix languages natively supported by Supertonic 3 (`Supertone/supertonic-3`).
- * Supertonic 3 supports 31 languages in total, covering 9 of TransMatrix's 10 languages
- * (Mandarin Chinese `zh` is not supported by the official Supertonic 3 checkpoint).
+ * Supertonic 3 supports 31 languages in total, covering 9 of TransMatrix's 10 languages.
+ * Mandarin Chinese (`zh`) is not supported by the official Supertonic 3 checkpoint and
+ * fails over to the Chrome Extension `chrome.tts` API.
  */
 export type SupertonicLanguageCode =
   | 'en'
@@ -15,6 +16,12 @@ export type SupertonicLanguageCode =
   | 'pt'
   | 'ru'
   | 'es';
+
+/** Languages that fail over to the Chrome Extension `chrome.tts` API. */
+export type ChromeTtsFallbackLanguageCode = 'zh';
+
+/** All languages that can be spoken by `TtsClient`. */
+export type TtsLanguageCode = SupertonicLanguageCode | ChromeTtsFallbackLanguageCode;
 
 export type SupertonicVoiceId =
   | 'F1'
@@ -104,6 +111,12 @@ export function isSupertonicLanguage(value: unknown): value is SupertonicLanguag
   return typeof value === 'string' && SUPERTONIC_LANGUAGE_SET.has(value);
 }
 
+export function isChromeTtsFallbackLanguage(
+  value: unknown,
+): value is ChromeTtsFallbackLanguageCode {
+  return value === 'zh';
+}
+
 export function isSupertonicVoice(value: unknown): value is SupertonicVoiceId {
   return typeof value === 'string' && SUPERTONIC_VOICE_SET.has(value);
 }
@@ -113,13 +126,21 @@ export function sanitizeSupertonicVoice(value: unknown): SupertonicVoiceId {
 }
 
 /**
- * Returns true ONLY when the Supertonic 3 model is installed AND the language is supported.
+ * Returns true when audio playback is available for `language`:
+ * - Chinese (`zh`) is always available via the Chrome Extension `chrome.tts` API failover.
+ * - Supertonic 3 languages require the on-device Supertonic 3 model to be installed.
  */
 export function isInstalledAudioLanguage(
   language: LanguageCode | null | undefined,
   modelInstalled: boolean,
-): language is SupertonicLanguageCode {
-  if (!modelInstalled || !language) {
+): language is TtsLanguageCode {
+  if (!language) {
+    return false;
+  }
+  if (isChromeTtsFallbackLanguage(language)) {
+    return true;
+  }
+  if (!modelInstalled) {
     return false;
   }
   return isSupertonicLanguage(language);

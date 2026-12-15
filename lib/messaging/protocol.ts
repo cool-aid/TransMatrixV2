@@ -1,6 +1,10 @@
 import type { SessionCacheEntry, SessionCacheEntryInput } from '../cache';
 import type { FuriganaSegment } from '../furigana/types';
-import type { SupertonicLanguageCode, SupertonicVoiceId } from '../tts/languages';
+import type {
+  SupertonicLanguageCode,
+  SupertonicVoiceId,
+  TtsLanguageCode,
+} from '../tts/languages';
 import type { TtsModelDownloadProgress } from '../tts/packageStore';
 import type { ConnectionTestResult, LocalModelInfo } from '../types';
 
@@ -178,7 +182,7 @@ export type TtsPortClientMessage =
       type: 'speak';
       requestId: string;
       text: string;
-      language: SupertonicLanguageCode;
+      language: TtsLanguageCode;
       speed: number;
       voice?: SupertonicVoiceId;
     }

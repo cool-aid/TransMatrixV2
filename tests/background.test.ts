@@ -5,6 +5,7 @@ import {
   handleRuntimeMessage,
   handleStreamPort,
   handleTtsPort,
+  pickChineseChromeTtsVoice,
   resetBackgroundSessionCache,
   resetTtsBackgroundState,
   setupBackground,
@@ -519,5 +520,207 @@ describe('background service worker', () => {
     });
 
     resetTtsBackgroundState();
+  });
+
+  it('routes Chinese (zh) TTS_PORT speak/stop to chrome.tts, relays lifecycle events, and coordinates with offscreen', async () => {
+    resetTtsBackgroundState();
+    const { chromeMock } = createChromeMock();
+    const createDocument = vi.fn().mockResolvedValue(undefined);
+    const getContexts = vi.fn().mockResolvedValue([]);
+    const sendMessage = vi.fn().mockResolvedValue({ ok: true });
+    const getURL = vi.fn((p: string) => `chrome-extension://test-id/${p}`);
+
+    let capturedOptions: chrome.tts.TtsOptions | undefined;
+    const ttsSpeak = vi.fn(async (_text: string, options?: chrome.tts.TtsOptions) => {
+      capturedOptions = options;
+    });
+    const ttsStop = vi.fn();
+    const ttsGetVoices = vi.fn(async (): Promise<chrome.tts.TtsVoice[]> => [
+      { voiceName: 'Samantha', lang: 'en-US' },
+      { voiceName: 'Tingting', lang: 'zh-CN' },
+    ]);
+
+    Object.assign(chromeMock, {
+      offscreen: { createDocument },
+      tts: {
+        speak: ttsSpeak,
+        stop: ttsStop,
+        getVoices: ttsGetVoices,
+      },
+      runtime: {
+        ...chromeMock.runtime,
+        getContexts,
+        sendMessage,
+        getURL,
+      },
+    });
+
+    const port = createPortMock(TTS_PORT);
+    handleTtsPort(port);
+
+    port.emitMessage({
+      type: 'speak',
+      requestId: 'zh-1',
+      text: '你好世界',
+      language: 'zh',
+      speed: 1.25,
+    });
+
+    await vi.waitFor(() => {
+      expect(ttsSpeak).toHaveBeenCalledTimes(1);
+    });
+
+    // Must not open offscreen document for chrome.tts fallback
+    expect(createDocument).not.toHaveBeenCalled();
+    expect(ttsSpeak).toHaveBeenCalledWith(
+      '你好世界',
+      expect.objectContaining({
+        lang: 'zh-CN',
+        voiceName: 'Tingting',
+        rate: 1.25,
+        enqueue: false,
+      }),
+    );
+
+    // Relay chrome.tts start and end events
+    capturedOptions?.onEvent?.({ type: 'start' });
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'status',
+      requestId: 'zh-1',
+      status: 'playing',
+    });
+
+    capturedOptions?.onEvent?.({ type: 'end' });
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'status',
+      requestId: 'zh-1',
+      status: 'idle',
+    });
+
+    // Start another zh utterance, then stop via stop message -> calls chrome.tts.stop()
+    port.emitMessage({
+      type: 'speak',
+      requestId: 'zh-2',
+      text: '再见',
+      language: 'zh',
+      speed: 1.0,
+    });
+    await vi.waitFor(() => {
+      expect(ttsSpeak).toHaveBeenCalledTimes(2);
+    });
+
+    port.emitMessage({ type: 'stop', requestId: 'zh-2' });
+    expect(ttsStop).toHaveBeenCalledTimes(1);
+
+    // Start zh-3, then switch to Supertonic (en) -> stops chrome.tts and sends idle to zh-3
+    port.emitMessage({
+      type: 'speak',
+      requestId: 'zh-3',
+      text: '切换',
+      language: 'zh',
+      speed: 1.0,
+    });
+    await vi.waitFor(() => {
+      expect(ttsSpeak).toHaveBeenCalledTimes(3);
+    });
+
+    port.emitMessage({
+      type: 'speak',
+      requestId: 'en-1',
+      text: 'Switch to Supertonic',
+      language: 'en',
+      speed: 1.0,
+      voice: 'F1',
+    });
+    expect(ttsStop).toHaveBeenCalledTimes(2);
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'status',
+      requestId: 'zh-3',
+      status: 'idle',
+    });
+
+    await vi.waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'OFFSCREEN_TTS_SPEAK',
+          requestId: 'en-1',
+        }),
+      );
+    });
+
+    // Switch back from Supertonic (en-1) to chrome.tts (zh-4) -> stops offscreen
+    port.emitMessage({
+      type: 'speak',
+      requestId: 'zh-4',
+      text: '回来',
+      language: 'zh',
+      speed: 1.0,
+    });
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: 'OFFSCREEN_TTS_STOP',
+      target: 'offscreen',
+      requestId: 'en-1',
+    });
+    await vi.waitFor(() => {
+      expect(ttsSpeak).toHaveBeenCalledTimes(4);
+    });
+
+    // Relay chrome.tts error event
+    capturedOptions?.onEvent?.({ type: 'error', errorMessage: 'No voice available' });
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'status',
+      requestId: 'zh-4',
+      status: 'error',
+      error: 'No voice available',
+    });
+
+    resetTtsBackgroundState();
+  });
+
+  it('reports error cleanly when chrome.tts API is unavailable for Chinese', async () => {
+    resetTtsBackgroundState();
+    createChromeMock();
+
+    const port = createPortMock(TTS_PORT);
+    handleTtsPort(port);
+
+    port.emitMessage({
+      type: 'speak',
+      requestId: 'zh-unavailable',
+      text: '你好',
+      language: 'zh',
+      speed: 1.0,
+    });
+
+    await vi.waitFor(() => {
+      expect(port.postMessage).toHaveBeenCalledWith({
+        type: 'status',
+        requestId: 'zh-unavailable',
+        status: 'error',
+        error: 'Chrome TTS API is unavailable.',
+      });
+    });
+
+    resetTtsBackgroundState();
+  });
+
+  it('prefers natural female Mandarin voices over male/novelty zh-CN voices in chrome.tts', () => {
+    const eddy: chrome.tts.TtsVoice = {
+      voiceName: 'Eddy (Chinese (China mainland))',
+      lang: 'zh-CN',
+    };
+    const grandpa: chrome.tts.TtsVoice = {
+      voiceName: 'Grandpa (Chinese (China mainland))',
+      lang: 'zh-CN',
+    };
+    const tingting: chrome.tts.TtsVoice = { voiceName: 'Tingting', lang: 'zh-CN' };
+    const kangkang: chrome.tts.TtsVoice = { voiceName: 'Microsoft Kangkang', lang: 'zh-CN' };
+    const googleZh: chrome.tts.TtsVoice = {
+      voiceName: 'Google 普通话（中国大陆）',
+      lang: 'zh-CN',
+    };
+
+    expect(pickChineseChromeTtsVoice([eddy, grandpa, tingting])).toBe(tingting);
+    expect(pickChineseChromeTtsVoice([kangkang, googleZh])).toBe(googleZh);
   });
 });

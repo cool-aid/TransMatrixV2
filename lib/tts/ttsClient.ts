@@ -6,8 +6,9 @@ import {
 import {
   DEFAULT_TTS_SPEED,
   DEFAULT_TTS_VOICE,
-  type SupertonicLanguageCode,
   type SupertonicVoiceId,
+  type TtsLanguageCode,
+  isChromeTtsFallbackLanguage,
   isSupertonicLanguage,
   sanitizeSupertonicVoice,
 } from './languages';
@@ -23,7 +24,7 @@ export interface TtsState {
 export interface TtsSpeakRequest {
   targetKey: string;
   text: string;
-  language: SupertonicLanguageCode;
+  language: TtsLanguageCode;
   speed?: number;
   voice?: SupertonicVoiceId;
 }
@@ -49,9 +50,10 @@ function defaultConnectPort(): chrome.runtime.Port | null {
 }
 
 /**
- * Content-script TTS coordinator for Supertonic 3.
- * Routes audio requests for supported languages over `TTS_PORT`
- * to the background service worker and singleton offscreen document.
+ * Content-script TTS coordinator.
+ * Routes speech requests over `TTS_PORT` to the background service worker, which
+ * dispatches Supertonic 3 languages to the singleton offscreen document and
+ * Chinese (`zh`) to the Chrome Extension `chrome.tts` API.
  */
 export class TtsClient {
   private readonly connectPort: () => chrome.runtime.Port | null;
@@ -149,7 +151,9 @@ export class TtsClient {
   speak(request: TtsSpeakRequest): void {
     const trimmed = request.text.trim();
     if (!trimmed) return;
-    if (!isSupertonicLanguage(request.language)) return;
+    const isSupertonic = isSupertonicLanguage(request.language);
+    const isChromeTts = isChromeTtsFallbackLanguage(request.language);
+    if (!isSupertonic && !isChromeTts) return;
 
     // Toggle off if the same target is already loading or playing.
     if (
@@ -162,7 +166,6 @@ export class TtsClient {
 
     this.stop();
 
-    const requestId = `supertonic-${++this.requestCounter}-${Date.now()}`;
     const speed =
       typeof request.speed === 'number' && Number.isFinite(request.speed)
         ? Math.min(2.0, Math.max(0.5, request.speed))
@@ -176,6 +179,8 @@ export class TtsClient {
       voice,
     };
 
+    const prefix = isChromeTts ? 'chrome-tts' : 'supertonic';
+    const requestId = `${prefix}-${++this.requestCounter}-${Date.now()}`;
     this.activeRequestId = requestId;
     this.activeRequest = normalizedRequest;
     this.emit({
@@ -198,7 +203,9 @@ export class TtsClient {
       this.emit({
         targetKey: normalizedRequest.targetKey,
         status: 'error',
-        error: 'Supertonic 3 audio engine is unavailable.',
+        error: isChromeTts
+          ? 'Chrome TTS engine is unavailable.'
+          : 'Supertonic 3 audio engine is unavailable.',
       });
     }
   }

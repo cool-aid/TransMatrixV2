@@ -215,7 +215,7 @@ export function TtsSection({
 
       <p class="field-hint">
         Install the on-device Supertonic 3 multilingual model to enable audio playback for{' '}
-        {SUPPORTED_LANGUAGE_NAMES} (Chinese is not supported).
+        {SUPPORTED_LANGUAGE_NAMES}. Chinese uses Chrome&apos;s built-in TTS engine.
       </p>
 
       {errorMessage && (

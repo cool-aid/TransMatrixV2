@@ -1233,7 +1233,7 @@ describe('TransMatrix content UI', () => {
     expect(mock.disposeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Read aloud and Listen/Stop buttons ONLY for supported languages when Supertonic 3 is installed', async () => {
+  it('shows Read aloud and Listen/Stop buttons for Supertonic 3 languages when installed and for Chinese via Chrome TTS failover', async () => {
     setupChromeAndBrowserMocks({
       initialSync: {
         sourceLanguage: 'auto',
@@ -1325,7 +1325,7 @@ describe('TransMatrix content UI', () => {
     });
     expect(await screen.findByRole('button', { name: 'Stop reading' })).toBeTruthy();
 
-    // Open translation window -> renders Listen buttons ONLY on en and ja rows (NOT on unsupported zh)
+    // Open translation window -> renders Listen buttons on en, ja (Supertonic 3) AND zh (Chrome TTS failover)
     const translateBtn = screen.getByRole('button', { name: 'Translate with TransMatrix' });
     await act(async () => {
       fireEvent.click(translateBtn);
@@ -1335,7 +1335,9 @@ describe('TransMatrix content UI', () => {
     const listenJaBtn = await screen.findByRole('button', {
       name: 'Listen to Japanese translation',
     });
-    expect(screen.queryByRole('button', { name: 'Listen to Chinese translation' })).toBeNull();
+    const listenZhBtn = await screen.findByRole('button', {
+      name: 'Listen to Chinese translation',
+    });
 
     await act(async () => {
       fireEvent.click(listenSourceBtn);
@@ -1355,6 +1357,17 @@ describe('TransMatrix content UI', () => {
       targetKey: 'ja',
       text: 'こんにちは',
       language: 'ja',
+      speed: 1.25,
+      voice: 'M1',
+    });
+
+    await act(async () => {
+      fireEvent.click(listenZhBtn);
+    });
+    expect(speakSpy).toHaveBeenLastCalledWith({
+      targetKey: 'zh',
+      text: '你好',
+      language: 'zh',
       speed: 1.25,
       voice: 'M1',
     });

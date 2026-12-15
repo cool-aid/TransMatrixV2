@@ -5,6 +5,7 @@ import {
   SUPERTONIC_LANGUAGES,
   SUPERTONIC_VOICES,
   detectSpeechLanguageHeuristic,
+  isChromeTtsFallbackLanguage,
   isInstalledAudioLanguage,
   isSupertonicLanguage,
   isSupertonicVoice,
@@ -79,6 +80,8 @@ describe('lib/tts/languages (Supertonic 3)', () => {
     expect(isSupertonicLanguage('de')).toBe(true);
     expect(isSupertonicLanguage('ru')).toBe(true);
     expect(isSupertonicLanguage('zh')).toBe(false);
+    expect(isChromeTtsFallbackLanguage('zh')).toBe(true);
+    expect(isChromeTtsFallbackLanguage('en')).toBe(false);
 
     expect(isSupertonicVoice('F1')).toBe(true);
     expect(isSupertonicVoice('M3')).toBe(true);
@@ -86,13 +89,14 @@ describe('lib/tts/languages (Supertonic 3)', () => {
     expect(sanitizeSupertonicVoice('invalid')).toBe(DEFAULT_TTS_VOICE);
     expect(sanitizeSupertonicVoice('M2')).toBe('M2');
 
-    // Only installed model enables audio capability, and only for supported languages
+    // Supertonic languages require installed model; Chinese fails over to Chrome TTS API
     expect(isInstalledAudioLanguage('en', false)).toBe(false);
     expect(isInstalledAudioLanguage('ja', false)).toBe(false);
+    expect(isInstalledAudioLanguage('zh', false)).toBe(true);
     expect(isInstalledAudioLanguage('en', true)).toBe(true);
     expect(isInstalledAudioLanguage('ja', true)).toBe(true);
     expect(isInstalledAudioLanguage('de', true)).toBe(true);
-    expect(isInstalledAudioLanguage('zh', true)).toBe(false);
+    expect(isInstalledAudioLanguage('zh', true)).toBe(true);
   });
 
   it('detects speech language heuristically across scripts and European languages', () => {
@@ -236,6 +240,65 @@ describe('TtsClient (Supertonic 3)', () => {
       targetKey: 'ko',
       status: 'error',
       error: 'Model not installed',
+    });
+  });
+
+  it('routes Chinese (zh) over TTS_PORT for Chrome TTS failover and toggles stop on second click', () => {
+    const port = createMockPort();
+    const client = new TtsClient({
+      connectPort: () => port as unknown as chrome.runtime.Port,
+    });
+
+    const states: string[] = [];
+    client.subscribe((s) => states.push(`${s.targetKey}:${s.status}`));
+
+    client.speak({
+      targetKey: 'zh',
+      text: '你好世界',
+      language: 'zh',
+      speed: 1.25,
+    });
+
+    expect(port.posted).toHaveLength(1);
+    const speakMsg = port.posted[0]!;
+    expect(speakMsg.type).toBe('speak');
+    if (speakMsg.type === 'speak') {
+      expect(speakMsg.requestId).toMatch(/^chrome-tts-/);
+      expect(speakMsg.language).toBe('zh');
+      expect(speakMsg.text).toBe('你好世界');
+      expect(speakMsg.speed).toBe(1.25);
+      port.emitMessage({ type: 'status', requestId: speakMsg.requestId, status: 'playing' });
+    }
+
+    expect(client.getState()).toEqual({ targetKey: 'zh', status: 'playing' });
+
+    // Second click on same target toggles stop
+    client.speak({
+      targetKey: 'zh',
+      text: '你好世界',
+      language: 'zh',
+      speed: 1.25,
+    });
+    expect(port.posted[1]?.type).toBe('stop');
+    expect(client.getState()).toEqual({ targetKey: null, status: 'idle' });
+    expect(states).toEqual(['zh:loading', 'zh:playing', 'null:idle']);
+  });
+
+  it('reports error cleanly when TTS_PORT is unavailable for Chinese', () => {
+    const client = new TtsClient({
+      connectPort: () => null,
+    });
+
+    client.speak({
+      targetKey: 'zh',
+      text: '你好',
+      language: 'zh',
+    });
+
+    expect(client.getState()).toEqual({
+      targetKey: 'zh',
+      status: 'error',
+      error: 'Chrome TTS engine is unavailable.',
     });
   });
 });

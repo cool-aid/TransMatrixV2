@@ -24,6 +24,10 @@ import {
   type TtsPortServerMessage,
 } from '@/lib/messaging/protocol';
 import {
+  isChromeTtsFallbackLanguage,
+  isSupertonicLanguage,
+} from '@/lib/tts/languages';
+import {
   type TtsModelDownloadProgress,
   deleteStoredSupertonicModel,
   downloadAndInstallSupertonicModel,
@@ -42,6 +46,7 @@ let offscreenCreationPromise: Promise<void> | null = null;
 
 interface ActiveTtsSession {
   requestId: string;
+  backend: 'supertonic' | 'chrome-tts';
   port: chrome.runtime.Port;
   postStatus: (msg: TtsPortServerMessage) => void;
 }
@@ -601,9 +606,85 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
   port.onDisconnect.addListener(onDisconnect);
 }
 
+const PREFERRED_FEMALE_ZH_VOICE_RE =
+  /ting-?ting|google\s*普通话|xiaoxiao|xiaoyi|huihui|yaoyao|lili|mei-?jia|sin-?ji|yating|hanhan|hsiaochen|hsiaoyu|female|女/i;
+
+const TOP_FEMALE_ZH_VOICE_RE = /ting-?ting|google\s*普通话|xiaoxiao/i;
+
+const NON_PREFERRED_ZH_VOICE_RE =
+  /\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|kangkang|yunxi|yunjian|yunyang|zhiwei|danny|male)\b|男/i;
+
+export function pickChineseChromeTtsVoice(
+  voices: chrome.tts.TtsVoice[],
+): chrome.tts.TtsVoice | null {
+  if (!voices.length) return null;
+  const normalize = (lang?: string) => (lang ?? '').toLowerCase().replace(/_/g, '-');
+  const chineseVoices = voices.filter((v) => normalize(v.lang).startsWith('zh'));
+  if (!chineseVoices.length) return null;
+
+  let bestVoice: chrome.tts.TtsVoice | null = null;
+  let bestScore = -Infinity;
+
+  for (const voice of chineseVoices) {
+    const lang = normalize(voice.lang);
+    const name = voice.voiceName ?? '';
+    const gender = (voice as { gender?: string }).gender?.toLowerCase();
+    let score = 0;
+
+    if (lang === 'zh-cn' || lang.startsWith('zh-cn') || lang.startsWith('zh-hans')) {
+      score += 30;
+    } else {
+      score += 10;
+    }
+
+    if (gender === 'female') {
+      score += 80;
+    } else if (gender === 'male') {
+      score -= 100;
+    }
+
+    if (PREFERRED_FEMALE_ZH_VOICE_RE.test(name)) {
+      score += 100;
+      if (TOP_FEMALE_ZH_VOICE_RE.test(name)) {
+        score += 20;
+      }
+    } else if (NON_PREFERRED_ZH_VOICE_RE.test(name)) {
+      score -= 100;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = voice;
+    }
+  }
+
+  return bestVoice;
+}
+
+async function getChromeTtsVoices(): Promise<chrome.tts.TtsVoice[]> {
+  try {
+    if (typeof chrome.tts?.getVoices !== 'function') {
+      return [];
+    }
+    const voices = await chrome.tts.getVoices();
+    return Array.isArray(voices) ? voices : [];
+  } catch {
+    return [];
+  }
+}
+
+function stopChromeTts(): void {
+  try {
+    chrome.tts?.stop?.();
+  } catch {
+    // Ignore if chrome.tts is unavailable.
+  }
+}
+
 /**
  * Handles `TTS_PORT` connections from content scripts, coordinating the singleton
- * offscreen Supertonic 3 document so only one utterance plays across all tabs.
+ * offscreen Supertonic 3 document and `chrome.tts` fallback so only one utterance
+ * plays across all tabs.
  */
 export function handleTtsPort(port: chrome.runtime.Port): void {
   if (port.name !== TTS_PORT) return;
@@ -632,6 +713,14 @@ export function handleTtsPort(port: chrome.runtime.Port): void {
     }
   };
 
+  const stopSessionBackend = (session: ActiveTtsSession): void => {
+    if (session.backend === 'chrome-tts') {
+      stopChromeTts();
+    } else {
+      sendStopToOffscreen(session.requestId);
+    }
+  };
+
   const onMessage = (rawMsg: unknown): void => {
     if (!rawMsg || typeof rawMsg !== 'object' || !('type' in rawMsg)) return;
     const msg = rawMsg as TtsPortClientMessage;
@@ -642,19 +731,35 @@ export function handleTtsPort(port: chrome.runtime.Port): void {
         activeTtsSession.port === port &&
         (!msg.requestId || activeTtsSession.requestId === msg.requestId)
       ) {
-        const stoppedId = activeTtsSession.requestId;
+        const stopped = activeTtsSession;
         activeTtsSession = null;
-        sendStopToOffscreen(stoppedId);
+        stopSessionBackend(stopped);
       }
       return;
     }
 
     if (msg.type === 'speak') {
       const { requestId, text, language, speed, voice } = msg;
+      const isChromeTts = isChromeTtsFallbackLanguage(language);
+
+      if (!isChromeTts && !isSupertonicLanguage(language)) {
+        safePost({
+          type: 'status',
+          requestId,
+          status: 'error',
+          error: `Unsupported TTS language: ${String(language)}`,
+        });
+        return;
+      }
+
+      const backend: ActiveTtsSession['backend'] = isChromeTts ? 'chrome-tts' : 'supertonic';
 
       if (activeTtsSession && activeTtsSession.requestId !== requestId) {
         const previous = activeTtsSession;
         activeTtsSession = null;
+        if (previous.backend === 'chrome-tts' || previous.backend !== backend) {
+          stopSessionBackend(previous);
+        }
         previous.postStatus({
           type: 'status',
           requestId: previous.requestId,
@@ -664,10 +769,85 @@ export function handleTtsPort(port: chrome.runtime.Port): void {
 
       const session: ActiveTtsSession = {
         requestId,
+        backend,
         port,
         postStatus: safePost,
       };
       activeTtsSession = session;
+
+      if (backend === 'chrome-tts') {
+        void (async () => {
+          try {
+            if (disconnected || activeTtsSession !== session) {
+              return;
+            }
+            if (typeof chrome.tts?.speak !== 'function') {
+              activeTtsSession = null;
+              safePost({
+                type: 'status',
+                requestId,
+                status: 'error',
+                error: 'Chrome TTS API is unavailable.',
+              });
+              return;
+            }
+
+            const voices = await getChromeTtsVoices();
+            if (disconnected || activeTtsSession !== session) {
+              return;
+            }
+
+            const zhVoice = pickChineseChromeTtsVoice(voices);
+            const options: chrome.tts.TtsOptions = {
+              lang: zhVoice?.lang || 'zh-CN',
+              rate: speed,
+              enqueue: false,
+              desiredEventTypes: ['start', 'end', 'interrupted', 'cancelled', 'error'],
+              onEvent: (event: chrome.tts.TtsEvent) => {
+                if (activeTtsSession !== session) return;
+                if (event.type === 'start') {
+                  safePost({ type: 'status', requestId, status: 'playing' });
+                } else if (
+                  event.type === 'end' ||
+                  event.type === 'interrupted' ||
+                  event.type === 'cancelled'
+                ) {
+                  activeTtsSession = null;
+                  safePost({ type: 'status', requestId, status: 'idle' });
+                } else if (event.type === 'error') {
+                  activeTtsSession = null;
+                  safePost({
+                    type: 'status',
+                    requestId,
+                    status: 'error',
+                    error: event.errorMessage || 'Chrome TTS playback failed.',
+                  });
+                }
+              },
+            };
+            if (zhVoice?.voiceName) {
+              options.voiceName = zhVoice.voiceName;
+            }
+
+            await chrome.tts.speak(text, options);
+          } catch (err) {
+            if (activeTtsSession === session) {
+              activeTtsSession = null;
+              safePost({
+                type: 'status',
+                requestId,
+                status: 'error',
+                error: getErrorMessage(err),
+              });
+            }
+          }
+        })();
+        return;
+      }
+
+      if (!isSupertonicLanguage(language)) {
+        return;
+      }
 
       void (async () => {
         try {
@@ -711,9 +891,9 @@ export function handleTtsPort(port: chrome.runtime.Port): void {
   const onDisconnect = (): void => {
     disconnected = true;
     if (activeTtsSession?.port === port) {
-      const stoppedId = activeTtsSession.requestId;
+      const stopped = activeTtsSession;
       activeTtsSession = null;
-      sendStopToOffscreen(stoppedId);
+      stopSessionBackend(stopped);
     }
   };
 

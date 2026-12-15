@@ -17,11 +17,14 @@ export {
   isInstalledAudioLanguage,
   isSupertonicLanguage,
   isSupertonicVoice,
+  isChromeTtsFallbackLanguage,
   sanitizeSupertonicVoice,
+  type ChromeTtsFallbackLanguageCode,
   type SupertonicLanguageCode,
   type SupertonicLanguageInfo,
   type SupertonicVoiceId,
   type SupertonicVoiceOption,
+  type TtsLanguageCode,
 } from './languages';
 export {
   SUPERTONIC_INSTALLED_STORAGE_KEY,

@@ -16,7 +16,7 @@ export default defineConfig({
     version: '2.0.0',
     description:
       'Translate selected text into multiple languages simultaneously using on-device AI.',
-    permissions: ['storage', 'unlimitedStorage', 'contextMenus', 'offscreen'],
+    permissions: ['storage', 'unlimitedStorage', 'contextMenus', 'offscreen', 'tts'],
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
