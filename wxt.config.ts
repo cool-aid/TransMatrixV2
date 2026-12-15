@@ -26,6 +26,7 @@ export default defineConfig({
       'http://127.0.0.1/*',
       'https://127.0.0.1/*',
       'https://huggingface.co/*',
+      'https://*.huggingface.co/*',
       'https://*.hf.co/*',
     ],
     icons: {

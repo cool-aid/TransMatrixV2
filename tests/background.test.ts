@@ -473,9 +473,10 @@ describe('background service worker', () => {
     port.emitMessage({
       type: 'speak',
       requestId: 'tts-1',
-      text: 'Hello MeloTTS',
+      text: 'Hello Supertonic 3',
       language: 'en',
       speed: 1.0,
+      voice: 'F1',
     });
 
     await vi.waitFor(() => {
@@ -484,9 +485,10 @@ describe('background service worker', () => {
         type: 'OFFSCREEN_TTS_SPEAK',
         target: 'offscreen',
         requestId: 'tts-1',
-        text: 'Hello MeloTTS',
+        text: 'Hello Supertonic 3',
         language: 'en',
         speed: 1.0,
+        voice: 'F1',
       });
     });
 

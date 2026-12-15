@@ -5,8 +5,11 @@ import {
 } from '../messaging/protocol';
 import {
   DEFAULT_TTS_SPEED,
-  type MeloLanguageCode,
-  isMeloLanguage,
+  DEFAULT_TTS_VOICE,
+  type SupertonicLanguageCode,
+  type SupertonicVoiceId,
+  isSupertonicLanguage,
+  sanitizeSupertonicVoice,
 } from './languages';
 
 export type TtsPlaybackStatus = 'idle' | 'loading' | 'playing' | 'error';
@@ -20,8 +23,9 @@ export interface TtsState {
 export interface TtsSpeakRequest {
   targetKey: string;
   text: string;
-  language: MeloLanguageCode;
+  language: SupertonicLanguageCode;
   speed?: number;
+  voice?: SupertonicVoiceId;
 }
 
 export interface TtsClientDependencies {
@@ -45,8 +49,8 @@ function defaultConnectPort(): chrome.runtime.Port | null {
 }
 
 /**
- * Content-script TTS coordinator for MeloTTS.
- * Routes audio requests for installed MeloTTS languages over `TTS_PORT`
+ * Content-script TTS coordinator for Supertonic 3.
+ * Routes audio requests for supported languages over `TTS_PORT`
  * to the background service worker and singleton offscreen document.
  */
 export class TtsClient {
@@ -145,7 +149,7 @@ export class TtsClient {
   speak(request: TtsSpeakRequest): void {
     const trimmed = request.text.trim();
     if (!trimmed) return;
-    if (!isMeloLanguage(request.language)) return;
+    if (!isSupertonicLanguage(request.language)) return;
 
     // Toggle off if the same target is already loading or playing.
     if (
@@ -158,16 +162,18 @@ export class TtsClient {
 
     this.stop();
 
-    const requestId = `melo-${++this.requestCounter}-${Date.now()}`;
+    const requestId = `supertonic-${++this.requestCounter}-${Date.now()}`;
     const speed =
       typeof request.speed === 'number' && Number.isFinite(request.speed)
         ? Math.min(2.0, Math.max(0.5, request.speed))
         : DEFAULT_TTS_SPEED;
+    const voice = request.voice ? sanitizeSupertonicVoice(request.voice) : DEFAULT_TTS_VOICE;
 
     const normalizedRequest: TtsSpeakRequest = {
       ...request,
       text: trimmed,
       speed,
+      voice,
     };
 
     this.activeRequestId = requestId;
@@ -183,6 +189,7 @@ export class TtsClient {
       text: trimmed,
       language: normalizedRequest.language,
       speed,
+      voice,
     });
 
     if (!sent) {
@@ -191,7 +198,7 @@ export class TtsClient {
       this.emit({
         targetKey: normalizedRequest.targetKey,
         status: 'error',
-        error: 'MeloTTS audio engine is unavailable.',
+        error: 'Supertonic 3 audio engine is unavailable.',
       });
     }
   }

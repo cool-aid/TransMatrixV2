@@ -1,4 +1,4 @@
-import { DEFAULT_TTS_SPEED } from './tts/languages';
+import { DEFAULT_TTS_SPEED, DEFAULT_TTS_VOICE } from './tts/languages';
 import type { LanguageCode, LanguageInfo, Settings } from './types';
 
 export const SUPPORTED_LANGUAGES: readonly LanguageInfo[] = [
@@ -55,4 +55,5 @@ export const DEFAULT_SETTINGS: Settings = {
   grammarEnabled: false,
   grammarLanguage: 'en',
   ttsSpeed: DEFAULT_TTS_SPEED,
+  ttsVoice: DEFAULT_TTS_VOICE,
 };

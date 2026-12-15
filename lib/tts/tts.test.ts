@@ -1,95 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TtsPortClientMessage, TtsPortServerMessage } from '../messaging/protocol';
 import {
-  MELO_LANGUAGES,
+  DEFAULT_TTS_VOICE,
+  SUPERTONIC_LANGUAGES,
+  SUPERTONIC_VOICES,
   detectSpeechLanguageHeuristic,
   isInstalledAudioLanguage,
-  isMeloLanguage,
-  sanitizeInstalledMeloLanguages,
+  isSupertonicLanguage,
+  isSupertonicVoice,
+  sanitizeSupertonicVoice,
 } from './languages';
+import { sampleSupertonicNoisyLatent } from './supertonicEngine';
 import {
-  intersperse,
-  katakanaToMeloPhones,
-  parseLexiconText,
-  parseTokensText,
-  splitTextIntoSentences,
-  textToMeloSequence,
-} from './meloG2p';
+  chunkSupertonicText,
+  encodeSupertonicText,
+  preprocessSupertonicText,
+} from './supertonicText';
 import { TtsClient } from './ttsClient';
-
-const SAMPLE_TOKENS = [
-  '_ 0',
-  'a 19',
-  'aa 21',
-  'ae 22',
-  'ah 23',
-  'ao 27',
-  'b 30',
-  'ch 33',
-  'd 34',
-  'e 37',
-  'eh 39',
-  'f 45',
-  'g 46',
-  'h 48',
-  'hh 49',
-  'i 51',
-  'ih 59',
-  'j 66',
-  'k 68',
-  'l 70',
-  'm 71',
-  'n 73',
-  'o 76',
-  'ow 80',
-  'p 82',
-  'r 85',
-  's 87',
-  'sh 88',
-  't 89',
-  'u 93',
-  'w 108',
-  'y 110',
-  'z 111',
-  'N 11',
-  'Q 13',
-  'a: 20',
-  'o: 77',
-  'ɑ 122',
-  'ɛ 127',
-  'ɡ 129',
-  'ɲ 138',
-  'ʒ 150',
-  'ᄀ 160',
-  'ᄂ 162',
-  'ᄃ 163',
-  'ᄅ 165',
-  'ᄆ 166',
-  'ᄇ 167',
-  'ᄉ 169',
-  'ᄋ 171',
-  'ᄌ 172',
-  'ᄒ 178',
-  'ᅡ 179',
-  'ᅥ 183',
-  'ᅦ 184',
-  'ᅧ 185',
-  'ᅩ 187',
-  'ᅮ 192',
-  'ᅳ 197',
-  'ᅵ 199',
-  'ᆨ 200',
-  'ᆫ 201',
-  'ᆮ 202',
-  'ᆯ 203',
-  'ᆷ 204',
-  'ᆸ 205',
-  'ᆼ 206',
-  '! 208',
-  '? 209',
-  ', 211',
-  '. 212',
-].join('\n');
 
 function createMockPort() {
   const messageListeners = new Set<(msg: unknown) => void>();
@@ -122,175 +49,125 @@ function createMockPort() {
   return port;
 }
 
-describe('lib/tts/languages', () => {
-  it('exposes 6 MeloTTS language packages and enforces installed-only gating', () => {
-    expect(MELO_LANGUAGES.map((l) => l.code)).toEqual(['en', 'zh', 'ja', 'ko', 'fr', 'es']);
-    expect(isMeloLanguage('en')).toBe(true);
-    expect(isMeloLanguage('ko')).toBe(true);
-    expect(isMeloLanguage('de')).toBe(false);
-
-    // Only installed languages have audio capability
-    expect(isInstalledAudioLanguage('en', [])).toBe(false);
-    expect(isInstalledAudioLanguage('en', ['ja', 'ko'])).toBe(false);
-    expect(isInstalledAudioLanguage('ja', ['ja', 'ko'])).toBe(true);
-    expect(isInstalledAudioLanguage('ko', ['ja', 'ko'])).toBe(true);
-    expect(isInstalledAudioLanguage('de', ['en', 'zh', 'ja', 'ko', 'fr', 'es'])).toBe(false);
-
-    expect(sanitizeInstalledMeloLanguages(['en', 'invalid', 'en', 'ko', 'de'])).toEqual([
+describe('lib/tts/languages (Supertonic 3)', () => {
+  it('exposes 9 supported Supertonic 3 languages, 10 preset voices, and enforces installed-only gating', () => {
+    expect(SUPERTONIC_LANGUAGES.map((l) => l.code)).toEqual([
       'en',
+      'ja',
       'ko',
+      'fr',
+      'de',
+      'es',
+      'it',
+      'pt',
+      'ru',
     ]);
+    expect(SUPERTONIC_VOICES.map((v) => v.id)).toEqual([
+      'F1',
+      'F2',
+      'F3',
+      'F4',
+      'F5',
+      'M1',
+      'M2',
+      'M3',
+      'M4',
+      'M5',
+    ]);
+
+    expect(isSupertonicLanguage('en')).toBe(true);
+    expect(isSupertonicLanguage('de')).toBe(true);
+    expect(isSupertonicLanguage('ru')).toBe(true);
+    expect(isSupertonicLanguage('zh')).toBe(false);
+
+    expect(isSupertonicVoice('F1')).toBe(true);
+    expect(isSupertonicVoice('M3')).toBe(true);
+    expect(isSupertonicVoice('X9')).toBe(false);
+    expect(sanitizeSupertonicVoice('invalid')).toBe(DEFAULT_TTS_VOICE);
+    expect(sanitizeSupertonicVoice('M2')).toBe('M2');
+
+    // Only installed model enables audio capability, and only for supported languages
+    expect(isInstalledAudioLanguage('en', false)).toBe(false);
+    expect(isInstalledAudioLanguage('ja', false)).toBe(false);
+    expect(isInstalledAudioLanguage('en', true)).toBe(true);
+    expect(isInstalledAudioLanguage('ja', true)).toBe(true);
+    expect(isInstalledAudioLanguage('de', true)).toBe(true);
+    expect(isInstalledAudioLanguage('zh', true)).toBe(false);
   });
 
-  it('detects speech language heuristically across scripts and Romance languages', () => {
+  it('detects speech language heuristically across scripts and European languages', () => {
     expect(detectSpeechLanguageHeuristic('Hello world')).toBe('en');
     expect(detectSpeechLanguageHeuristic('你好世界')).toBe('zh');
     expect(detectSpeechLanguageHeuristic('こんにちは世界')).toBe('ja');
     expect(detectSpeechLanguageHeuristic('안녕하세요')).toBe('ko');
+    expect(detectSpeechLanguageHeuristic('Привет мир')).toBe('ru');
     expect(detectSpeechLanguageHeuristic('Bonjour, c’est très bien pour vous')).toBe('fr');
     expect(detectSpeechLanguageHeuristic('¡Hola! ¿Cómo está todo para los amigos?')).toBe('es');
+    expect(detectSpeechLanguageHeuristic('Das ist eine große Straße für uns')).toBe('de');
+    expect(detectSpeechLanguageHeuristic('Não sei como você está hoje')).toBe('pt');
+    expect(detectSpeechLanguageHeuristic('Questo è molto bene per tutti')).toBe('it');
   });
 });
 
-describe('lib/tts/meloG2p', () => {
-  const tokens = parseTokensText(SAMPLE_TOKENS);
+describe('lib/tts/supertonicText', () => {
+  it('preprocesses text with NFKD, emoji removal, punctuation cleanup, and language tags', () => {
+    const out = preprocessSupertonicText('Hello — world 😀 , e.g., test@site', 'en');
+    expect(out).toBe('<en>Hello - world, for example, test at site.</en>');
 
-  it('parses tokens, lexicon, sentence splitting, and interspersing', () => {
-    expect(tokens.get('_')).toBe(0);
-    expect(tokens.get('hh')).toBe(49);
-    expect(tokens.get('.')).toBe(212);
-
-    const lex = parseLexiconText('hello hh ah l ow 7 7 7 9\n你好 n i h ao 3 3 3 3\n');
-    expect(lex.get('hello')).toEqual({ phones: ['hh', 'ah', 'l', 'ow'], tones: [7, 7, 7, 9] });
-    expect(lex.get('你好')).toEqual({ phones: ['n', 'i', 'h', 'ao'], tones: [3, 3, 3, 3] });
-
-    expect(intersperse([10, 20], 0)).toEqual([0, 10, 0, 20, 0]);
-    expect(splitTextIntoSentences('Hello world. How are you?')).toEqual([
-      'Hello world.',
-      'How are you?',
-    ]);
-    expect(katakanaToMeloPhones('コンニチハ')).toEqual(['k', 'o', 'N', 'n', 'i', 'ch', 'i', 'h', 'a']);
+    expect(preprocessSupertonicText('こんにちは！', 'ja')).toBe('<ja>こんにちは!</ja>');
+    expect(preprocessSupertonicText('안녕하세요', 'ko')).toBe(
+      `<ko>${'안녕하세요'.normalize('NFKD')}.</ko>`,
+    );
   });
 
-  it('generates interspersed tokenIds and tones for English, Chinese, Japanese, Korean, French, and Spanish', async () => {
-    const enLex = parseLexiconText('hello hh ah l ow 7 7 7 9\nworld w er l d 7 9 7 7\n');
-    const enSeq = await textToMeloSequence('Hello!', {
-      language: 'en',
-      metadata: {
-        language: 'English',
-        language_code: 'en_newest',
-        add_blank: 1,
-        n_speakers: 1,
-        sample_rate: 44100,
-        speaker_id: 0,
-        lang_id: 2,
-        tone_start: 7,
-      },
-      tokens,
-      lexicon: enLex,
-    });
-    // [0, hh, 0, ah, 0, l, 0, ow, 0, !, 0]
-    expect(enSeq.tokenIds).toEqual([0, 49, 0, 23, 0, 70, 0, 80, 0, 208, 0]);
-    expect(enSeq.tones).toEqual([0, 7, 0, 7, 0, 7, 0, 9, 0, 0, 0]);
+  it('encodes preprocessed text into int64 text_ids and float32 text_mask via unicode indexer', () => {
+    const indexer = new Array<number>(256).fill(-1);
+    for (let c = 32; c < 127; c += 1) {
+      indexer[c] = c;
+    }
 
-    const zhLex = parseLexiconText('你好 n i h ao 3 3 3 3\n');
-    const zhSeq = await textToMeloSequence('你好！', {
-      language: 'zh',
-      metadata: {
-        language: 'Chinese',
-        language_code: 'zh',
-        add_blank: 1,
-        n_speakers: 1,
-        sample_rate: 44100,
-        speaker_id: 1,
-        lang_id: 3,
-        tone_start: 0,
-      },
-      tokens,
-      lexicon: zhLex,
-    });
-    expect(zhSeq.tokenIds.length).toBeGreaterThan(5);
-    expect(zhSeq.tones).toContain(3);
+    const encoded = encodeSupertonicText('Hi', 'en', indexer);
+    // '<en>Hi.</en>' -> 12 chars
+    expect(encoded.length).toBe(12);
+    expect(encoded.textIds.length).toBe(12);
+    expect(encoded.textMask.length).toBe(12);
+    expect(encoded.textIds[0]).toBe(BigInt('<'.charCodeAt(0)));
+    expect(Array.from(encoded.textMask).every((v) => v === 1.0)).toBe(true);
+  });
 
-    const koSeq = await textToMeloSequence('안녕', {
-      language: 'ko',
-      metadata: {
-        language: 'Korean',
-        language_code: 'ko',
-        add_blank: 1,
-        n_speakers: 1,
-        sample_rate: 44100,
-        speaker_id: 0,
-        lang_id: 4,
-        tone_start: 11,
-      },
-      tokens,
-      lexicon: new Map(),
-    });
-    // 안 = ᄋ ᅡ ᆫ, 녕 = ᄂ ᅧ ᆼ (6 jamo -> 13 interspersed tokens)
-    expect(koSeq.tokenIds.length).toBe(13);
-    expect(koSeq.tones.filter((t) => t === 11).length).toBe(6);
+  it('chunks long paragraphs cleanly while preserving sentence boundaries', () => {
+    const enChunks = chunkSupertonicText(
+      'Dr. Smith went home. How are you?\n\nSecond paragraph here!',
+      'en',
+    );
+    expect(enChunks).toEqual(['Dr. Smith went home. How are you?', 'Second paragraph here!']);
 
-    const jaSeq = await textToMeloSequence('こんにちは', {
-      language: 'ja',
-      metadata: {
-        language: 'Japanese',
-        language_code: 'ja',
-        add_blank: 1,
-        n_speakers: 1,
-        sample_rate: 44100,
-        speaker_id: 0,
-        lang_id: 1,
-        tone_start: 6,
-      },
-      tokens,
-      lexicon: new Map(),
-    });
-    expect(jaSeq.tokenIds.length).toBeGreaterThan(5);
-    expect(jaSeq.tones).toContain(6);
+    const jaLong = '今日はとても良い天気です。'.repeat(15);
+    const jaChunks = chunkSupertonicText(jaLong, 'ja');
+    expect(jaChunks.length).toBeGreaterThan(1);
+    for (const chunk of jaChunks) {
+      expect(chunk.length).toBeLessThanOrEqual(120);
+    }
+  });
 
-    const frLex = parseLexiconText('bonjour b o n ʒ u r 0 0 0 0 0 0\n');
-    const frSeq = await textToMeloSequence('bonjour', {
-      language: 'fr',
-      metadata: {
-        language: 'French',
-        language_code: 'fr',
-        add_blank: 1,
-        n_speakers: 1,
-        sample_rate: 44100,
-        speaker_id: 0,
-        lang_id: 6,
-        tone_start: 13,
-      },
-      tokens,
-      lexicon: frLex,
-    });
-    expect(frSeq.tokenIds.length).toBe(13);
-    expect(frSeq.tones).toContain(13);
-
-    const esLex = parseLexiconText('hola o l a 0 0 0\n');
-    const esSeq = await textToMeloSequence('hola', {
-      language: 'es',
-      metadata: {
-        language: 'Spanish',
-        language_code: 'es',
-        add_blank: 1,
-        n_speakers: 1,
-        sample_rate: 44100,
-        speaker_id: 0,
-        lang_id: 5,
-        tone_start: 12,
-      },
-      tokens,
-      lexicon: esLex,
-    });
-    expect(esSeq.tokenIds.length).toBe(7);
-    expect(esSeq.tones).toContain(12);
+  it('samples noisy latent tensor with expected Supertonic 3 dimensions', () => {
+    const { xtData, xtShape, latentMaskData, latentMaskShape } = sampleSupertonicNoisyLatent(
+      1.0,
+      44100,
+      512,
+      6,
+      24,
+    );
+    // chunkSize = 3072, latentLen = ceil(44100 / 3072) = 15, latentChannels = 24 * 6 = 144
+    expect(xtShape).toEqual([1, 144, 15]);
+    expect(xtData.length).toBe(144 * 15);
+    expect(latentMaskShape).toEqual([1, 1, 15]);
+    expect(Array.from(latentMaskData).every((v) => v === 1.0)).toBe(true);
   });
 });
 
-describe('TtsClient (MeloTTS)', () => {
-  it('routes speech over TTS_PORT, relays loading/playing/idle, and toggles off on second click', () => {
+describe('TtsClient (Supertonic 3)', () => {
+  it('routes speech over TTS_PORT with voice & speed, relays loading/playing/idle, and toggles off on second click', () => {
     const port = createMockPort();
     const client = new TtsClient({
       connectPort: () => port as unknown as chrome.runtime.Port,
@@ -301,9 +178,10 @@ describe('TtsClient (MeloTTS)', () => {
 
     client.speak({
       targetKey: 'source',
-      text: 'Hello MeloTTS',
+      text: 'Hello Supertonic 3',
       language: 'en',
       speed: 1.15,
+      voice: 'M2',
     });
 
     expect(port.posted).toHaveLength(1);
@@ -312,6 +190,7 @@ describe('TtsClient (MeloTTS)', () => {
     if (speakMsg.type === 'speak') {
       expect(speakMsg.language).toBe('en');
       expect(speakMsg.speed).toBe(1.15);
+      expect(speakMsg.voice).toBe('M2');
       port.emitMessage({ type: 'status', requestId: speakMsg.requestId, status: 'playing' });
     }
 
@@ -320,9 +199,10 @@ describe('TtsClient (MeloTTS)', () => {
     // Second click on same target toggles stop
     client.speak({
       targetKey: 'source',
-      text: 'Hello MeloTTS',
+      text: 'Hello Supertonic 3',
       language: 'en',
       speed: 1.15,
+      voice: 'M2',
     });
     expect(port.posted[1]?.type).toBe('stop');
     expect(client.getState()).toEqual({ targetKey: null, status: 'idle' });
@@ -348,14 +228,14 @@ describe('TtsClient (MeloTTS)', () => {
         type: 'status',
         requestId: speakMsg.requestId,
         status: 'error',
-        error: 'Package not installed',
+        error: 'Model not installed',
       });
     }
 
     expect(client.getState()).toEqual({
       targetKey: 'ko',
       status: 'error',
-      error: 'Package not installed',
+      error: 'Model not installed',
     });
   });
 });

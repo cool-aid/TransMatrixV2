@@ -1,7 +1,7 @@
 import type { SessionCacheEntry, SessionCacheEntryInput } from '../cache';
 import type { FuriganaSegment } from '../furigana/types';
-import type { MeloLanguageCode } from '../tts/languages';
-import type { MeloDownloadProgress } from '../tts/packageStore';
+import type { SupertonicLanguageCode, SupertonicVoiceId } from '../tts/languages';
+import type { TtsModelDownloadProgress } from '../tts/packageStore';
 import type { ConnectionTestResult, LocalModelInfo } from '../types';
 
 export const LOCAL_STREAM_PORT = 'transmatrix-local-stream' as const;
@@ -64,8 +64,9 @@ export type RuntimeMessage =
       target: 'offscreen';
       requestId: string;
       text: string;
-      language: MeloLanguageCode;
+      language: SupertonicLanguageCode;
       speed: number;
+      voice?: SupertonicVoiceId;
     }
   | {
       type: 'OFFSCREEN_TTS_STOP';
@@ -80,43 +81,25 @@ export type RuntimeMessage =
       error?: string;
     }
   | {
-      type: 'TTS_PKG_LIST';
+      type: 'TTS_MODEL_STATUS';
     }
   | {
-      type: 'TTS_PKG_INSTALL';
-      language: MeloLanguageCode;
+      type: 'TTS_MODEL_INSTALL';
     }
   | {
-      type: 'TTS_PKG_CANCEL';
-      language: MeloLanguageCode;
+      type: 'TTS_MODEL_CANCEL';
     }
   | {
-      type: 'TTS_PKG_REMOVE';
-      language: MeloLanguageCode;
+      type: 'TTS_MODEL_REMOVE';
     }
   | {
-      type: 'OFFSCREEN_TTS_PKG_INSTALL';
-      target: 'offscreen';
-      language: MeloLanguageCode;
-    }
-  | {
-      type: 'OFFSCREEN_TTS_PKG_CANCEL';
-      target: 'offscreen';
-      language: MeloLanguageCode;
-    }
-  | {
-      type: 'OFFSCREEN_TTS_PKG_REMOVE';
-      target: 'offscreen';
-      language: MeloLanguageCode;
-    }
-  | {
-      type: 'OFFSCREEN_TTS_PKG_LIST';
+      type: 'OFFSCREEN_TTS_MODEL_UNLOAD';
       target: 'offscreen';
     }
   | {
-      type: 'TTS_PKG_PROGRESS';
-      progress: MeloDownloadProgress;
-      installed?: MeloLanguageCode[];
+      type: 'TTS_MODEL_PROGRESS';
+      progress: TtsModelDownloadProgress;
+      installed?: boolean;
     }
   | {
       type: 'JA_FURIGANA';
@@ -142,16 +125,16 @@ export type SessionCacheSetResponse =
   | { ok: true }
   | { ok: false; error: string };
 
-export type TtsPkgListResponse =
+export type TtsModelStatusResponse =
   | {
       ok: true;
-      installed: MeloLanguageCode[];
-      downloads: Partial<Record<MeloLanguageCode, MeloDownloadProgress>>;
+      installed: boolean;
+      download: TtsModelDownloadProgress | null;
     }
   | { ok: false; error: string };
 
-export type TtsPkgActionResponse =
-  | { ok: true; installed?: MeloLanguageCode[] }
+export type TtsModelActionResponse =
+  | { ok: true; installed?: boolean }
   | { ok: false; error: string };
 
 export type JaFuriganaResponse =
@@ -195,8 +178,9 @@ export type TtsPortClientMessage =
       type: 'speak';
       requestId: string;
       text: string;
-      language: MeloLanguageCode;
+      language: SupertonicLanguageCode;
       speed: number;
+      voice?: SupertonicVoiceId;
     }
   | {
       type: 'stop';

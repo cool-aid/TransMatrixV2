@@ -1,3 +1,5 @@
+import type { SupertonicVoiceId } from './tts/languages';
+
 /**
  * Supported target/source language codes in TransMatrix v2.
  */
@@ -31,6 +33,7 @@ export interface Settings {
   grammarEnabled: boolean;
   grammarLanguage: LanguageCode;
   ttsSpeed: number;
+  ttsVoice: SupertonicVoiceId;
 }
 
 export interface LocalModelInfo {

@@ -174,12 +174,15 @@ describe('lib/settings validation', () => {
       grammarEnabled: true,
       grammarLanguage: 'ja',
       ttsSpeed: 1,
+      ttsVoice: 'F1',
     });
 
     const sanitizedTts = sanitizeSettings({
       ttsSpeed: 1.5,
+      ttsVoice: 'M3',
     });
     expect(sanitizedTts.ttsSpeed).toBe(1.5);
+    expect(sanitizedTts.ttsVoice).toBe('M3');
 
     const clampedTts = sanitizeSettings({
       ttsSpeed: 5,
@@ -212,6 +215,7 @@ describe('lib/settings validation', () => {
       grammarEnabled: false,
       grammarLanguage: 'zh',
       ttsSpeed: 1,
+      ttsVoice: 'F1',
     });
   });
 });
@@ -386,6 +390,7 @@ describe('lib/settings storage', () => {
       grammarEnabled: false,
       grammarLanguage: 'en',
       ttsSpeed: 1,
+      ttsVoice: 'F1',
     });
   });
 
@@ -415,6 +420,7 @@ describe('lib/settings storage', () => {
       grammarEnabled: false,
       grammarLanguage: 'es',
       ttsSpeed: 1,
+      ttsVoice: 'F1',
     });
   });
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Copies ONNX Runtime Web WASM binaries and Kuromoji Japanese dictionary
- * into `public/` so MeloTTS runs offline in the MV3 offscreen document
+ * into `public/` so Supertonic 3 TTS and Japanese furigana run offline in the MV3 offscreen document
  * without loading executable code from external CDNs.
  */
 

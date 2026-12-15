@@ -4,7 +4,12 @@ import {
   MAX_TARGET_LANGUAGES,
   SUPPORTED_LANGUAGE_CODES,
 } from '../constants';
-import { DEFAULT_TTS_SPEED, MAX_TTS_SPEED, MIN_TTS_SPEED } from '../tts/languages';
+import {
+  DEFAULT_TTS_SPEED,
+  MAX_TTS_SPEED,
+  MIN_TTS_SPEED,
+  sanitizeSupertonicVoice,
+} from '../tts/languages';
 import type { EngineMode, LanguageCode, Settings, SourceLanguage } from '../types';
 
 const SUPPORTED_LANGUAGE_SET: ReadonlySet<string> = new Set(SUPPORTED_LANGUAGE_CODES);
@@ -205,6 +210,7 @@ export function sanitizeSettings(raw: unknown, uiLanguage?: string): Settings {
       ? input.grammarLanguage
       : resolveDefaultGrammarLanguage(uiLanguage),
     ttsSpeed: sanitizeTtsSpeed(input.ttsSpeed),
+    ttsVoice: sanitizeSupertonicVoice(input.ttsVoice),
   };
 }
 

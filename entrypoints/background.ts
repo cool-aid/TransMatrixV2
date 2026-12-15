@@ -18,18 +18,19 @@ import {
   type RuntimeMessage,
   type SessionCacheGetResponse,
   type SessionCacheSetResponse,
-  type TtsPkgActionResponse,
-  type TtsPkgListResponse,
+  type TtsModelActionResponse,
+  type TtsModelStatusResponse,
   type TtsPortClientMessage,
   type TtsPortServerMessage,
 } from '@/lib/messaging/protocol';
 import {
-  type MeloDownloadProgress,
-  type MeloLanguageCode,
-  loadInstalledTtsLanguages,
-  sanitizeInstalledMeloLanguages,
-  saveInstalledTtsLanguages,
-} from '@/lib/tts';
+  type TtsModelDownloadProgress,
+  deleteStoredSupertonicModel,
+  downloadAndInstallSupertonicModel,
+  isSupertonicModelInstalledInIdb,
+  loadTtsModelInstalled,
+  saveTtsModelInstalled,
+} from '@/lib/tts/packageStore';
 
 const CONTEXT_MENU_TITLE = 'Translate with TransMatrix';
 const SESSION_CACHE_STORAGE_KEY = 'transmatrix_session_cache_v2';
@@ -46,7 +47,8 @@ interface ActiveTtsSession {
 }
 
 let activeTtsSession: ActiveTtsSession | null = null;
-const activePackageDownloads = new Map<MeloLanguageCode, MeloDownloadProgress>();
+let activeModelDownload: TtsModelDownloadProgress | null = null;
+let activeModelDownloadController: AbortController | null = null;
 
 /**
  * Resets background TTS state (for tests).
@@ -54,11 +56,99 @@ const activePackageDownloads = new Map<MeloLanguageCode, MeloDownloadProgress>()
 export function resetTtsBackgroundState(): void {
   activeTtsSession = null;
   offscreenCreationPromise = null;
-  activePackageDownloads.clear();
+  activeModelDownload = null;
+  if (activeModelDownloadController) {
+    activeModelDownloadController.abort();
+    activeModelDownloadController = null;
+  }
+}
+
+function broadcastModelProgress(
+  progress: TtsModelDownloadProgress,
+  installed?: boolean,
+): void {
+  const message: RuntimeMessage = {
+    type: 'TTS_MODEL_PROGRESS',
+    progress,
+    ...(installed !== undefined ? { installed } : {}),
+  };
+  try {
+    void Promise.resolve(chrome.runtime.sendMessage(message)).catch(() => undefined);
+  } catch {
+    // Ignore when popup is closed.
+  }
+}
+
+async function runBackgroundModelInstall(): Promise<void> {
+  if (activeModelDownloadController) {
+    return;
+  }
+
+  const controller = new AbortController();
+  activeModelDownloadController = controller;
+
+  // Periodic Chrome API heartbeat prevents MV3 service worker idle termination
+  // during long downloads even if network chunks pause briefly.
+  const keepaliveTimer = setInterval(() => {
+    try {
+      chrome.runtime?.getPlatformInfo?.(() => undefined);
+    } catch {
+      // Ignore outside Chrome runtime.
+    }
+  }, 20_000);
+
+  try {
+    await downloadAndInstallSupertonicModel(
+      (progress) => {
+        if (progress.phase !== 'installed') {
+          activeModelDownload = progress;
+          broadcastModelProgress(progress);
+        }
+      },
+      controller.signal,
+    );
+
+    const installed = await isSupertonicModelInstalledInIdb();
+    activeModelDownload = null;
+    await saveTtsModelInstalled(installed).catch(() => undefined);
+    broadcastModelProgress(
+      {
+        phase: 'installed',
+        loaded: 1,
+        total: 1,
+        ratio: 1,
+      },
+      installed,
+    );
+  } catch (err) {
+    activeModelDownload = null;
+    if (controller.signal.aborted) {
+      broadcastModelProgress({
+        phase: 'cancelled',
+        loaded: 0,
+        total: 0,
+        ratio: 0,
+      });
+    } else {
+      const error = err instanceof Error ? err.message : String(err);
+      broadcastModelProgress({
+        phase: 'error',
+        loaded: 0,
+        total: 0,
+        ratio: 0,
+        error,
+      });
+    }
+  } finally {
+    clearInterval(keepaliveTimer);
+    if (activeModelDownloadController === controller) {
+      activeModelDownloadController = null;
+    }
+  }
 }
 
 /**
- * Ensures the singleton offscreen document for MeloTTS audio playback and package management exists.
+ * Ensures the singleton offscreen document for Supertonic 3 audio playback and model storage exists.
  * Serializes concurrent creation calls to prevent Chrome's single-offscreen-document error.
  */
 export async function ensureOffscreenDocument(): Promise<void> {
@@ -87,7 +177,7 @@ export async function ensureOffscreenDocument(): Promise<void> {
       await chrome.offscreen.createDocument({
         url: OFFSCREEN_DOCUMENT_PATH,
         reasons: ['AUDIO_PLAYBACK' as chrome.offscreen.Reason],
-        justification: 'Run MeloTTS text-to-speech synthesis, audio playback, and language package storage.',
+        justification: 'Run Supertonic 3 text-to-speech synthesis, audio playback, and model storage.',
       });
     } catch (err) {
       const msg = getErrorMessage(err);
@@ -333,106 +423,62 @@ export function handleRuntimeMessage(
       return false;
     }
 
-    case 'TTS_PKG_PROGRESS': {
-      const { progress, installed } = msg;
-      if (
-        progress.phase === 'installed' ||
-        progress.phase === 'cancelled' ||
-        progress.phase === 'error'
-      ) {
-        activePackageDownloads.delete(progress.code);
-      } else {
-        activePackageDownloads.set(progress.code, progress);
+    case 'TTS_MODEL_STATUS': {
+      void (async (): Promise<TtsModelStatusResponse> => {
+        try {
+          const installed = await loadTtsModelInstalled();
+          return { ok: true, installed, download: activeModelDownload };
+        } catch (err) {
+          return { ok: false, error: getErrorMessage(err) };
+        }
+      })().then(sendResponse);
+      return true;
+    }
+
+    case 'TTS_MODEL_INSTALL': {
+      if (!activeModelDownloadController) {
+        activeModelDownload = {
+          phase: 'downloading',
+          loaded: 0,
+          total: 0,
+          ratio: 0,
+          currentFile: 'Starting download',
+        };
+        void runBackgroundModelInstall();
       }
-      if (installed) {
-        void saveInstalledTtsLanguages(installed).catch(() => undefined);
-      }
+      sendResponse({ ok: true } satisfies TtsModelActionResponse);
       return false;
     }
 
-    case 'TTS_PKG_LIST': {
-      void (async (): Promise<TtsPkgListResponse> => {
-        try {
-          const stored = await loadInstalledTtsLanguages();
-          const downloads: Partial<Record<MeloLanguageCode, MeloDownloadProgress>> = {};
-          for (const [lang, prog] of activePackageDownloads.entries()) {
-            downloads[lang] = prog;
-          }
-          return { ok: true, installed: stored, downloads };
-        } catch (err) {
-          return { ok: false, error: getErrorMessage(err) };
-        }
-      })().then(sendResponse);
-      return true;
+    case 'TTS_MODEL_CANCEL': {
+      activeModelDownload = null;
+      if (activeModelDownloadController) {
+        activeModelDownloadController.abort();
+        activeModelDownloadController = null;
+      }
+      sendResponse({ ok: true } satisfies TtsModelActionResponse);
+      return false;
     }
 
-    case 'TTS_PKG_INSTALL': {
-      const { language } = msg;
-      void (async (): Promise<TtsPkgActionResponse> => {
+    case 'TTS_MODEL_REMOVE': {
+      activeModelDownload = null;
+      if (activeModelDownloadController) {
+        activeModelDownloadController.abort();
+        activeModelDownloadController = null;
+      }
+      void (async (): Promise<TtsModelActionResponse> => {
         try {
-          activePackageDownloads.set(language, {
-            code: language,
-            phase: 'downloading',
-            loaded: 0,
-            total: 0,
-            ratio: 0,
-          });
-          const response = await sendToOffscreen<{ ok?: boolean; error?: string }>({
-            type: 'OFFSCREEN_TTS_PKG_INSTALL',
-            target: 'offscreen',
-            language,
-          });
-          if (response.ok === false) {
-            activePackageDownloads.delete(language);
-            return { ok: false, error: response.error ?? 'Failed to start package download.' };
+          try {
+            await chrome.runtime.sendMessage({
+              type: 'OFFSCREEN_TTS_MODEL_UNLOAD',
+              target: 'offscreen',
+            } satisfies RuntimeMessage);
+          } catch {
+            // Offscreen document may not be open; safe to ignore.
           }
-          return { ok: true };
-        } catch (err) {
-          activePackageDownloads.delete(language);
-          return { ok: false, error: getErrorMessage(err) };
-        }
-      })().then(sendResponse);
-      return true;
-    }
-
-    case 'TTS_PKG_CANCEL': {
-      const { language } = msg;
-      activePackageDownloads.delete(language);
-      void (async (): Promise<TtsPkgActionResponse> => {
-        try {
-          await chrome.runtime.sendMessage({
-            type: 'OFFSCREEN_TTS_PKG_CANCEL',
-            target: 'offscreen',
-            language,
-          } satisfies RuntimeMessage);
-          return { ok: true };
-        } catch {
-          return { ok: true };
-        }
-      })().then(sendResponse);
-      return true;
-    }
-
-    case 'TTS_PKG_REMOVE': {
-      const { language } = msg;
-      activePackageDownloads.delete(language);
-      void (async (): Promise<TtsPkgActionResponse> => {
-        try {
-          const response = await sendToOffscreen<{
-            ok?: boolean;
-            installed?: unknown;
-            error?: string;
-          }>({
-            type: 'OFFSCREEN_TTS_PKG_REMOVE',
-            target: 'offscreen',
-            language,
-          });
-
-          if (response.ok === false) {
-            return { ok: false, error: response.error ?? 'Failed to remove language package.' };
-          }
-          const installed = sanitizeInstalledMeloLanguages(response.installed);
-          await saveInstalledTtsLanguages(installed);
+          await deleteStoredSupertonicModel();
+          const installed = await isSupertonicModelInstalledInIdb();
+          await saveTtsModelInstalled(installed);
           return { ok: true, installed };
         } catch (err) {
           return { ok: false, error: getErrorMessage(err) };
@@ -557,7 +603,7 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
 
 /**
  * Handles `TTS_PORT` connections from content scripts, coordinating the singleton
- * offscreen MeloTTS document so only one utterance plays across all tabs.
+ * offscreen Supertonic 3 document so only one utterance plays across all tabs.
  */
 export function handleTtsPort(port: chrome.runtime.Port): void {
   if (port.name !== TTS_PORT) return;
@@ -604,7 +650,7 @@ export function handleTtsPort(port: chrome.runtime.Port): void {
     }
 
     if (msg.type === 'speak') {
-      const { requestId, text, language, speed } = msg;
+      const { requestId, text, language, speed, voice } = msg;
 
       if (activeTtsSession && activeTtsSession.requestId !== requestId) {
         const previous = activeTtsSession;
@@ -635,6 +681,7 @@ export function handleTtsPort(port: chrome.runtime.Port): void {
             text,
             language,
             speed,
+            ...(voice ? { voice } : {}),
           };
           const response = await sendToOffscreen<{ ok?: boolean; error?: string }>(speakMessage);
           if (response.ok === false && activeTtsSession === session) {
