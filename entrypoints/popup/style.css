@@ -568,11 +568,33 @@ body {
   transition: width 0.15s ease;
 }
 
+.tts-pkg-progress-fill.is-indeterminate {
+  width: 35%;
+  animation: tts-progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes tts-progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
 .tts-pkg-progress-label {
   font-size: 10px;
   color: var(--tm-text-secondary);
   min-width: 34px;
   text-align: right;
+}
+
+.tts-pkg-progress-detail {
+  font-size: 10px;
+  color: var(--tm-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tts-pkg-actions {

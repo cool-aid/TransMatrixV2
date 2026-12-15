@@ -8,13 +8,12 @@ import {
 } from '@/lib/pipeline';
 import { loadSettings, saveSettings, subscribeSettings } from '@/lib/settings';
 import {
-  type MeloLanguageCode,
   TtsClient,
   type TtsState,
   detectSpeechLanguageHeuristic,
   isInstalledAudioLanguage,
-  loadInstalledTtsLanguages,
-  subscribeInstalledTtsLanguages,
+  loadTtsModelInstalled,
+  subscribeTtsModelInstalled,
 } from '@/lib/tts';
 import type {
   EngineMode,
@@ -92,12 +91,12 @@ export function App({
   const [copiedRow, setCopiedRow] = useState<string | null>(null);
   const [grammarCollapsed, setGrammarCollapsed] = useState(false);
   const [ttsState, setTtsState] = useState<TtsState>(() => ttsClient.getState());
-  const [installedTtsLanguages, setInstalledTtsLanguages] = useState<MeloLanguageCode[]>([]);
+  const [ttsModelInstalled, setTtsModelInstalled] = useState(false);
 
   const mountedRef = useRef(true);
   const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
-  const installedTtsRef = useRef<MeloLanguageCode[]>([]);
-  installedTtsRef.current = installedTtsLanguages;
+  const ttsModelInstalledRef = useRef(false);
+  ttsModelInstalledRef.current = ttsModelInstalled;
   const settingsReadyRef = useRef(false);
   const loadPromiseRef = useRef<Promise<Settings> | null>(null);
 
@@ -181,19 +180,19 @@ export function App({
 
     loadPromiseRef.current = loadInitial();
 
-    void loadInstalledTtsLanguages()
-      .then((langs) => {
+    void loadTtsModelInstalled()
+      .then((installed) => {
         if (mountedRef.current) {
-          installedTtsRef.current = langs;
-          setInstalledTtsLanguages(langs);
+          ttsModelInstalledRef.current = installed;
+          setTtsModelInstalled(installed);
         }
       })
       .catch(() => undefined);
 
-    const unsubscribeInstalled = subscribeInstalledTtsLanguages((langs) => {
+    const unsubscribeInstalled = subscribeTtsModelInstalled((installed) => {
       if (mountedRef.current) {
-        installedTtsRef.current = langs;
-        setInstalledTtsLanguages(langs);
+        ttsModelInstalledRef.current = installed;
+        setTtsModelInstalled(installed);
       }
     });
 
@@ -612,12 +611,13 @@ export function App({
 
   const handleSpeakRow = useCallback(
     (targetKey: string, text: string, language: LanguageCode) => {
-      if (!isInstalledAudioLanguage(language, installedTtsRef.current)) return;
+      if (!isInstalledAudioLanguage(language, ttsModelInstalledRef.current)) return;
       ttsClient.speak({
         targetKey,
         text,
         language,
         speed: settingsRef.current.ttsSpeed,
+        voice: settingsRef.current.ttsVoice,
       });
     },
     [ttsClient],
@@ -636,12 +636,13 @@ export function App({
       currentSettings.sourceLanguage !== 'auto'
         ? currentSettings.sourceLanguage
         : detectSpeechLanguageHeuristic(trigger.text);
-    if (!isInstalledAudioLanguage(language, installedTtsRef.current)) return;
+    if (!isInstalledAudioLanguage(language, ttsModelInstalledRef.current)) return;
     ttsClient.speak({
       targetKey: 'selection',
       text: trigger.text,
       language,
       speed: currentSettings.ttsSpeed,
+      voice: currentSettings.ttsVoice,
     });
   }, [trigger, ttsClient]);
 
@@ -750,7 +751,7 @@ export function App({
           iconUrl={iconUrl}
           onTrigger={handleTriggerClick}
           onSpeak={
-            isInstalledAudioLanguage(triggerSpeechLanguage, installedTtsLanguages)
+            isInstalledAudioLanguage(triggerSpeechLanguage, ttsModelInstalled)
               ? handleTriggerSpeak
               : undefined
           }
@@ -771,7 +772,7 @@ export function App({
           copiedRow={copiedRow}
           grammarCollapsed={grammarCollapsed}
           ttsState={ttsState}
-          installedTtsLanguages={installedTtsLanguages}
+          ttsModelInstalled={ttsModelInstalled}
           onClose={closeWindow}
           onStartDragPointer={handleStartDragPointer}
           onStartDragMouse={handleStartDragMouse}

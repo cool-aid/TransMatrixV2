@@ -2,7 +2,6 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SUPPORTED_LANGUAGES } from '@/lib/constants';
 import {
-  type MeloLanguageCode,
   type TtsPlaybackStatus,
   type TtsState,
   detectSpeechLanguageHeuristic,
@@ -53,7 +52,7 @@ export interface TranslationWindowProps {
   copiedRow: string | null;
   grammarCollapsed: boolean;
   ttsState?: TtsState;
-  installedTtsLanguages?: readonly MeloLanguageCode[];
+  ttsModelInstalled?: boolean;
   onClose: () => void;
   onStartDragPointer: (event: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
   onStartDragMouse: (event: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
@@ -83,7 +82,7 @@ export function TranslationWindow({
   copiedRow,
   grammarCollapsed,
   ttsState,
-  installedTtsLanguages = [],
+  ttsModelInstalled = false,
   onClose,
   onStartDragPointer,
   onStartDragMouse,
@@ -174,7 +173,7 @@ export function TranslationWindow({
     language: LanguageCode,
     disabled: boolean,
   ) => {
-    if (!onSpeakRow || !isInstalledAudioLanguage(language, installedTtsLanguages)) return null;
+    if (!onSpeakRow || !isInstalledAudioLanguage(language, ttsModelInstalled)) return null;
     const status = getRowTtsStatus(rowKey);
     const isLoading = status === 'loading';
     const isPlaying = status === 'playing';

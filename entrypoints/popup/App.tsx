@@ -177,7 +177,9 @@ export function App() {
 
           <TtsSection
             ttsSpeed={settings.ttsSpeed}
+            ttsVoice={settings.ttsVoice}
             onChangeSpeed={(ttsSpeed) => persistPatch({ ttsSpeed })}
+            onChangeVoice={(ttsVoice) => persistPatch({ ttsVoice })}
           />
         </div>
       )}

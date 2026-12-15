@@ -506,18 +506,18 @@ describe('TransMatrix popup UI', () => {
     });
   });
 
-  it('manages MeloTTS language packages and persists reading speed', async () => {
+  it('manages the Supertonic 3 model and persists reading speed and voice', async () => {
     const { syncStore, spies } = setupChromeMock({
       onSendMessage: async (msg) => {
-        const m = msg as { type?: string; language?: string };
-        if (m.type === 'TTS_PKG_LIST') {
-          return { ok: true, installed: ['en'], downloads: {} };
+        const m = msg as { type?: string };
+        if (m.type === 'TTS_MODEL_STATUS') {
+          return { ok: true, installed: false, download: null };
         }
-        if (m.type === 'TTS_PKG_INSTALL') {
+        if (m.type === 'TTS_MODEL_INSTALL') {
           return { ok: true };
         }
-        if (m.type === 'TTS_PKG_REMOVE') {
-          return { ok: true, installed: [] };
+        if (m.type === 'TTS_MODEL_REMOVE') {
+          return { ok: true, installed: false };
         }
         return { ok: false, error: 'Unhandled message' };
       },
@@ -528,17 +528,22 @@ describe('TransMatrix popup UI', () => {
     const speedSelect = (await screen.findByLabelText('Reading speed')) as HTMLSelectElement;
     expect(speedSelect.value).toBe('1');
 
-    // English is shown as installed with Remove button; Japanese has Install button
-    expect(await screen.findByRole('button', { name: 'Remove English package' })).toBeTruthy();
-    const installJaBtn = screen.getByRole('button', { name: 'Install Japanese package' });
+    const voiceSelect = (await screen.findByLabelText('Voice')) as HTMLSelectElement;
+    expect(voiceSelect.value).toBe('F1');
 
-    fireEvent.click(installJaBtn);
+    const installBtn = await screen.findByRole('button', { name: 'Install Supertonic 3 model' });
+    fireEvent.click(installBtn);
     await waitFor(() => {
       expect(spies.sendMessage).toHaveBeenCalledWith({
-        type: 'TTS_PKG_INSTALL',
-        language: 'ja',
+        type: 'TTS_MODEL_INSTALL',
       });
     });
+
+    fireEvent.change(voiceSelect, { target: { value: 'M2' } });
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ ttsVoice: 'M2' });
+    });
+    expect(syncStore.ttsVoice).toBe('M2');
 
     fireEvent.change(speedSelect, { target: { value: '1.25' } });
     await waitFor(() => {

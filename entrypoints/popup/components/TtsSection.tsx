@@ -1,33 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type {
   RuntimeMessage,
-  TtsPkgActionResponse,
-  TtsPkgListResponse,
+  TtsModelActionResponse,
+  TtsModelStatusResponse,
 } from '@/lib/messaging/protocol';
 import {
-  MELO_LANGUAGES,
+  SUPERTONIC_APPROX_SIZE_MB,
+  SUPERTONIC_LANGUAGES,
+  SUPERTONIC_VOICES,
   TTS_SPEED_OPTIONS,
-  type MeloDownloadProgress,
-  type MeloLanguageCode,
-  loadInstalledTtsLanguages,
-  subscribeInstalledTtsLanguages,
+  type SupertonicVoiceId,
+  type TtsModelDownloadProgress,
+  isSupertonicVoice,
+  loadTtsModelInstalled,
+  subscribeTtsModelInstalled,
 } from '@/lib/tts';
 
 export interface TtsSectionProps {
   ttsSpeed: number;
+  ttsVoice: SupertonicVoiceId;
   onChangeSpeed: (speed: number) => void;
+  onChangeVoice: (voice: SupertonicVoiceId) => void;
 }
 
+const SUPPORTED_LANGUAGE_NAMES = SUPERTONIC_LANGUAGES.map((l) => l.name).join(', ');
+
 /**
- * Renders the MeloTTS audio settings and manual language package manager.
- * Only languages with an installed package expose audio controls.
+ * Renders the Supertonic 3 audio settings and unified multilingual model manager.
+ * Audio controls appear on supported languages only when the Supertonic 3 model is installed.
  */
-export function TtsSection({ ttsSpeed, onChangeSpeed }: TtsSectionProps) {
-  const [installed, setInstalled] = useState<MeloLanguageCode[]>([]);
-  const [downloads, setDownloads] = useState<Partial<Record<MeloLanguageCode, MeloDownloadProgress>>>(
-    {},
-  );
-  const [removing, setRemoving] = useState<Partial<Record<MeloLanguageCode, boolean>>>({});
+export function TtsSection({
+  ttsSpeed,
+  ttsVoice,
+  onChangeSpeed,
+  onChangeVoice,
+}: TtsSectionProps) {
+  const [installed, setInstalled] = useState(false);
+  const [download, setDownload] = useState<TtsModelDownloadProgress | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
@@ -38,18 +48,18 @@ export function TtsSection({ ttsSpeed, onChangeSpeed }: TtsSectionProps) {
       try {
         if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
           const resp = (await chrome.runtime.sendMessage({
-            type: 'TTS_PKG_LIST',
-          } satisfies RuntimeMessage)) as TtsPkgListResponse | undefined;
+            type: 'TTS_MODEL_STATUS',
+          } satisfies RuntimeMessage)) as TtsModelStatusResponse | undefined;
           if (mountedRef.current && resp?.ok) {
             setInstalled(resp.installed);
-            setDownloads(resp.downloads ?? {});
+            setDownload(resp.download ?? null);
             return;
           }
         }
       } catch {
         // Fallback to local storage read below.
       }
-      const localInstalled = await loadInstalledTtsLanguages().catch(() => []);
+      const localInstalled = await loadTtsModelInstalled().catch(() => false);
       if (mountedRef.current) {
         setInstalled(localInstalled);
       }
@@ -57,7 +67,7 @@ export function TtsSection({ ttsSpeed, onChangeSpeed }: TtsSectionProps) {
 
     void hydrate();
 
-    const unsubscribeStorage = subscribeInstalledTtsLanguages((next) => {
+    const unsubscribeStorage = subscribeTtsModelInstalled((next) => {
       if (mountedRef.current) {
         setInstalled(next);
       }
@@ -66,35 +76,24 @@ export function TtsSection({ ttsSpeed, onChangeSpeed }: TtsSectionProps) {
     const handleRuntimeMessage = (raw: unknown): void => {
       if (!mountedRef.current || !raw || typeof raw !== 'object') return;
       const msg = raw as Partial<RuntimeMessage>;
-      if (msg.type !== 'TTS_PKG_PROGRESS' || !msg.progress) return;
+      if (msg.type !== 'TTS_MODEL_PROGRESS' || !msg.progress) return;
 
       const prog = msg.progress;
-      if (msg.installed) {
+      if (msg.installed !== undefined) {
         setInstalled(msg.installed);
       }
 
       if (prog.phase === 'installed') {
-        setDownloads((prev) => {
-          const next = { ...prev };
-          delete next[prog.code];
-          return next;
-        });
+        setDownload(null);
+        setInstalled(true);
         setErrorMessage(null);
       } else if (prog.phase === 'cancelled') {
-        setDownloads((prev) => {
-          const next = { ...prev };
-          delete next[prog.code];
-          return next;
-        });
+        setDownload(null);
       } else if (prog.phase === 'error') {
-        setDownloads((prev) => {
-          const next = { ...prev };
-          delete next[prog.code];
-          return next;
-        });
-        setErrorMessage(prog.error ?? `Failed to install ${prog.code.toUpperCase()} package.`);
+        setDownload(null);
+        setErrorMessage(prog.error ?? 'Failed to install Supertonic 3 model.');
       } else {
-        setDownloads((prev) => ({ ...prev, [prog.code]: prog }));
+        setDownload(prog);
       }
     };
 
@@ -122,99 +121,101 @@ export function TtsSection({ ttsSpeed, onChangeSpeed }: TtsSectionProps) {
     }
   };
 
-  const handleInstall = useCallback(async (language: MeloLanguageCode) => {
+  const handleVoiceChange = (event: Event) => {
+    const value = (event.currentTarget as HTMLSelectElement).value;
+    if (isSupertonicVoice(value)) {
+      onChangeVoice(value);
+    }
+  };
+
+  const handleInstall = useCallback(async () => {
     setErrorMessage(null);
-    setDownloads((prev) => ({
-      ...prev,
-      [language]: { code: language, phase: 'downloading', loaded: 0, total: 0, ratio: 0 },
-    }));
+    setDownload({ phase: 'downloading', loaded: 0, total: 0, ratio: 0 });
 
     try {
       const resp = (await chrome.runtime.sendMessage({
-        type: 'TTS_PKG_INSTALL',
-        language,
-      } satisfies RuntimeMessage)) as TtsPkgActionResponse | undefined;
-      if (mountedRef.current && resp && !resp.ok) {
-        setDownloads((prev) => {
-          const next = { ...prev };
-          delete next[language];
-          return next;
-        });
-        setErrorMessage(resp.error);
+        type: 'TTS_MODEL_INSTALL',
+      } satisfies RuntimeMessage)) as TtsModelActionResponse | undefined;
+      if (mountedRef.current && (!resp || !resp.ok)) {
+        setDownload(null);
+        setErrorMessage(
+          resp && !resp.ok
+            ? resp.error
+            : 'Background worker did not respond. Reload the extension and try again.',
+        );
       }
     } catch (err) {
       if (mountedRef.current) {
-        setDownloads((prev) => {
-          const next = { ...prev };
-          delete next[language];
-          return next;
-        });
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to start package download.');
+        setDownload(null);
+        setErrorMessage(err instanceof Error ? err.message : 'Failed to start model download.');
       }
     }
   }, []);
 
-  const handleCancel = useCallback(async (language: MeloLanguageCode) => {
-    setDownloads((prev) => {
-      const next = { ...prev };
-      delete next[language];
-      return next;
-    });
+  const handleCancel = useCallback(async () => {
+    setDownload(null);
     try {
       await chrome.runtime.sendMessage({
-        type: 'TTS_PKG_CANCEL',
-        language,
+        type: 'TTS_MODEL_CANCEL',
       } satisfies RuntimeMessage);
     } catch {
       // Ignore cancel errors.
     }
   }, []);
 
-  const handleRemove = useCallback(async (language: MeloLanguageCode) => {
+  const handleRemove = useCallback(async () => {
     setErrorMessage(null);
-    setRemoving((prev) => ({ ...prev, [language]: true }));
+    setRemoving(true);
     try {
       const resp = (await chrome.runtime.sendMessage({
-        type: 'TTS_PKG_REMOVE',
-        language,
-      } satisfies RuntimeMessage)) as TtsPkgActionResponse | undefined;
+        type: 'TTS_MODEL_REMOVE',
+      } satisfies RuntimeMessage)) as TtsModelActionResponse | undefined;
       if (!mountedRef.current) return;
       if (resp?.ok) {
-        if (resp.installed) {
-          setInstalled(resp.installed);
-        } else {
-          setInstalled((prev) => prev.filter((c) => c !== language));
-        }
+        setInstalled(resp.installed ?? false);
       } else if (resp && !resp.ok) {
         setErrorMessage(resp.error);
       }
     } catch (err) {
       if (mountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to remove language package.');
+        setErrorMessage(err instanceof Error ? err.message : 'Failed to remove Supertonic 3 model.');
       }
     } finally {
       if (mountedRef.current) {
-        setRemoving((prev) => {
-          const next = { ...prev };
-          delete next[language];
-          return next;
-        });
+        setRemoving(false);
       }
     }
   }, []);
+
+  const pct = download
+    ? Math.max(0, Math.min(100, Math.round(download.ratio * 100)))
+    : 0;
+  const loadedMb = download && download.loaded > 0 ? (download.loaded / (1024 * 1024)).toFixed(1) : null;
+  const totalMb =
+    download && download.total > 0
+      ? Math.round(download.total / (1024 * 1024))
+      : SUPERTONIC_APPROX_SIZE_MB;
+  const isIndeterminate = Boolean(download && download.phase === 'downloading' && download.loaded === 0);
+  const progressFillWidth = download
+    ? download.phase === 'saving'
+      ? '99%'
+      : download.loaded > 0
+        ? `${Math.max(2, download.ratio * 100).toFixed(1)}%`
+        : '0%'
+    : '0%';
 
   return (
     <section class="card" aria-labelledby="tts-heading">
       <div class="section-header">
         <h2 id="tts-heading" class="section-title">
-          Read aloud (MeloTTS)
+          Read aloud (Supertonic 3)
         </h2>
-        <span class="section-meta">{installed.length} installed</span>
+        <span class="section-meta">{installed ? 'Installed' : 'Not installed'}</span>
       </div>
 
       <p class="field-hint">
-        Install language packages to enable audio playback. Only languages with an installed
-        package show audio controls.
+        Install the on-device Supertonic 3 multilingual model to enable audio playback for{' '}
+        {SUPPORTED_LANGUAGE_NAMES} (Chinese is not supported).
       </p>
 
       {errorMessage && (
@@ -222,6 +223,24 @@ export function TtsSection({ ttsSpeed, onChangeSpeed }: TtsSectionProps) {
           {errorMessage}
         </p>
       )}
+
+      <div class="field-group is-spaced">
+        <label class="field-label" htmlFor="tts-voice">
+          Voice
+        </label>
+        <select
+          id="tts-voice"
+          class="select-input"
+          value={ttsVoice}
+          onChange={handleVoiceChange}
+        >
+          {SUPERTONIC_VOICES.map((voice) => (
+            <option key={voice.id} value={voice.id}>
+              {voice.label}
+            </option>
+          ))}
+        </select>
+      </div>
 
       <div class="field-group is-spaced">
         <label class="field-label" htmlFor="tts-speed">
@@ -242,85 +261,83 @@ export function TtsSection({ ttsSpeed, onChangeSpeed }: TtsSectionProps) {
       </div>
 
       <div class="field-group is-spaced">
-        <span class="field-label">Language packages</span>
-        <ul class="tts-pkg-list" aria-label="MeloTTS language packages">
-          {MELO_LANGUAGES.map((pkg) => {
-            const isInstalled = installed.includes(pkg.code);
-            const activeDownload = downloads[pkg.code];
-            const isRemoving = Boolean(removing[pkg.code]);
-            const pct = activeDownload
-              ? Math.max(0, Math.min(100, Math.round(activeDownload.ratio * 100)))
-              : 0;
+        <span class="field-label">Voice model</span>
+        <div class="tts-pkg-row">
+          <div class="tts-pkg-info">
+            <div class="tts-pkg-title-row">
+              <span class="tts-pkg-name">Supertonic 3 Multilingual</span>
+              <span class="tts-pkg-size">~{SUPERTONIC_APPROX_SIZE_MB} MB</span>
+              {installed && !download && <span class="tts-pkg-badge">Installed</span>}
+            </div>
 
-            return (
-              <li key={pkg.code} class="tts-pkg-row">
-                <div class="tts-pkg-info">
-                  <div class="tts-pkg-title-row">
-                    <span class="tts-pkg-name">{pkg.name}</span>
-                    <span class="tts-pkg-size">~{pkg.approxSizeMb} MB</span>
-                    {isInstalled && !activeDownload && (
-                      <span class="tts-pkg-badge">Installed</span>
-                    )}
+            {download && (
+              <>
+                <div class="tts-pkg-progress-wrap">
+                  <div
+                    class="tts-pkg-progress-track"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={pct}
+                    aria-label="Downloading Supertonic 3 model"
+                  >
+                    <div
+                      class={`tts-pkg-progress-fill${isIndeterminate ? ' is-indeterminate' : ''}`}
+                      style={isIndeterminate ? undefined : { width: progressFillWidth }}
+                    />
                   </div>
-
-                  {activeDownload && (
-                    <div class="tts-pkg-progress-wrap">
-                      <div
-                        class="tts-pkg-progress-track"
-                        role="progressbar"
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={pct}
-                        aria-label={`Downloading ${pkg.name} package`}
-                      >
-                        <div class="tts-pkg-progress-fill" style={{ width: `${pct}%` }} />
-                      </div>
-                      <span class="tts-pkg-progress-label">
-                        {activeDownload.phase === 'saving'
-                          ? 'Saving…'
-                          : pct === 0
-                            ? 'Starting…'
-                            : `${pct}%`}
-                      </span>
-                    </div>
-                  )}
+                  <span class="tts-pkg-progress-label">
+                    {download.phase === 'saving'
+                      ? 'Saving…'
+                      : download.loaded === 0
+                        ? 'Starting…'
+                        : `${pct}%`}
+                  </span>
                 </div>
+                {(download.currentFile || loadedMb) && (
+                  <span class="tts-pkg-progress-detail">
+                    {download.currentFile ?? 'Downloading'}
+                    {loadedMb && download.phase === 'downloading'
+                      ? ` · ${loadedMb} / ${totalMb} MB`
+                      : ''}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
 
-                <div class="tts-pkg-actions">
-                  {activeDownload ? (
-                    <button
-                      type="button"
-                      class="secondary-btn is-compact"
-                      onClick={() => void handleCancel(pkg.code)}
-                      aria-label={`Cancel ${pkg.name} download`}
-                    >
-                      Cancel
-                    </button>
-                  ) : isInstalled ? (
-                    <button
-                      type="button"
-                      class="secondary-btn is-compact tts-pkg-remove"
-                      disabled={isRemoving}
-                      onClick={() => void handleRemove(pkg.code)}
-                      aria-label={`Remove ${pkg.name} package`}
-                    >
-                      {isRemoving ? 'Removing…' : 'Remove'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      class="secondary-btn is-compact"
-                      onClick={() => void handleInstall(pkg.code)}
-                      aria-label={`Install ${pkg.name} package`}
-                    >
-                      Install
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+          <div class="tts-pkg-actions">
+            {download ? (
+              <button
+                type="button"
+                class="secondary-btn is-compact"
+                onClick={() => void handleCancel()}
+                aria-label="Cancel Supertonic 3 download"
+              >
+                Cancel
+              </button>
+            ) : installed ? (
+              <button
+                type="button"
+                class="secondary-btn is-compact tts-pkg-remove"
+                disabled={removing}
+                onClick={() => void handleRemove()}
+                aria-label="Remove Supertonic 3 model"
+              >
+                {removing ? 'Removing…' : 'Remove'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                class="secondary-btn is-compact"
+                onClick={() => void handleInstall()}
+                aria-label="Install Supertonic 3 model"
+              >
+                Install
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );

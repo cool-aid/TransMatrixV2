@@ -1233,17 +1233,18 @@ describe('TransMatrix content UI', () => {
     expect(mock.disposeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Read aloud and Listen/Stop buttons ONLY for languages with installed MeloTTS packages', async () => {
+  it('shows Read aloud and Listen/Stop buttons ONLY for supported languages when Supertonic 3 is installed', async () => {
     setupChromeAndBrowserMocks({
       initialSync: {
         sourceLanguage: 'auto',
-        targetLanguages: ['ja', 'ko'],
+        targetLanguages: ['ja', 'zh'],
         ttsSpeed: 1.25,
+        ttsVoice: 'M1',
       },
     });
-    // Mark only English and Japanese as installed (Korean is NOT installed)
+    // Mark Supertonic 3 model as installed (supports en, ja; does NOT support zh)
     (chrome.storage as unknown as Record<string, unknown>).local = {
-      get: vi.fn(async () => ({ tm_melo_installed_langs: ['en', 'ja'] })),
+      get: vi.fn(async () => ({ tm_supertonic3_installed: true })),
       set: vi.fn(async () => undefined),
     };
     const mock = createMockOrchestrator();
@@ -1282,7 +1283,7 @@ describe('TransMatrix content UI', () => {
         sourceGrammar: { status: 'idle' },
         rows: [
           { targetLanguage: 'ja', status: 'done', text: 'こんにちは' },
-          { targetLanguage: 'ko', status: 'done', text: '안녕하세요' },
+          { targetLanguage: 'zh', status: 'done', text: '你好' },
         ],
         alignmentStatus: 'done',
         alignment: null,
@@ -1292,14 +1293,14 @@ describe('TransMatrix content UI', () => {
     });
 
     const hostText = document.createElement('p');
-    hostText.textContent = 'Hello MeloTTS';
+    hostText.textContent = 'Hello Supertonic 3';
     document.body.appendChild(hostText);
 
     const { unmount } = render(
       <App orchestrator={mock.orchestrator} ttsClient={mockTtsClient} />,
     );
 
-    // Select English text on host page -> FloatingTrigger shows Translate + Read aloud (since 'en' is installed)
+    // Select English text on host page -> FloatingTrigger shows Translate + Read aloud
     const range = document.createRange();
     range.selectNodeContents(hostText);
     const sel = window.getSelection();
@@ -1317,13 +1318,14 @@ describe('TransMatrix content UI', () => {
 
     expect(speakSpy).toHaveBeenCalledWith({
       targetKey: 'selection',
-      text: 'Hello MeloTTS',
+      text: 'Hello Supertonic 3',
       language: 'en',
       speed: 1.25,
+      voice: 'M1',
     });
     expect(await screen.findByRole('button', { name: 'Stop reading' })).toBeTruthy();
 
-    // Open translation window -> renders Listen buttons ONLY on en and ja rows (NOT on uninstalled ko)
+    // Open translation window -> renders Listen buttons ONLY on en and ja rows (NOT on unsupported zh)
     const translateBtn = screen.getByRole('button', { name: 'Translate with TransMatrix' });
     await act(async () => {
       fireEvent.click(translateBtn);
@@ -1333,16 +1335,17 @@ describe('TransMatrix content UI', () => {
     const listenJaBtn = await screen.findByRole('button', {
       name: 'Listen to Japanese translation',
     });
-    expect(screen.queryByRole('button', { name: 'Listen to Korean translation' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Listen to Chinese translation' })).toBeNull();
 
     await act(async () => {
       fireEvent.click(listenSourceBtn);
     });
     expect(speakSpy).toHaveBeenLastCalledWith({
       targetKey: 'source',
-      text: 'Hello MeloTTS',
+      text: 'Hello Supertonic 3',
       language: 'en',
       speed: 1.25,
+      voice: 'M1',
     });
 
     await act(async () => {
@@ -1353,6 +1356,7 @@ describe('TransMatrix content UI', () => {
       text: 'こんにちは',
       language: 'ja',
       speed: 1.25,
+      voice: 'M1',
     });
 
     // Closing the window stops playback
