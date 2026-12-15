@@ -1,7 +1,10 @@
 import type { SessionCacheEntry, SessionCacheEntryInput } from '../cache';
+import type { MeloLanguageCode } from '../tts/languages';
+import type { MeloDownloadProgress } from '../tts/packageStore';
 import type { ConnectionTestResult, LocalModelInfo } from '../types';
 
 export const LOCAL_STREAM_PORT = 'transmatrix-local-stream' as const;
+export const TTS_PORT = 'transmatrix-tts' as const;
 
 export interface LocalChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -50,6 +53,69 @@ export type RuntimeMessage =
       type: 'SESSION_CACHE_SET';
       key: string;
       entry: SessionCacheEntryInput;
+    }
+  | {
+      type: 'OFFSCREEN_PING';
+      target: 'offscreen';
+    }
+  | {
+      type: 'OFFSCREEN_TTS_SPEAK';
+      target: 'offscreen';
+      requestId: string;
+      text: string;
+      language: MeloLanguageCode;
+      speed: number;
+    }
+  | {
+      type: 'OFFSCREEN_TTS_STOP';
+      target: 'offscreen';
+      requestId?: string;
+    }
+  | {
+      type: 'OFFSCREEN_TTS_STATUS';
+      target: 'background';
+      requestId: string;
+      status: 'loading' | 'playing' | 'idle' | 'error';
+      error?: string;
+    }
+  | {
+      type: 'TTS_PKG_LIST';
+    }
+  | {
+      type: 'TTS_PKG_INSTALL';
+      language: MeloLanguageCode;
+    }
+  | {
+      type: 'TTS_PKG_CANCEL';
+      language: MeloLanguageCode;
+    }
+  | {
+      type: 'TTS_PKG_REMOVE';
+      language: MeloLanguageCode;
+    }
+  | {
+      type: 'OFFSCREEN_TTS_PKG_INSTALL';
+      target: 'offscreen';
+      language: MeloLanguageCode;
+    }
+  | {
+      type: 'OFFSCREEN_TTS_PKG_CANCEL';
+      target: 'offscreen';
+      language: MeloLanguageCode;
+    }
+  | {
+      type: 'OFFSCREEN_TTS_PKG_REMOVE';
+      target: 'offscreen';
+      language: MeloLanguageCode;
+    }
+  | {
+      type: 'OFFSCREEN_TTS_PKG_LIST';
+      target: 'offscreen';
+    }
+  | {
+      type: 'TTS_PKG_PROGRESS';
+      progress: MeloDownloadProgress;
+      installed?: MeloLanguageCode[];
     };
 
 export type LocalListModelsResponse =
@@ -64,6 +130,18 @@ export type SessionCacheGetResponse =
 
 export type SessionCacheSetResponse =
   | { ok: true }
+  | { ok: false; error: string };
+
+export type TtsPkgListResponse =
+  | {
+      ok: true;
+      installed: MeloLanguageCode[];
+      downloads: Partial<Record<MeloLanguageCode, MeloDownloadProgress>>;
+    }
+  | { ok: false; error: string };
+
+export type TtsPkgActionResponse =
+  | { ok: true; installed?: MeloLanguageCode[] }
   | { ok: false; error: string };
 
 export type LocalStreamClientMessage =
@@ -97,3 +175,23 @@ export type LocalStreamServerMessage =
       requestId: string;
       error: string;
     };
+
+export type TtsPortClientMessage =
+  | {
+      type: 'speak';
+      requestId: string;
+      text: string;
+      language: MeloLanguageCode;
+      speed: number;
+    }
+  | {
+      type: 'stop';
+      requestId?: string;
+    };
+
+export type TtsPortServerMessage = {
+  type: 'status';
+  requestId: string;
+  status: 'loading' | 'playing' | 'idle' | 'error';
+  error?: string;
+};

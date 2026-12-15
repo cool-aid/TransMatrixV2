@@ -30,6 +30,7 @@ export interface Settings {
   localModel: string;
   grammarEnabled: boolean;
   grammarLanguage: LanguageCode;
+  ttsSpeed: number;
 }
 
 export interface LocalModelInfo {

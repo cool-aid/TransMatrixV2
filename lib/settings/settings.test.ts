@@ -173,7 +173,18 @@ describe('lib/settings validation', () => {
       localModel: 'qwen2.5-7b-instruct-uncensored',
       grammarEnabled: true,
       grammarLanguage: 'ja',
+      ttsSpeed: 1,
     });
+
+    const sanitizedTts = sanitizeSettings({
+      ttsSpeed: 1.5,
+    });
+    expect(sanitizedTts.ttsSpeed).toBe(1.5);
+
+    const clampedTts = sanitizeSettings({
+      ttsSpeed: 5,
+    });
+    expect(clampedTts.ttsSpeed).toBe(2);
 
     const fallbackRemoteUrl = sanitizeSettings({
       targetLanguages: [],
@@ -200,6 +211,7 @@ describe('lib/settings validation', () => {
       localModel: '',
       grammarEnabled: false,
       grammarLanguage: 'zh',
+      ttsSpeed: 1,
     });
   });
 });
@@ -373,6 +385,7 @@ describe('lib/settings storage', () => {
       localModel: '',
       grammarEnabled: false,
       grammarLanguage: 'en',
+      ttsSpeed: 1,
     });
   });
 
@@ -401,6 +414,7 @@ describe('lib/settings storage', () => {
       localModel: '',
       grammarEnabled: false,
       grammarLanguage: 'es',
+      ttsSpeed: 1,
     });
   });
 

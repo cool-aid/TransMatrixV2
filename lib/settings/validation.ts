@@ -4,6 +4,7 @@ import {
   MAX_TARGET_LANGUAGES,
   SUPPORTED_LANGUAGE_CODES,
 } from '../constants';
+import { DEFAULT_TTS_SPEED, MAX_TTS_SPEED, MIN_TTS_SPEED } from '../tts/languages';
 import type { EngineMode, LanguageCode, Settings, SourceLanguage } from '../types';
 
 const SUPPORTED_LANGUAGE_SET: ReadonlySet<string> = new Set(SUPPORTED_LANGUAGE_CODES);
@@ -175,6 +176,14 @@ function sanitizeLocalServerUrl(value: unknown): string {
   return DEFAULT_LOCAL_SERVER_URL;
 }
 
+function sanitizeTtsSpeed(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const clamped = Math.min(MAX_TTS_SPEED, Math.max(MIN_TTS_SPEED, value));
+    return Math.round(clamped * 100) / 100;
+  }
+  return DEFAULT_TTS_SPEED;
+}
+
 /**
  * Validates and normalizes raw stored settings into a complete v2 Settings object.
  */
@@ -195,6 +204,7 @@ export function sanitizeSettings(raw: unknown, uiLanguage?: string): Settings {
     grammarLanguage: isSupportedLanguage(input.grammarLanguage)
       ? input.grammarLanguage
       : resolveDefaultGrammarLanguage(uiLanguage),
+    ttsSpeed: sanitizeTtsSpeed(input.ttsSpeed),
   };
 }
 

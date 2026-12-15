@@ -10,6 +10,7 @@ const ALL_SETTINGS_KEYS: readonly (keyof Settings)[] = [
   'localModel',
   'grammarEnabled',
   'grammarLanguage',
+  'ttsSpeed',
 ];
 
 const V2_BACKFILL_KEYS: readonly (keyof Settings)[] = [
@@ -18,6 +19,7 @@ const V2_BACKFILL_KEYS: readonly (keyof Settings)[] = [
   'localModel',
   'grammarEnabled',
   'grammarLanguage',
+  'ttsSpeed',
 ];
 
 const V1_KEY_SET: ReadonlySet<string> = new Set<string>([
