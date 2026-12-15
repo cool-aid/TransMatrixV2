@@ -505,4 +505,45 @@ describe('TransMatrix popup UI', () => {
       expect(grammarSwitch.getAttribute('aria-checked')).toBe('true');
     });
   });
+
+  it('manages MeloTTS language packages and persists reading speed', async () => {
+    const { syncStore, spies } = setupChromeMock({
+      onSendMessage: async (msg) => {
+        const m = msg as { type?: string; language?: string };
+        if (m.type === 'TTS_PKG_LIST') {
+          return { ok: true, installed: ['en'], downloads: {} };
+        }
+        if (m.type === 'TTS_PKG_INSTALL') {
+          return { ok: true };
+        }
+        if (m.type === 'TTS_PKG_REMOVE') {
+          return { ok: true, installed: [] };
+        }
+        return { ok: false, error: 'Unhandled message' };
+      },
+    });
+
+    render(<App />);
+
+    const speedSelect = (await screen.findByLabelText('Reading speed')) as HTMLSelectElement;
+    expect(speedSelect.value).toBe('1');
+
+    // English is shown as installed with Remove button; Japanese has Install button
+    expect(await screen.findByRole('button', { name: 'Remove English package' })).toBeTruthy();
+    const installJaBtn = screen.getByRole('button', { name: 'Install Japanese package' });
+
+    fireEvent.click(installJaBtn);
+    await waitFor(() => {
+      expect(spies.sendMessage).toHaveBeenCalledWith({
+        type: 'TTS_PKG_INSTALL',
+        language: 'ja',
+      });
+    });
+
+    fireEvent.change(speedSelect, { target: { value: '1.25' } });
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ ttsSpeed: 1.25 });
+    });
+    expect(syncStore.ttsSpeed).toBe(1.25);
+  });
 });

@@ -4,6 +4,7 @@ import type { Settings } from '@/lib/types';
 import { EngineSection } from './components/EngineSection';
 import { GrammarSection } from './components/GrammarSection';
 import { LanguageSection } from './components/LanguageSection';
+import { TtsSection } from './components/TtsSection';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -172,6 +173,11 @@ export function App() {
             grammarLanguage={settings.grammarLanguage}
             onToggleGrammar={(grammarEnabled) => persistPatch({ grammarEnabled })}
             onChangeGrammarLanguage={(grammarLanguage) => persistPatch({ grammarLanguage })}
+          />
+
+          <TtsSection
+            ttsSpeed={settings.ttsSpeed}
+            onChangeSpeed={(ttsSpeed) => persistPatch({ ttsSpeed })}
           />
         </div>
       )}

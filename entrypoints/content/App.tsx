@@ -7,6 +7,15 @@ import {
   createTranslationOrchestrator,
 } from '@/lib/pipeline';
 import { loadSettings, saveSettings, subscribeSettings } from '@/lib/settings';
+import {
+  type MeloLanguageCode,
+  TtsClient,
+  type TtsState,
+  detectSpeechLanguageHeuristic,
+  isInstalledAudioLanguage,
+  loadInstalledTtsLanguages,
+  subscribeInstalledTtsLanguages,
+} from '@/lib/tts';
 import type {
   EngineMode,
   LanguageCode,
@@ -31,6 +40,7 @@ import { getSelectionDetails, isNodeInsideContainer } from './selection';
 
 export interface AppProps {
   orchestrator?: TranslationOrchestrator;
+  ttsClient?: TtsClient;
   shadowHost?: HTMLElement | null;
   ensureMounted?: () => void;
 }
@@ -59,12 +69,17 @@ function getIconUrl(): string {
  */
 export function App({
   orchestrator: providedOrchestrator,
+  ttsClient: providedTtsClient,
   shadowHost,
   ensureMounted,
 }: AppProps) {
   const orchestrator = useMemo(
     () => providedOrchestrator ?? createTranslationOrchestrator(),
     [providedOrchestrator],
+  );
+  const ttsClient = useMemo(
+    () => providedTtsClient ?? new TtsClient(),
+    [providedTtsClient],
   );
   const iconUrl = useMemo(() => getIconUrl(), []);
 
@@ -76,9 +91,13 @@ export function App({
   const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
   const [copiedRow, setCopiedRow] = useState<string | null>(null);
   const [grammarCollapsed, setGrammarCollapsed] = useState(false);
+  const [ttsState, setTtsState] = useState<TtsState>(() => ttsClient.getState());
+  const [installedTtsLanguages, setInstalledTtsLanguages] = useState<MeloLanguageCode[]>([]);
 
   const mountedRef = useRef(true);
   const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
+  const installedTtsRef = useRef<MeloLanguageCode[]>([]);
+  installedTtsRef.current = installedTtsLanguages;
   const settingsReadyRef = useRef(false);
   const loadPromiseRef = useRef<Promise<Settings> | null>(null);
 
@@ -93,7 +112,7 @@ export function App({
 
   const uiRootRef = useRef<HTMLDivElement | null>(null);
   const windowElRef = useRef<HTMLDivElement | null>(null);
-  const triggerElRef = useRef<HTMLButtonElement | null>(null);
+  const triggerElRef = useRef<HTMLElement | null>(null);
 
   const dragKindRef = useRef<'pointer' | 'mouse' | null>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -162,6 +181,22 @@ export function App({
 
     loadPromiseRef.current = loadInitial();
 
+    void loadInstalledTtsLanguages()
+      .then((langs) => {
+        if (mountedRef.current) {
+          installedTtsRef.current = langs;
+          setInstalledTtsLanguages(langs);
+        }
+      })
+      .catch(() => undefined);
+
+    const unsubscribeInstalled = subscribeInstalledTtsLanguages((langs) => {
+      if (mountedRef.current) {
+        installedTtsRef.current = langs;
+        setInstalledTtsLanguages(langs);
+      }
+    });
+
     let unsubscribe: (() => void) | undefined;
     try {
       if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
@@ -179,6 +214,7 @@ export function App({
     return () => {
       mountedRef.current = false;
       unsubscribe?.();
+      unsubscribeInstalled();
       dragCleanupRef.current?.();
       if (justDragTimerRef.current !== null) {
         clearTimeout(justDragTimerRef.current);
@@ -191,8 +227,18 @@ export function App({
       } else {
         orchestrator.cancel();
       }
+      ttsClient.dispose();
     };
-  }, [orchestrator]);
+  }, [orchestrator, ttsClient]);
+
+  useEffect(() => {
+    setTtsState(ttsClient.getState());
+    return ttsClient.subscribe((next) => {
+      if (mountedRef.current) {
+        setTtsState(next);
+      }
+    });
+  }, [ttsClient]);
 
   const ensureSettings = useCallback(async (): Promise<Settings> => {
     if (settingsReadyRef.current) {
@@ -208,13 +254,14 @@ export function App({
     dragCleanupRef.current?.();
     requestSeqRef.current += 1;
     orchestrator.cancel();
+    ttsClient.stop();
     windowOpenRef.current = false;
     setWindowOpen(false);
     setSessionState(null);
     setActiveGroupId(null);
     setCopiedRow(null);
     setGrammarCollapsed(false);
-  }, [orchestrator]);
+  }, [orchestrator, ttsClient]);
 
   const runTranslation = useCallback(
     async (rawText: string, activeSettings: Settings) => {
@@ -240,6 +287,7 @@ export function App({
       ensureMounted?.();
       const requestSeq = ++requestSeqRef.current;
       currentQueryTextRef.current = rawText;
+      ttsClient.stop();
 
       setTrigger(null);
       setSessionState(null);
@@ -267,7 +315,7 @@ export function App({
         // Ignore unexpected pipeline rejection.
       }
     },
-    [ensureMounted, ensureSettings, getMeasuredWindowSize, orchestrator],
+    [ensureMounted, ensureSettings, getMeasuredWindowSize, orchestrator, ttsClient],
   );
 
   // Selection watcher on host document (uses window capture + pointerup so anti-copy/copy-enabler
@@ -547,6 +595,41 @@ export function App({
     void openAndTranslate(trigger.text, trigger.rect);
   }, [openAndTranslate, trigger]);
 
+  const handleSpeakRow = useCallback(
+    (targetKey: string, text: string, language: LanguageCode) => {
+      if (!isInstalledAudioLanguage(language, installedTtsRef.current)) return;
+      ttsClient.speak({
+        targetKey,
+        text,
+        language,
+        speed: settingsRef.current.ttsSpeed,
+      });
+    },
+    [ttsClient],
+  );
+
+  const triggerSpeechLanguage: LanguageCode | null = trigger
+    ? settings.sourceLanguage !== 'auto'
+      ? settings.sourceLanguage
+      : detectSpeechLanguageHeuristic(trigger.text)
+    : null;
+
+  const handleTriggerSpeak = useCallback(() => {
+    if (!trigger) return;
+    const currentSettings = settingsRef.current;
+    const language: LanguageCode =
+      currentSettings.sourceLanguage !== 'auto'
+        ? currentSettings.sourceLanguage
+        : detectSpeechLanguageHeuristic(trigger.text);
+    if (!isInstalledAudioLanguage(language, installedTtsRef.current)) return;
+    ttsClient.speak({
+      targetKey: 'selection',
+      text: trigger.text,
+      language,
+      speed: currentSettings.ttsSpeed,
+    });
+  }, [trigger, ttsClient]);
+
   const handleSwitchEngine = useCallback(() => {
     const currentEngine = sessionState?.activeEngine ?? settingsRef.current.engineMode;
     const nextEngine: EngineMode = currentEngine === 'chrome' ? 'local' : 'chrome';
@@ -651,6 +734,12 @@ export function App({
           position={trigger.position}
           iconUrl={iconUrl}
           onTrigger={handleTriggerClick}
+          onSpeak={
+            isInstalledAudioLanguage(triggerSpeechLanguage, installedTtsLanguages)
+              ? handleTriggerSpeak
+              : undefined
+          }
+          speakStatus={ttsState.targetKey === 'selection' ? ttsState.status : 'idle'}
         />
       )}
 
@@ -666,11 +755,14 @@ export function App({
           activeGroupId={activeGroupId}
           copiedRow={copiedRow}
           grammarCollapsed={grammarCollapsed}
+          ttsState={ttsState}
+          installedTtsLanguages={installedTtsLanguages}
           onClose={closeWindow}
           onStartDragPointer={handleStartDragPointer}
           onStartDragMouse={handleStartDragMouse}
           onSwitchEngine={handleSwitchEngine}
           onCopyRow={handleCopyRow}
+          onSpeakRow={handleSpeakRow}
           onHoverGroup={setActiveGroupId}
           onSelectPhrase={handleSelectPhrase}
           onClearSelection={handleClearSelection}

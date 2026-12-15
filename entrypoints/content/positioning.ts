@@ -24,6 +24,7 @@ export interface SelectionRect {
 
 export const VIEWPORT_MARGIN = 12;
 export const TRIGGER_SIZE = 32;
+export const TRIGGER_WIDTH = 68;
 export const TRIGGER_OFFSET = 8;
 export const DEFAULT_WINDOW_WIDTH = 440;
 export const DEFAULT_WINDOW_HEIGHT = 320;
@@ -70,9 +71,9 @@ export function computeTriggerPosition(
 ): ViewportPoint {
   if (!rect) {
     return clampPosition(
-      viewport.width - TRIGGER_SIZE - 24,
+      viewport.width - TRIGGER_WIDTH - 24,
       24,
-      TRIGGER_SIZE,
+      TRIGGER_WIDTH,
       TRIGGER_SIZE,
       viewport,
       VIEWPORT_MARGIN,
@@ -87,10 +88,10 @@ export function computeTriggerPosition(
   const y = fitsBelow ? preferredY : rect.top - TRIGGER_SIZE - TRIGGER_OFFSET;
 
   // If placing to the right overflows, align to the right edge of the selection.
-  const fitsRight = preferredX + TRIGGER_SIZE + VIEWPORT_MARGIN <= viewport.width;
-  const x = fitsRight ? preferredX : rect.right - TRIGGER_SIZE;
+  const fitsRight = preferredX + TRIGGER_WIDTH + VIEWPORT_MARGIN <= viewport.width;
+  const x = fitsRight ? preferredX : rect.right - TRIGGER_WIDTH;
 
-  return clampPosition(x, y, TRIGGER_SIZE, TRIGGER_SIZE, viewport, VIEWPORT_MARGIN);
+  return clampPosition(x, y, TRIGGER_WIDTH, TRIGGER_SIZE, viewport, VIEWPORT_MARGIN);
 }
 
 /**

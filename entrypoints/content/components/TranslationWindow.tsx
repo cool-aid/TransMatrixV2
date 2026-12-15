@@ -1,6 +1,13 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SUPPORTED_LANGUAGES } from '@/lib/constants';
+import {
+  type MeloLanguageCode,
+  type TtsPlaybackStatus,
+  type TtsState,
+  detectSpeechLanguageHeuristic,
+  isInstalledAudioLanguage,
+} from '@/lib/tts';
 import type {
   DownloadProgress,
   LanguageCode,
@@ -45,11 +52,14 @@ export interface TranslationWindowProps {
   activeGroupId: number | null;
   copiedRow: string | null;
   grammarCollapsed: boolean;
+  ttsState?: TtsState;
+  installedTtsLanguages?: readonly MeloLanguageCode[];
   onClose: () => void;
   onStartDragPointer: (event: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
   onStartDragMouse: (event: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
   onSwitchEngine: () => void;
   onCopyRow: (targetLanguage: LanguageCode, text: string) => void;
+  onSpeakRow?: (targetKey: string, text: string, language: LanguageCode) => void;
   onHoverGroup: (groupId: number | null) => void;
   onSelectPhrase?: (selection: SelectedPhraseInput) => void;
   onClearSelection?: () => void;
@@ -72,11 +82,14 @@ export function TranslationWindow({
   activeGroupId,
   copiedRow,
   grammarCollapsed,
+  ttsState,
+  installedTtsLanguages = [],
   onClose,
   onStartDragPointer,
   onStartDragMouse,
   onSwitchEngine,
   onCopyRow,
+  onSpeakRow,
   onHoverGroup,
   onSelectPhrase,
   onClearSelection,
@@ -146,6 +159,73 @@ export function TranslationWindow({
     }
     return 'Detecting…';
   })();
+
+  const getRowTtsStatus = (rowKey: string): TtsPlaybackStatus => {
+    if (!ttsState || ttsState.targetKey !== rowKey) {
+      return 'idle';
+    }
+    return ttsState.status;
+  };
+
+  const renderSpeakButton = (
+    rowKey: string,
+    labelName: string,
+    text: string,
+    language: LanguageCode,
+    disabled: boolean,
+  ) => {
+    if (!onSpeakRow || !isInstalledAudioLanguage(language, installedTtsLanguages)) return null;
+    const status = getRowTtsStatus(rowKey);
+    const isLoading = status === 'loading';
+    const isPlaying = status === 'playing';
+    const buttonText = isPlaying ? 'Stop' : isLoading ? 'Loading…' : 'Listen';
+    const ariaLabel = isPlaying
+      ? `Stop reading ${labelName}`
+      : isLoading
+        ? `Loading ${labelName} audio`
+        : `Listen to ${labelName}`;
+
+    return (
+      <button
+        type="button"
+        class={`tm-speak-btn${isPlaying ? ' is-playing' : ''}${isLoading ? ' is-loading' : ''}`}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-pressed={isPlaying || isLoading}
+        onClick={() => onSpeakRow(rowKey, text, language)}
+      >
+        {isPlaying ? (
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <rect x="5" y="5" width="14" height="14" rx="2" />
+          </svg>
+        ) : isLoading ? (
+          <span class="tm-pulse-dot" aria-hidden="true" />
+        ) : (
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+        )}
+        <span>{buttonText}</span>
+      </button>
+    );
+  };
 
   const renderRowContent = (row: TranslationRowState) => {
     if (row.status === 'error') {
@@ -266,17 +346,20 @@ export function TranslationWindow({
             !sessionState!.reasonerAvailable &&
             (sessionState!.rows.some((row) => row.status === 'done') ||
               sessionState!.detectedSourceLanguage !== null);
+          const showTtsErrorNotice =
+            Boolean(ttsState && ttsState.status === 'error' && ttsState.error);
           const hasNotices =
-            Boolean(sessionState) &&
-            (sessionState!.notices.length > 0 ||
-              sessionState!.needsUserActivation ||
-              showReasonerUnavailableNotice);
+            (Boolean(sessionState) &&
+              (sessionState!.notices.length > 0 ||
+                sessionState!.needsUserActivation ||
+                showReasonerUnavailableNotice)) ||
+            showTtsErrorNotice;
 
-          if (!hasNotices || !sessionState) return null;
+          if (!hasNotices) return null;
 
           return (
             <div class="tm-notices">
-              {sessionState.notices.map((notice, index) => (
+              {sessionState?.notices.map((notice, index) => (
                 <div key={index} class="tm-notice" role="status">
                   {notice}
                 </div>
@@ -287,7 +370,12 @@ export function TranslationWindow({
                   (Gemini Nano) or Local Mode.
                 </div>
               )}
-              {sessionState.needsUserActivation && onRetry && (
+              {showTtsErrorNotice && (
+                <div class="tm-notice" role="status">
+                  Audio playback error: {ttsState!.error}
+                </div>
+              )}
+              {sessionState?.needsUserActivation && onRetry && (
                 <div class="tm-activation-actions">
                   <button type="button" class="tm-retry-btn" onClick={onRetry}>
                     Download &amp; retry
@@ -329,14 +417,26 @@ export function TranslationWindow({
                   <span class="tm-row-badge">Original</span>
                   <span class="tm-row-lang-subtle">{sourceLanguageLabel}</span>
                 </div>
-                {sessionState.alignmentStatus === 'thinking' ? (
-                  <span class="tm-status-indicator" role="status" aria-live="polite">
-                    <span class="tm-pulse-dot" aria-hidden="true" />
-                    <span>Thinking…</span>
-                  </span>
-                ) : sessionState.alignmentStatus === 'loading' ? (
-                  <span class="tm-aligning-hint">Matching…</span>
-                ) : null}
+                <div class="tm-row-actions">
+                  {sessionState.alignmentStatus === 'thinking' ? (
+                    <span class="tm-status-indicator" role="status" aria-live="polite">
+                      <span class="tm-pulse-dot" aria-hidden="true" />
+                      <span>Thinking…</span>
+                    </span>
+                  ) : sessionState.alignmentStatus === 'loading' ? (
+                    <span class="tm-aligning-hint">Matching…</span>
+                  ) : null}
+                  {renderSpeakButton(
+                    'source',
+                    'original text',
+                    sessionState.sourceText,
+                    sessionState.detectedSourceLanguage ??
+                      (settings.sourceLanguage !== 'auto'
+                        ? settings.sourceLanguage
+                        : detectSpeechLanguageHeuristic(sessionState.sourceText)),
+                    sessionState.sourceText.trim().length === 0,
+                  )}
+                </div>
               </div>
               <div class="tm-row-text tm-source-text">
                 <AlignedText
@@ -375,15 +475,24 @@ export function TranslationWindow({
                 >
                   <div class="tm-row-header">
                     <span class="tm-row-lang">{langName}</span>
-                    <button
-                      type="button"
-                      class={`tm-copy-btn${isCopied ? ' is-copied' : ''}`}
-                      disabled={row.text.length === 0 || row.status === 'error'}
-                      onClick={() => onCopyRow(row.targetLanguage, row.text)}
-                      aria-label={`Copy ${langName} translation`}
-                    >
-                      {isCopied ? 'Copied' : 'Copy'}
-                    </button>
+                    <div class="tm-row-actions">
+                      {renderSpeakButton(
+                        row.targetLanguage,
+                        `${langName} translation`,
+                        row.text,
+                        row.targetLanguage,
+                        row.text.length === 0 || row.status === 'error',
+                      )}
+                      <button
+                        type="button"
+                        class={`tm-copy-btn${isCopied ? ' is-copied' : ''}`}
+                        disabled={row.text.length === 0 || row.status === 'error'}
+                        onClick={() => onCopyRow(row.targetLanguage, row.text)}
+                        aria-label={`Copy ${langName} translation`}
+                      >
+                        {isCopied ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
                   </div>
 
                   {renderRowContent(row)}

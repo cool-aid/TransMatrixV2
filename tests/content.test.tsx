@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { render as preactRender } from 'preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TranslationOrchestrator } from '@/lib/pipeline';
+import type { TtsClient, TtsSpeakRequest, TtsState } from '@/lib/tts';
 import type {
   AlignmentResult,
   GrammarExplanation,
@@ -1230,5 +1231,137 @@ describe('TransMatrix content UI', () => {
 
     unmount();
     expect(mock.disposeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Read aloud and Listen/Stop buttons ONLY for languages with installed MeloTTS packages', async () => {
+    setupChromeAndBrowserMocks({
+      initialSync: {
+        sourceLanguage: 'auto',
+        targetLanguages: ['ja', 'ko'],
+        ttsSpeed: 1.25,
+      },
+    });
+    // Mark only English and Japanese as installed (Korean is NOT installed)
+    (chrome.storage as unknown as Record<string, unknown>).local = {
+      get: vi.fn(async () => ({ tm_melo_installed_langs: ['en', 'ja'] })),
+      set: vi.fn(async () => undefined),
+    };
+    const mock = createMockOrchestrator();
+
+    let currentTtsState: TtsState = { targetKey: null, status: 'idle' };
+    const ttsListeners = new Set<(s: TtsState) => void>();
+    const speakSpy = vi.fn((req: TtsSpeakRequest) => {
+      currentTtsState = { targetKey: req.targetKey, status: 'playing' };
+      for (const listener of ttsListeners) listener(currentTtsState);
+    });
+    const stopSpy = vi.fn(() => {
+      currentTtsState = { targetKey: null, status: 'idle' };
+      for (const listener of ttsListeners) listener(currentTtsState);
+    });
+    const disposeTtsSpy = vi.fn();
+    const mockTtsClient = {
+      getState: () => currentTtsState,
+      subscribe: (fn: (s: TtsState) => void) => {
+        ttsListeners.add(fn);
+        return () => ttsListeners.delete(fn);
+      },
+      speak: speakSpy,
+      stop: stopSpy,
+      dispose: disposeTtsSpy,
+    } as unknown as TtsClient;
+
+    mock.translateSpy.mockImplementation(async (rawText, _settings, onUpdate) => {
+      onUpdate({
+        sessionId: 'tts-session',
+        sourceText: rawText,
+        wasTruncated: false,
+        originalLength: rawText.length,
+        detectedSourceLanguage: 'en',
+        activeEngine: 'chrome',
+        notices: [],
+        sourceGrammar: { status: 'idle' },
+        rows: [
+          { targetLanguage: 'ja', status: 'done', text: 'こんにちは' },
+          { targetLanguage: 'ko', status: 'done', text: '안녕하세요' },
+        ],
+        alignmentStatus: 'done',
+        alignment: null,
+        reasonerAvailable: false,
+        fromCache: false,
+      });
+    });
+
+    const hostText = document.createElement('p');
+    hostText.textContent = 'Hello MeloTTS';
+    document.body.appendChild(hostText);
+
+    const { unmount } = render(
+      <App orchestrator={mock.orchestrator} ttsClient={mockTtsClient} />,
+    );
+
+    // Select English text on host page -> FloatingTrigger shows Translate + Read aloud (since 'en' is installed)
+    const range = document.createRange();
+    range.selectNodeContents(hostText);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+
+    await act(async () => {
+      fireEvent.mouseUp(hostText, { clientX: 120, clientY: 80 });
+    });
+
+    const readAloudBtn = await screen.findByRole('button', { name: 'Read aloud' });
+    await act(async () => {
+      fireEvent.click(readAloudBtn);
+    });
+
+    expect(speakSpy).toHaveBeenCalledWith({
+      targetKey: 'selection',
+      text: 'Hello MeloTTS',
+      language: 'en',
+      speed: 1.25,
+    });
+    expect(await screen.findByRole('button', { name: 'Stop reading' })).toBeTruthy();
+
+    // Open translation window -> renders Listen buttons ONLY on en and ja rows (NOT on uninstalled ko)
+    const translateBtn = screen.getByRole('button', { name: 'Translate with TransMatrix' });
+    await act(async () => {
+      fireEvent.click(translateBtn);
+    });
+
+    const listenSourceBtn = await screen.findByRole('button', { name: 'Listen to original text' });
+    const listenJaBtn = await screen.findByRole('button', {
+      name: 'Listen to Japanese translation',
+    });
+    expect(screen.queryByRole('button', { name: 'Listen to Korean translation' })).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(listenSourceBtn);
+    });
+    expect(speakSpy).toHaveBeenLastCalledWith({
+      targetKey: 'source',
+      text: 'Hello MeloTTS',
+      language: 'en',
+      speed: 1.25,
+    });
+
+    await act(async () => {
+      fireEvent.click(listenJaBtn);
+    });
+    expect(speakSpy).toHaveBeenLastCalledWith({
+      targetKey: 'ja',
+      text: 'こんにちは',
+      language: 'ja',
+      speed: 1.25,
+    });
+
+    // Closing the window stops playback
+    stopSpy.mockClear();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(stopSpy).toHaveBeenCalled();
+
+    unmount();
+    expect(disposeTtsSpy).toHaveBeenCalledTimes(1);
+    hostText.remove();
   });
 });
