@@ -4,11 +4,13 @@ import {
   handleInstalled,
   handleRuntimeMessage,
   handleStreamPort,
+  handleTtsPort,
   resetBackgroundSessionCache,
+  resetTtsBackgroundState,
   setupBackground,
 } from '@/entrypoints/background';
 import { CONTEXT_MENU_ID, DEFAULT_SETTINGS } from '@/lib/constants';
-import { LOCAL_STREAM_PORT } from '@/lib/messaging/protocol';
+import { LOCAL_STREAM_PORT, TTS_PORT } from '@/lib/messaging/protocol';
 
 function createChromeMock(initialSyncStorage: Record<string, unknown> = {}) {
   const syncStore: Record<string, unknown> = { ...initialSyncStorage };
@@ -445,5 +447,75 @@ describe('background service worker', () => {
         grammarExplanations: {},
       },
     });
+  });
+
+  it('routes TTS_PORT speak/stop to the offscreen document and relays status updates', async () => {
+    resetTtsBackgroundState();
+    const { chromeMock } = createChromeMock();
+    const createDocument = vi.fn().mockResolvedValue(undefined);
+    const getContexts = vi.fn().mockResolvedValue([]);
+    const sendMessage = vi.fn().mockResolvedValue({ ok: true });
+    const getURL = vi.fn((p: string) => `chrome-extension://test-id/${p}`);
+
+    Object.assign(chromeMock, {
+      offscreen: { createDocument },
+      runtime: {
+        ...chromeMock.runtime,
+        getContexts,
+        sendMessage,
+        getURL,
+      },
+    });
+
+    const port = createPortMock(TTS_PORT);
+    handleTtsPort(port);
+
+    port.emitMessage({
+      type: 'speak',
+      requestId: 'tts-1',
+      text: 'Hello MeloTTS',
+      language: 'en',
+      speed: 1.0,
+    });
+
+    await vi.waitFor(() => {
+      expect(createDocument).toHaveBeenCalledTimes(1);
+      expect(sendMessage).toHaveBeenCalledWith({
+        type: 'OFFSCREEN_TTS_SPEAK',
+        target: 'offscreen',
+        requestId: 'tts-1',
+        text: 'Hello MeloTTS',
+        language: 'en',
+        speed: 1.0,
+      });
+    });
+
+    // Relay status update from offscreen back to the content-script port
+    handleRuntimeMessage(
+      {
+        type: 'OFFSCREEN_TTS_STATUS',
+        target: 'background',
+        requestId: 'tts-1',
+        status: 'playing',
+      },
+      {},
+      vi.fn(),
+    );
+
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: 'status',
+      requestId: 'tts-1',
+      status: 'playing',
+    });
+
+    // Port disconnect stops offscreen playback cleanly
+    port.emitDisconnect();
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: 'OFFSCREEN_TTS_STOP',
+      target: 'offscreen',
+      requestId: 'tts-1',
+    });
+
+    resetTtsBackgroundState();
   });
 });

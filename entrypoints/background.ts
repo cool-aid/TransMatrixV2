@@ -9,6 +9,7 @@ import {
 } from '@/lib/engines/local';
 import {
   LOCAL_STREAM_PORT,
+  TTS_PORT,
   type LocalListModelsResponse,
   type LocalStreamClientMessage,
   type LocalStreamServerMessage,
@@ -16,13 +17,123 @@ import {
   type RuntimeMessage,
   type SessionCacheGetResponse,
   type SessionCacheSetResponse,
+  type TtsPkgActionResponse,
+  type TtsPkgListResponse,
+  type TtsPortClientMessage,
+  type TtsPortServerMessage,
 } from '@/lib/messaging/protocol';
+import {
+  type MeloDownloadProgress,
+  type MeloLanguageCode,
+  loadInstalledTtsLanguages,
+  sanitizeInstalledMeloLanguages,
+  saveInstalledTtsLanguages,
+} from '@/lib/tts';
 
 const CONTEXT_MENU_TITLE = 'Translate with TransMatrix';
 const SESSION_CACHE_STORAGE_KEY = 'transmatrix_session_cache_v2';
+const OFFSCREEN_DOCUMENT_PATH = 'offscreen.html';
 
 const backgroundSessionCache = new SessionCache();
 let sessionCacheHydrationPromise: Promise<void> | null = null;
+let offscreenCreationPromise: Promise<void> | null = null;
+
+interface ActiveTtsSession {
+  requestId: string;
+  port: chrome.runtime.Port;
+  postStatus: (msg: TtsPortServerMessage) => void;
+}
+
+let activeTtsSession: ActiveTtsSession | null = null;
+const activePackageDownloads = new Map<MeloLanguageCode, MeloDownloadProgress>();
+
+/**
+ * Resets background TTS state (for tests).
+ */
+export function resetTtsBackgroundState(): void {
+  activeTtsSession = null;
+  offscreenCreationPromise = null;
+  activePackageDownloads.clear();
+}
+
+/**
+ * Ensures the singleton offscreen document for MeloTTS audio playback and package management exists.
+ * Serializes concurrent creation calls to prevent Chrome's single-offscreen-document error.
+ */
+export async function ensureOffscreenDocument(): Promise<void> {
+  if (!chrome.offscreen?.createDocument) {
+    throw new Error('Offscreen API is unavailable in this browser.');
+  }
+
+  const offscreenUrl = chrome.runtime.getURL(OFFSCREEN_DOCUMENT_PATH);
+
+  if (typeof chrome.runtime.getContexts === 'function') {
+    const existing = await chrome.runtime.getContexts({
+      contextTypes: ['OFFSCREEN_DOCUMENT' as chrome.runtime.ContextType],
+      documentUrls: [offscreenUrl],
+    });
+    if (existing.length > 0) {
+      return;
+    }
+  }
+
+  if (offscreenCreationPromise) {
+    return offscreenCreationPromise;
+  }
+
+  offscreenCreationPromise = (async () => {
+    try {
+      await chrome.offscreen.createDocument({
+        url: OFFSCREEN_DOCUMENT_PATH,
+        reasons: ['AUDIO_PLAYBACK' as chrome.offscreen.Reason],
+        justification: 'Run MeloTTS text-to-speech synthesis, audio playback, and language package storage.',
+      });
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      // Ignore harmless race if an offscreen document already exists.
+      if (!/only a single offscreen document/i.test(msg)) {
+        throw err;
+      }
+    } finally {
+      offscreenCreationPromise = null;
+    }
+  })();
+
+  return offscreenCreationPromise;
+}
+
+const OFFSCREEN_READY_MAX_ATTEMPTS = 40;
+const OFFSCREEN_READY_DELAY_MS = 50;
+
+/**
+ * Ensures the offscreen document is created AND its module script has registered
+ * its `chrome.runtime.onMessage` listener, then delivers `message` and returns its response.
+ * Prevents the MV3 race where `createDocument()` resolves before `<script type="module">` runs.
+ */
+async function sendToOffscreen<T extends { ok?: boolean }>(message: RuntimeMessage): Promise<T> {
+  await ensureOffscreenDocument();
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < OFFSCREEN_READY_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      const response = (await chrome.runtime.sendMessage(message)) as T | undefined;
+      if (response && typeof response === 'object' && 'ok' in response) {
+        return response;
+      }
+      lastError = new Error('Offscreen audio engine did not acknowledge the message.');
+    } catch (err) {
+      lastError = err;
+    }
+
+    if (attempt < OFFSCREEN_READY_MAX_ATTEMPTS - 1) {
+      await new Promise((resolve) => setTimeout(resolve, OFFSCREEN_READY_DELAY_MS));
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Offscreen audio engine failed to initialize.');
+}
 
 /**
  * Clears the background in-memory session cache and resets hydration state (for tests).
@@ -206,6 +317,129 @@ export function handleRuntimeMessage(
       return true;
     }
 
+    case 'OFFSCREEN_TTS_STATUS': {
+      if (msg.target === 'background' && activeTtsSession?.requestId === msg.requestId) {
+        activeTtsSession.postStatus({
+          type: 'status',
+          requestId: msg.requestId,
+          status: msg.status,
+          ...(msg.error ? { error: msg.error } : {}),
+        });
+        if (msg.status === 'idle' || msg.status === 'error') {
+          activeTtsSession = null;
+        }
+      }
+      return false;
+    }
+
+    case 'TTS_PKG_PROGRESS': {
+      const { progress, installed } = msg;
+      if (
+        progress.phase === 'installed' ||
+        progress.phase === 'cancelled' ||
+        progress.phase === 'error'
+      ) {
+        activePackageDownloads.delete(progress.code);
+      } else {
+        activePackageDownloads.set(progress.code, progress);
+      }
+      if (installed) {
+        void saveInstalledTtsLanguages(installed).catch(() => undefined);
+      }
+      return false;
+    }
+
+    case 'TTS_PKG_LIST': {
+      void (async (): Promise<TtsPkgListResponse> => {
+        try {
+          const stored = await loadInstalledTtsLanguages();
+          const downloads: Partial<Record<MeloLanguageCode, MeloDownloadProgress>> = {};
+          for (const [lang, prog] of activePackageDownloads.entries()) {
+            downloads[lang] = prog;
+          }
+          return { ok: true, installed: stored, downloads };
+        } catch (err) {
+          return { ok: false, error: getErrorMessage(err) };
+        }
+      })().then(sendResponse);
+      return true;
+    }
+
+    case 'TTS_PKG_INSTALL': {
+      const { language } = msg;
+      void (async (): Promise<TtsPkgActionResponse> => {
+        try {
+          activePackageDownloads.set(language, {
+            code: language,
+            phase: 'downloading',
+            loaded: 0,
+            total: 0,
+            ratio: 0,
+          });
+          const response = await sendToOffscreen<{ ok?: boolean; error?: string }>({
+            type: 'OFFSCREEN_TTS_PKG_INSTALL',
+            target: 'offscreen',
+            language,
+          });
+          if (response.ok === false) {
+            activePackageDownloads.delete(language);
+            return { ok: false, error: response.error ?? 'Failed to start package download.' };
+          }
+          return { ok: true };
+        } catch (err) {
+          activePackageDownloads.delete(language);
+          return { ok: false, error: getErrorMessage(err) };
+        }
+      })().then(sendResponse);
+      return true;
+    }
+
+    case 'TTS_PKG_CANCEL': {
+      const { language } = msg;
+      activePackageDownloads.delete(language);
+      void (async (): Promise<TtsPkgActionResponse> => {
+        try {
+          await chrome.runtime.sendMessage({
+            type: 'OFFSCREEN_TTS_PKG_CANCEL',
+            target: 'offscreen',
+            language,
+          } satisfies RuntimeMessage);
+          return { ok: true };
+        } catch {
+          return { ok: true };
+        }
+      })().then(sendResponse);
+      return true;
+    }
+
+    case 'TTS_PKG_REMOVE': {
+      const { language } = msg;
+      activePackageDownloads.delete(language);
+      void (async (): Promise<TtsPkgActionResponse> => {
+        try {
+          const response = await sendToOffscreen<{
+            ok?: boolean;
+            installed?: unknown;
+            error?: string;
+          }>({
+            type: 'OFFSCREEN_TTS_PKG_REMOVE',
+            target: 'offscreen',
+            language,
+          });
+
+          if (response.ok === false) {
+            return { ok: false, error: response.error ?? 'Failed to remove language package.' };
+          }
+          const installed = sanitizeInstalledMeloLanguages(response.installed);
+          await saveInstalledTtsLanguages(installed);
+          return { ok: true, installed };
+        } catch (err) {
+          return { ok: false, error: getErrorMessage(err) };
+        }
+      })().then(sendResponse);
+      return true;
+    }
+
     default:
       return false;
   }
@@ -298,6 +532,125 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
 }
 
 /**
+ * Handles `TTS_PORT` connections from content scripts, coordinating the singleton
+ * offscreen MeloTTS document so only one utterance plays across all tabs.
+ */
+export function handleTtsPort(port: chrome.runtime.Port): void {
+  if (port.name !== TTS_PORT) return;
+
+  let disconnected = false;
+
+  const safePost = (msg: TtsPortServerMessage): void => {
+    if (disconnected) return;
+    try {
+      port.postMessage(msg);
+    } catch {
+      disconnected = true;
+    }
+  };
+
+  const sendStopToOffscreen = (requestId?: string): void => {
+    const stopMessage: RuntimeMessage = {
+      type: 'OFFSCREEN_TTS_STOP',
+      target: 'offscreen',
+      ...(requestId ? { requestId } : {}),
+    };
+    try {
+      void Promise.resolve(chrome.runtime.sendMessage(stopMessage)).catch(() => undefined);
+    } catch {
+      // Ignore if offscreen document is not open.
+    }
+  };
+
+  const onMessage = (rawMsg: unknown): void => {
+    if (!rawMsg || typeof rawMsg !== 'object' || !('type' in rawMsg)) return;
+    const msg = rawMsg as TtsPortClientMessage;
+
+    if (msg.type === 'stop') {
+      if (
+        activeTtsSession &&
+        activeTtsSession.port === port &&
+        (!msg.requestId || activeTtsSession.requestId === msg.requestId)
+      ) {
+        const stoppedId = activeTtsSession.requestId;
+        activeTtsSession = null;
+        sendStopToOffscreen(stoppedId);
+      }
+      return;
+    }
+
+    if (msg.type === 'speak') {
+      const { requestId, text, language, speed } = msg;
+
+      if (activeTtsSession && activeTtsSession.requestId !== requestId) {
+        const previous = activeTtsSession;
+        activeTtsSession = null;
+        previous.postStatus({
+          type: 'status',
+          requestId: previous.requestId,
+          status: 'idle',
+        });
+      }
+
+      const session: ActiveTtsSession = {
+        requestId,
+        port,
+        postStatus: safePost,
+      };
+      activeTtsSession = session;
+
+      void (async () => {
+        try {
+          if (disconnected || activeTtsSession !== session) {
+            return;
+          }
+          const speakMessage: RuntimeMessage = {
+            type: 'OFFSCREEN_TTS_SPEAK',
+            target: 'offscreen',
+            requestId,
+            text,
+            language,
+            speed,
+          };
+          const response = await sendToOffscreen<{ ok?: boolean; error?: string }>(speakMessage);
+          if (response.ok === false && activeTtsSession === session) {
+            activeTtsSession = null;
+            safePost({
+              type: 'status',
+              requestId,
+              status: 'error',
+              error: response.error ?? 'Audio synthesis failed.',
+            });
+          }
+        } catch (err) {
+          if (activeTtsSession === session) {
+            activeTtsSession = null;
+            safePost({
+              type: 'status',
+              requestId,
+              status: 'error',
+              error: getErrorMessage(err),
+            });
+          }
+        }
+      })();
+    }
+  };
+
+  const onDisconnect = (): void => {
+    disconnected = true;
+    if (activeTtsSession?.port === port) {
+      const stoppedId = activeTtsSession.requestId;
+      activeTtsSession = null;
+      sendStopToOffscreen(stoppedId);
+    }
+  };
+
+  port.onMessage.addListener(onMessage);
+  port.onDisconnect.addListener(onDisconnect);
+}
+
+/**
  * Registers all background service worker event listeners.
  */
 export function setupBackground(): void {
@@ -311,7 +664,10 @@ export function setupBackground(): void {
 
   chrome.contextMenus.onClicked.addListener(handleContextMenuClick);
   chrome.runtime.onMessage.addListener(handleRuntimeMessage);
-  chrome.runtime.onConnect.addListener(handleStreamPort);
+  chrome.runtime.onConnect.addListener((port) => {
+    handleStreamPort(port);
+    handleTtsPort(port);
+  });
 }
 
 export default defineBackground(() => {
