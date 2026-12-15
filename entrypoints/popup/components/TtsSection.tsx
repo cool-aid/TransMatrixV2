@@ -98,12 +98,20 @@ export function TtsSection({ ttsSpeed, onChangeSpeed }: TtsSectionProps) {
       }
     };
 
-    chrome.runtime?.onMessage?.addListener(handleRuntimeMessage);
+    try {
+      chrome.runtime?.onMessage?.addListener(handleRuntimeMessage);
+    } catch {
+      // Ignore outside extension context or if invalidated.
+    }
 
     return () => {
       mountedRef.current = false;
       unsubscribeStorage();
-      chrome.runtime?.onMessage?.removeListener(handleRuntimeMessage);
+      try {
+        chrome.runtime?.onMessage?.removeListener(handleRuntimeMessage);
+      } catch {
+        // Ignore Extension context invalidated errors during teardown/reload.
+      }
     };
   }, []);
 

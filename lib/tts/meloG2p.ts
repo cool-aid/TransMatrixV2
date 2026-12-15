@@ -1,5 +1,5 @@
-import kuromoji, { type IpadicFeatures, type Tokenizer } from 'kuromoji';
 import { pinyin } from 'pinyin-pro';
+import { getKuromojiTokenizer } from '../furigana/tokenizer';
 import type { MeloLanguageCode } from './languages';
 import type { MeloModelMetadata } from './packageStore';
 
@@ -386,35 +386,6 @@ function g2pChinese(
 }
 
 // --- Japanese (JA) G2P using Kuromoji + MeloTTS kata2phoneme ---
-
-let kuromojiPromise: Promise<Tokenizer<IpadicFeatures>> | null = null;
-
-function resolveKuromojiDicPath(): string {
-  if (typeof chrome !== 'undefined' && typeof chrome.runtime?.getURL === 'function') {
-    return chrome.runtime.getURL('kuromoji-dict/');
-  }
-  return 'node_modules/kuromoji/dict/';
-}
-
-async function getKuromojiTokenizer(): Promise<Tokenizer<IpadicFeatures> | null> {
-  if (!kuromojiPromise) {
-    kuromojiPromise = new Promise<Tokenizer<IpadicFeatures>>((resolve, reject) => {
-      kuromoji.builder({ dicPath: resolveKuromojiDicPath() }).build((err, tokenizer) => {
-        if (err || !tokenizer) {
-          kuromojiPromise = null;
-          reject(err ?? new Error('Failed to initialize kuromoji tokenizer.'));
-          return;
-        }
-        resolve(tokenizer);
-      });
-    });
-  }
-  try {
-    return await kuromojiPromise;
-  } catch {
-    return null;
-  }
-}
 
 function hiraganaToKatakana(text: string): string {
   return text.replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));

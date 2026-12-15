@@ -107,7 +107,11 @@ export function subscribeSettings(onChange: (settings: Settings) => void): () =>
 
   return () => {
     active = false;
-    chrome.storage.onChanged.removeListener(listener);
+    try {
+      chrome.storage?.onChanged?.removeListener?.(listener);
+    } catch {
+      // Ignore Extension context invalidated errors during teardown/reload.
+    }
   };
 }
 

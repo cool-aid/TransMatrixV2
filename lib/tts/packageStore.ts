@@ -288,7 +288,13 @@ export async function saveInstalledTtsLanguages(codes: readonly MeloLanguageCode
 export function subscribeInstalledTtsLanguages(
   onChange: (languages: MeloLanguageCode[]) => void,
 ): () => void {
-  if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) {
+  let onChanged: typeof chrome.storage.onChanged | undefined;
+  try {
+    onChanged = typeof chrome !== 'undefined' ? chrome.storage?.onChanged : undefined;
+    if (!onChanged?.addListener) {
+      return () => {};
+    }
+  } catch {
     return () => {};
   }
 
@@ -303,8 +309,16 @@ export function subscribeInstalledTtsLanguages(
     onChange(next);
   };
 
-  chrome.storage.onChanged.addListener(listener);
+  try {
+    onChanged.addListener(listener);
+  } catch {
+    return () => {};
+  }
   return () => {
-    chrome.storage.onChanged.removeListener(listener);
+    try {
+      chrome.storage?.onChanged?.removeListener?.(listener);
+    } catch {
+      // Ignore Extension context invalidated errors during teardown/reload.
+    }
   };
 }

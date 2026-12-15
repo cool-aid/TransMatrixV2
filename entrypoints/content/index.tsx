@@ -2,11 +2,11 @@ import { render } from 'preact';
 import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { App } from './App';
-import './style.css';
+import styleCss from './style.css?inline';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
-  cssInjectionMode: 'ui',
+  cssInjectionMode: 'manual',
   async main(ctx) {
     let reattachNow: (() => void) | null = null;
 
@@ -15,6 +15,7 @@ export default defineContentScript({
       position: 'overlay',
       anchor: 'body',
       zIndex: 2147483647,
+      css: styleCss.replaceAll(':root', ':host'),
       onMount(container, _shadow, shadowHost) {
         const wrapper = document.createElement('div');
         container.append(wrapper);
@@ -46,6 +47,10 @@ export default defineContentScript({
         target.append(ui.shadowHost);
       }
     };
+
+    if (ctx.isInvalid) {
+      return;
+    }
 
     ui.mount();
 

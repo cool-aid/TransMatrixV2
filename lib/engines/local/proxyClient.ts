@@ -105,8 +105,16 @@ export function streamChatCompletionViaBackground(
     let settled = false;
 
     const cleanup = (): void => {
-      port.onMessage.removeListener(onMessage);
-      port.onDisconnect.removeListener(onDisconnect);
+      try {
+        port.onMessage.removeListener(onMessage);
+      } catch {
+        // Ignore Extension context invalidated errors during teardown.
+      }
+      try {
+        port.onDisconnect.removeListener(onDisconnect);
+      } catch {
+        // Ignore Extension context invalidated errors during teardown.
+      }
       signal?.removeEventListener('abort', onAbort);
       try {
         port.disconnect();
@@ -144,7 +152,13 @@ export function streamChatCompletionViaBackground(
     const onDisconnect = (): void => {
       if (settled) return;
       settled = true;
-      const errMsg = chrome.runtime.lastError?.message ?? 'Background stream port disconnected.';
+      let lastErrorMessage: string | undefined;
+      try {
+        lastErrorMessage = chrome.runtime?.lastError?.message;
+      } catch {
+        // Ignore Extension context invalidated errors.
+      }
+      const errMsg = lastErrorMessage ?? 'Background stream port disconnected.';
       cleanup();
       callbacks.onError?.(errMsg);
       reject(new Error(errMsg));
