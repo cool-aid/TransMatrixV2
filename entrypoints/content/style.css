@@ -487,6 +487,30 @@
   word-break: break-word;
 }
 
+.tm-row-text:has(.tm-ruby),
+.tm-has-furigana {
+  line-height: 2.15;
+}
+
+.tm-ruby {
+  ruby-position: over;
+  ruby-align: space-around;
+}
+
+.tm-rt {
+  font-size: 0.62em;
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--tm-text-muted);
+  user-select: none;
+  -webkit-user-select: none;
+  letter-spacing: 0.02em;
+}
+
+.tm-aligned-phrase.is-highlighted .tm-rt {
+  color: var(--tm-text-secondary);
+}
+
 .tm-source-text {
   font-size: 13.5px;
   color: var(--tm-text-secondary);

@@ -1364,4 +1364,31 @@ describe('TransMatrix content UI', () => {
     expect(disposeTtsSpy).toHaveBeenCalledTimes(1);
     hostText.remove();
   });
+
+  it('unmounts cleanly without throwing when extension context is invalidated', () => {
+    setupChromeAndBrowserMocks();
+    const mock = createMockOrchestrator((rawText) => buildSessionState({ sourceText: rawText }));
+    const { unmount } = render(<App orchestrator={mock.orchestrator} />);
+
+    // Simulate Chrome invalidating the extension context (e.g. during WXT dev reload),
+    // where reading `chrome.runtime.onMessage` or `chrome.storage.onChanged` throws.
+    Object.defineProperty(globalThis.chrome.runtime, 'onMessage', {
+      configurable: true,
+      get() {
+        throw new Error(
+          "Failed to read the 'onMessage' property from 'Object': Extension context invalidated.",
+        );
+      },
+    });
+    Object.defineProperty(globalThis.chrome.storage, 'onChanged', {
+      configurable: true,
+      get() {
+        throw new Error(
+          "Failed to read the 'onChanged' property from 'Object': Extension context invalidated.",
+        );
+      },
+    });
+
+    expect(() => unmount()).not.toThrow();
+  });
 });

@@ -10,6 +10,7 @@ import {
 import {
   LOCAL_STREAM_PORT,
   TTS_PORT,
+  type JaFuriganaResponse,
   type LocalListModelsResponse,
   type LocalStreamClientMessage,
   type LocalStreamServerMessage,
@@ -433,6 +434,29 @@ export function handleRuntimeMessage(
           const installed = sanitizeInstalledMeloLanguages(response.installed);
           await saveInstalledTtsLanguages(installed);
           return { ok: true, installed };
+        } catch (err) {
+          return { ok: false, error: getErrorMessage(err) };
+        }
+      })().then(sendResponse);
+      return true;
+    }
+
+    case 'JA_FURIGANA': {
+      const { text } = msg;
+      void (async (): Promise<JaFuriganaResponse> => {
+        try {
+          if (typeof text !== 'string' || text.length === 0) {
+            return { ok: true, segments: [] };
+          }
+          const response = await sendToOffscreen<JaFuriganaResponse>({
+            type: 'OFFSCREEN_JA_FURIGANA',
+            target: 'offscreen',
+            text,
+          });
+          if (!response.ok) {
+            return { ok: false, error: response.error ?? 'Failed to generate Japanese furigana.' };
+          }
+          return { ok: true, segments: response.segments };
         } catch (err) {
           return { ok: false, error: getErrorMessage(err) };
         }

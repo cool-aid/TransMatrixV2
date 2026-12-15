@@ -264,6 +264,7 @@ export function TranslationWindow({
       <div class="tm-row-text">
         <AlignedText
           rowKey={row.targetLanguage}
+          language={row.targetLanguage}
           text={row.text}
           alignment={sessionState?.alignment?.rows[row.targetLanguage]}
           activeGroupId={activeGroupId}
@@ -441,6 +442,12 @@ export function TranslationWindow({
               <div class="tm-row-text tm-source-text">
                 <AlignedText
                   rowKey="source"
+                  language={
+                    sessionState.detectedSourceLanguage ??
+                    (settings.sourceLanguage !== 'auto'
+                      ? settings.sourceLanguage
+                      : detectSpeechLanguageHeuristic(sessionState.sourceText))
+                  }
                   text={sessionState.sourceText}
                   alignment={sessionState.alignment?.rows['source']}
                   activeGroupId={activeGroupId}

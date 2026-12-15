@@ -414,7 +414,13 @@ export function App({
 
   // Context menu runtime message listener (`TRANSLATE_SELECTION`).
   useEffect(() => {
-    if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage?.addListener) {
+    let onMessage: typeof chrome.runtime.onMessage | undefined;
+    try {
+      onMessage = typeof chrome !== 'undefined' ? chrome.runtime?.onMessage : undefined;
+      if (!onMessage?.addListener) {
+        return;
+      }
+    } catch {
       return;
     }
 
@@ -432,9 +438,18 @@ export function App({
       }
     };
 
-    chrome.runtime.onMessage.addListener(handleRuntimeMessage);
+    try {
+      onMessage.addListener(handleRuntimeMessage);
+    } catch {
+      return;
+    }
+
     return () => {
-      chrome.runtime.onMessage?.removeListener?.(handleRuntimeMessage);
+      try {
+        chrome.runtime?.onMessage?.removeListener?.(handleRuntimeMessage);
+      } catch {
+        // Ignore Extension context invalidated errors when unmounting on extension reload.
+      }
     };
   }, [getEffectiveShadowHost, openAndTranslate]);
 

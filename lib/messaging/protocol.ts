@@ -1,4 +1,5 @@
 import type { SessionCacheEntry, SessionCacheEntryInput } from '../cache';
+import type { FuriganaSegment } from '../furigana/types';
 import type { MeloLanguageCode } from '../tts/languages';
 import type { MeloDownloadProgress } from '../tts/packageStore';
 import type { ConnectionTestResult, LocalModelInfo } from '../types';
@@ -116,6 +117,15 @@ export type RuntimeMessage =
       type: 'TTS_PKG_PROGRESS';
       progress: MeloDownloadProgress;
       installed?: MeloLanguageCode[];
+    }
+  | {
+      type: 'JA_FURIGANA';
+      text: string;
+    }
+  | {
+      type: 'OFFSCREEN_JA_FURIGANA';
+      target: 'offscreen';
+      text: string;
     };
 
 export type LocalListModelsResponse =
@@ -142,6 +152,10 @@ export type TtsPkgListResponse =
 
 export type TtsPkgActionResponse =
   | { ok: true; installed?: MeloLanguageCode[] }
+  | { ok: false; error: string };
+
+export type JaFuriganaResponse =
+  | { ok: true; segments: FuriganaSegment[] }
   | { ok: false; error: string };
 
 export type LocalStreamClientMessage =

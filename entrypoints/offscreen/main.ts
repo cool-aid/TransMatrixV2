@@ -1,3 +1,4 @@
+import { annotateJapaneseFurigana } from '@/lib/furigana/furigana';
 import type { RuntimeMessage } from '@/lib/messaging/protocol';
 import type { MeloLanguageCode } from '@/lib/tts/languages';
 import { MeloOffscreenEngine } from '@/lib/tts/meloEngine';
@@ -185,6 +186,19 @@ chrome.runtime.onMessage.addListener((rawMessage: unknown, _sender, sendResponse
         });
       }
     })();
+    return true;
+  }
+
+  if (msg.type === 'OFFSCREEN_JA_FURIGANA') {
+    const text = typeof msg.text === 'string' ? msg.text : '';
+    void annotateJapaneseFurigana(text)
+      .then((segments) => sendResponse({ ok: true, segments }))
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
     return true;
   }
 
