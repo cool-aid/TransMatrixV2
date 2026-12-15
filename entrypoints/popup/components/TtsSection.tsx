@@ -205,17 +205,19 @@ export function TtsSection({
     : '0%';
 
   return (
-    <section class="card" aria-labelledby="tts-heading">
+    <section class="settings-section" aria-labelledby="tts-heading">
       <div class="section-header">
         <h2 id="tts-heading" class="section-title">
-          Read aloud (Supertonic 3)
+          Read aloud
         </h2>
-        <span class="section-meta">{installed ? 'Installed' : 'Not installed'}</span>
+        <span class={`section-status${installed ? ' is-installed' : ''}`}>
+          {installed ? 'Model ready' : 'Not installed'}
+        </span>
       </div>
 
       <p class="field-hint">
-        Install the on-device Supertonic 3 multilingual model to enable audio playback for{' '}
-        {SUPPORTED_LANGUAGE_NAMES}. Chinese uses Chrome&apos;s built-in TTS engine.
+        On-device Supertonic 3 audio for {SUPPORTED_LANGUAGE_NAMES}. Chinese uses Chrome&apos;s
+        built-in speech engine.
       </p>
 
       {errorMessage && (
@@ -224,50 +226,51 @@ export function TtsSection({
         </p>
       )}
 
-      <div class="field-group is-spaced">
-        <label class="field-label" htmlFor="tts-voice">
-          Voice
-        </label>
-        <select
-          id="tts-voice"
-          class="select-input"
-          value={ttsVoice}
-          onChange={handleVoiceChange}
-        >
-          {SUPERTONIC_VOICES.map((voice) => (
-            <option key={voice.id} value={voice.id}>
-              {voice.label}
-            </option>
-          ))}
-        </select>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label class="field-label" htmlFor="tts-voice">
+            Voice
+          </label>
+          <select
+            id="tts-voice"
+            class="select-input"
+            value={ttsVoice}
+            onChange={handleVoiceChange}
+          >
+            {SUPERTONIC_VOICES.map((voice) => (
+              <option key={voice.id} value={voice.id}>
+                {voice.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" htmlFor="tts-speed">
+            Reading speed
+          </label>
+          <select
+            id="tts-speed"
+            class="select-input"
+            value={String(ttsSpeed)}
+            onChange={handleSpeedChange}
+          >
+            {TTS_SPEED_OPTIONS.map((opt) => (
+              <option key={opt.value} value={String(opt.value)}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      <div class="field-group is-spaced">
-        <label class="field-label" htmlFor="tts-speed">
-          Reading speed
-        </label>
-        <select
-          id="tts-speed"
-          class="select-input"
-          value={String(ttsSpeed)}
-          onChange={handleSpeedChange}
-        >
-          {TTS_SPEED_OPTIONS.map((opt) => (
-            <option key={opt.value} value={String(opt.value)}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div class="field-group is-spaced">
+      <div class="field-group">
         <span class="field-label">Voice model</span>
         <div class="tts-pkg-row">
           <div class="tts-pkg-info">
             <div class="tts-pkg-title-row">
               <span class="tts-pkg-name">Supertonic 3 Multilingual</span>
               <span class="tts-pkg-size">~{SUPERTONIC_APPROX_SIZE_MB} MB</span>
-              {installed && !download && <span class="tts-pkg-badge">Installed</span>}
             </div>
 
             {download && (
@@ -329,7 +332,7 @@ export function TtsSection({
             ) : (
               <button
                 type="button"
-                class="secondary-btn is-compact"
+                class="primary-btn is-compact"
                 onClick={() => void handleInstall()}
                 aria-label="Install Supertonic 3 model"
               >

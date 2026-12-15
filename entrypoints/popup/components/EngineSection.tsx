@@ -27,10 +27,12 @@ export function EngineSection({
   onSelectModel,
 }: EngineSectionProps) {
   return (
-    <section class="card" aria-labelledby="engine-heading">
-      <h2 id="engine-heading" class="section-title">
-        Translation Engine
-      </h2>
+    <section class="settings-section" aria-labelledby="engine-heading">
+      <div class="section-header">
+        <h2 id="engine-heading" class="section-title">
+          Translation engine
+        </h2>
+      </div>
 
       <div class="segmented-control" role="radiogroup" aria-labelledby="engine-heading">
         {ENGINE_OPTIONS.map((option) => {

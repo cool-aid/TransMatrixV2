@@ -151,15 +151,16 @@ describe('TransMatrix popup UI', () => {
       within(targetGroup).getByRole('button', { name: /Japanese/i }).getAttribute('aria-pressed'),
     ).toBe('false');
 
-    expect(
-      screen.getByRole('radio', { name: 'Chrome Built-in' }).getAttribute('aria-checked'),
-    ).toBe('true');
-
     const grammarSwitch = screen.getByRole('switch', { name: /Grammar explanations/i });
     expect(grammarSwitch.getAttribute('aria-checked')).toBe('true');
 
     const grammarLangSelect = screen.getByLabelText('Explanation language') as HTMLSelectElement;
     expect(grammarLangSelect.value).toBe('es');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Engine' }));
+    expect(
+      screen.getByRole('radio', { name: 'Chrome Built-in' }).getAttribute('aria-checked'),
+    ).toBe('true');
   });
 
   it('persists source language changes immediately and enforces 1-to-3 target language bounds', async () => {
@@ -223,6 +224,7 @@ describe('TransMatrix popup UI', () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
     const localRadio = await screen.findByRole('radio', { name: 'Local Mode (LM Studio)' });
     fireEvent.click(localRadio);
 
@@ -266,6 +268,7 @@ describe('TransMatrix popup UI', () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
     const urlInput = (await screen.findByLabelText('Local Server URL')) as HTMLInputElement;
     await waitFor(() => {
       expect(spies.sendMessage).toHaveBeenCalledWith({
@@ -335,6 +338,7 @@ describe('TransMatrix popup UI', () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
     const testBtn = await screen.findByRole('button', { name: 'Test connection' });
     fireEvent.click(testBtn);
 
@@ -394,6 +398,7 @@ describe('TransMatrix popup UI', () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
     expect(await screen.findByText('Connection refused')).toBeTruthy();
 
     // Now server responds with empty models list on Refresh
@@ -414,6 +419,7 @@ describe('TransMatrix popup UI', () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
     await screen.findByLabelText('Local Server URL');
     expect(screen.queryByText('Qwen Thinking Mode')).toBeNull();
   });
@@ -525,6 +531,7 @@ describe('TransMatrix popup UI', () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Audio' }));
     const speedSelect = (await screen.findByLabelText('Reading speed')) as HTMLSelectElement;
     expect(speedSelect.value).toBe('1');
 

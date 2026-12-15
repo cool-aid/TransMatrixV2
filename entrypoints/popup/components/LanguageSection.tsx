@@ -50,10 +50,12 @@ export function LanguageSection({
   const atMax = targetLanguages.length >= MAX_TARGET_LANGUAGES;
 
   return (
-    <section class="card" aria-labelledby="languages-heading">
-      <h2 id="languages-heading" class="section-title">
-        Languages
-      </h2>
+    <section class="settings-section" aria-labelledby="languages-heading">
+      <div class="section-header">
+        <h2 id="languages-heading" class="section-title">
+          Languages
+        </h2>
+      </div>
 
       <div class="field-group">
         <label class="field-label" htmlFor="source-language">
@@ -79,13 +81,13 @@ export function LanguageSection({
           <span id="target-languages-label" class="field-label">
             Target languages
           </span>
-          <span class="count-badge" aria-label={`${targetLanguages.length} of ${MAX_TARGET_LANGUAGES} selected`}>
-            {targetLanguages.length} / {MAX_TARGET_LANGUAGES}
+          <span class="count-meta" aria-label={`${targetLanguages.length} of ${MAX_TARGET_LANGUAGES} selected`}>
+            {targetLanguages.length} / {MAX_TARGET_LANGUAGES} selected
           </span>
         </div>
 
         <div
-          class="pill-grid"
+          class="lang-grid"
           role="group"
           aria-labelledby="target-languages-label"
           aria-describedby={targetFeedback ? 'target-languages-feedback' : undefined}
@@ -98,14 +100,24 @@ export function LanguageSection({
               <button
                 key={lang.code}
                 type="button"
-                class={`lang-pill${selected ? ' is-selected' : ''}${muted ? ' is-capped' : ''}`}
+                class={`lang-tile${selected ? ' is-selected' : ''}${muted ? ' is-capped' : ''}`}
                 aria-pressed={selected}
                 onClick={() => handleToggleTarget(lang.code)}
               >
-                <span class="lang-pill-check" aria-hidden="true">
-                  {selected ? '✓' : '+'}
+                <span class="lang-tile-name">{lang.name}</span>
+                <span class="lang-tile-mark" aria-hidden="true">
+                  {selected && (
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                      <path
+                        d="M2.5 6.75L5.25 9.5L10.5 3.75"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  )}
                 </span>
-                <span>{lang.name}</span>
               </button>
             );
           })}

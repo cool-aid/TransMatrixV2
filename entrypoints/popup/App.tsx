@@ -7,6 +7,13 @@ import { LanguageSection } from './components/LanguageSection';
 import { TtsSection } from './components/TtsSection';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+type PopupTab = 'translation' | 'engine' | 'audio';
+
+const POPUP_TABS: ReadonlyArray<{ id: PopupTab; label: string }> = [
+  { id: 'translation', label: 'Translation' },
+  { id: 'engine', label: 'Engine' },
+  { id: 'audio', label: 'Audio' },
+];
 
 /**
  * Root TransMatrix extension popup component managing settings hydration,
@@ -16,6 +23,7 @@ export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [activeTab, setActiveTab] = useState<PopupTab>('translation');
 
   const mountedRef = useRef(true);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,40 +116,82 @@ export function App() {
       });
   }, []);
 
+  const handleTabKeyDown = useCallback((event: KeyboardEvent, currentIndex: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % POPUP_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + POPUP_TABS.length) % POPUP_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = POPUP_TABS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      const nextTab = POPUP_TABS[nextIndex];
+      if (!nextTab) return;
+      event.preventDefault();
+      setActiveTab(nextTab.id);
+      document.getElementById(`tab-${nextTab.id}`)?.focus();
+    }
+  }, []);
+
   return (
     <main class="popup-root">
-      <header class="popup-header">
-        <div class="brand">
-          <img
-            src="/icon/48.png"
-            alt="TransMatrix"
-            width={28}
-            height={28}
-            class="brand-icon"
-          />
-          <div class="brand-text">
+      <div class="popup-chrome">
+        <header class="popup-header">
+          <div class="brand">
+            <img
+              src="/icon/48.png"
+              alt="TransMatrix"
+              width={26}
+              height={26}
+              class="brand-icon"
+            />
             <h1 class="brand-title">TransMatrix</h1>
-            <p class="brand-subtitle">On-device multi-language translation</p>
           </div>
-        </div>
 
-        <span
-          class={`save-indicator${saveStatus !== 'idle' ? ` is-${saveStatus}` : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          {saveStatus === 'saving'
-            ? 'Saving…'
-            : saveStatus === 'saved'
-              ? 'Saved'
-              : saveStatus === 'error'
-                ? 'Save failed'
-                : ''}
-        </span>
-      </header>
+          <span
+            class={`save-indicator${saveStatus !== 'idle' ? ` is-${saveStatus}` : ''}`}
+            role="status"
+            aria-live="polite"
+          >
+            {saveStatus === 'saving'
+              ? 'Saving…'
+              : saveStatus === 'saved'
+                ? 'Saved'
+                : saveStatus === 'error'
+                  ? 'Save failed'
+                  : ''}
+          </span>
+        </header>
+
+        <nav class="tab-bar" role="tablist" aria-label="Settings sections">
+          {POPUP_TABS.map((tab, index) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                class={`tab-btn${selected ? ' is-active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
       {loadError ? (
-        <div class="card">
+        <div class="popup-state">
           <p class="inline-feedback is-error" role="alert">
             {loadError}
           </p>
@@ -151,36 +201,63 @@ export function App() {
           Loading settings…
         </div>
       ) : (
-        <div class="sections-stack">
-          <LanguageSection
-            sourceLanguage={settings.sourceLanguage}
-            targetLanguages={settings.targetLanguages}
-            onChangeSourceLanguage={(sourceLanguage) => persistPatch({ sourceLanguage })}
-            onChangeTargetLanguages={(targetLanguages) => persistPatch({ targetLanguages })}
-          />
+        <div class="tab-content">
+          {activeTab === 'translation' && (
+            <div
+              id="panel-translation"
+              role="tabpanel"
+              aria-labelledby="tab-translation"
+              class="tab-panel"
+            >
+              <LanguageSection
+                sourceLanguage={settings.sourceLanguage}
+                targetLanguages={settings.targetLanguages}
+                onChangeSourceLanguage={(sourceLanguage) => persistPatch({ sourceLanguage })}
+                onChangeTargetLanguages={(targetLanguages) => persistPatch({ targetLanguages })}
+              />
 
-          <EngineSection
-            engineMode={settings.engineMode}
-            localServerUrl={settings.localServerUrl}
-            localModel={settings.localModel}
-            onSelectEngineMode={(engineMode) => persistPatch({ engineMode })}
-            onSaveServerUrl={(localServerUrl) => persistPatch({ localServerUrl })}
-            onSelectModel={(localModel) => persistPatch({ localModel })}
-          />
+              <GrammarSection
+                grammarEnabled={settings.grammarEnabled}
+                grammarLanguage={settings.grammarLanguage}
+                onToggleGrammar={(grammarEnabled) => persistPatch({ grammarEnabled })}
+                onChangeGrammarLanguage={(grammarLanguage) => persistPatch({ grammarLanguage })}
+              />
+            </div>
+          )}
 
-          <GrammarSection
-            grammarEnabled={settings.grammarEnabled}
-            grammarLanguage={settings.grammarLanguage}
-            onToggleGrammar={(grammarEnabled) => persistPatch({ grammarEnabled })}
-            onChangeGrammarLanguage={(grammarLanguage) => persistPatch({ grammarLanguage })}
-          />
+          {activeTab === 'engine' && (
+            <div
+              id="panel-engine"
+              role="tabpanel"
+              aria-labelledby="tab-engine"
+              class="tab-panel"
+            >
+              <EngineSection
+                engineMode={settings.engineMode}
+                localServerUrl={settings.localServerUrl}
+                localModel={settings.localModel}
+                onSelectEngineMode={(engineMode) => persistPatch({ engineMode })}
+                onSaveServerUrl={(localServerUrl) => persistPatch({ localServerUrl })}
+                onSelectModel={(localModel) => persistPatch({ localModel })}
+              />
+            </div>
+          )}
 
-          <TtsSection
-            ttsSpeed={settings.ttsSpeed}
-            ttsVoice={settings.ttsVoice}
-            onChangeSpeed={(ttsSpeed) => persistPatch({ ttsSpeed })}
-            onChangeVoice={(ttsVoice) => persistPatch({ ttsVoice })}
-          />
+          {activeTab === 'audio' && (
+            <div
+              id="panel-audio"
+              role="tabpanel"
+              aria-labelledby="tab-audio"
+              class="tab-panel"
+            >
+              <TtsSection
+                ttsSpeed={settings.ttsSpeed}
+                ttsVoice={settings.ttsVoice}
+                onChangeSpeed={(ttsSpeed) => persistPatch({ ttsSpeed })}
+                onChangeVoice={(ttsVoice) => persistPatch({ ttsVoice })}
+              />
+            </div>
+          )}
         </div>
       )}
     </main>

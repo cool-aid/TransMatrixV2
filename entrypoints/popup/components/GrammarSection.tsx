@@ -28,7 +28,7 @@ export function GrammarSection({
   };
 
   return (
-    <section class="card" aria-labelledby="grammar-heading">
+    <section class="settings-section settings-section-divided" aria-labelledby="grammar-heading">
       <div class="toggle-row">
         <div class="toggle-copy">
           <label id="grammar-heading" htmlFor="grammar-enabled" class="section-title is-inline">
@@ -55,7 +55,7 @@ export function GrammarSection({
       </div>
 
       {grammarEnabled && (
-        <div class="field-group is-spaced">
+        <div class="field-group">
           <label class="field-label" htmlFor="grammar-language">
             Explanation language
           </label>
