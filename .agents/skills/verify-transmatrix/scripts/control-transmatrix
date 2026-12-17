@@ -1,0 +1,1131 @@
+#!/usr/bin/env node
+/**
+ * control-transmatrix: Verification harness CLI for the TransMatrix Chrome MV3 extension.
+ *
+ * Drives the real built extension (.output/chrome-mv3) in an isolated Chromium instance
+ * (disposable user-data-dir + ephemeral CDP port + disposable local fixture/stub server).
+ *
+ * Zero external npm dependencies (requires Node.js 22+ with native fetch & WebSocket).
+ */
+
+import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '../../../..');
+const EXT_DIR = path.join(REPO_ROOT, '.output', 'chrome-mv3');
+const FIXTURE_SERVER_SCRIPT = path.join(__dirname, 'fixture-server.mjs');
+
+const argv = process.argv.slice(2);
+const cmd = argv[0];
+
+function getArg(flag, fallback = null) {
+  const idx = argv.indexOf(flag);
+  return idx !== -1 && idx + 1 < argv.length ? argv[idx + 1] : fallback;
+}
+function hasFlag(flag) {
+  return argv.includes(flag);
+}
+
+function getRunId() {
+  return getArg('--run-id', process.env.TRANSMATRIX_RUN_ID || 'default');
+}
+
+const TMP_BASE = process.env.TRANSMATRIX_VERIFY_TMPDIR || '/tmp';
+
+function getRunDir(runId) {
+  return path.join(TMP_BASE, `transmatrix-verify-${runId}`);
+}
+
+function getDefaultEvidenceDir(runId) {
+  return path.join(TMP_BASE, 'transmatrix-verify-evidence', runId);
+}
+
+function getStatePath(runId) {
+  return path.join(getRunDir(runId), 'state.json');
+}
+
+function loadState(runId) {
+  const statePath = getStatePath(runId);
+  if (!fs.existsSync(statePath)) {
+    throw new Error(`No active run found at ${statePath}. Run "control-transmatrix launch --run-id ${runId}" first.`);
+  }
+  return JSON.parse(fs.readFileSync(statePath, 'utf8'));
+}
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function findChromiumBinary() {
+  if (process.env.TRANSMATRIX_CHROME_BIN && fs.existsSync(process.env.TRANSMATRIX_CHROME_BIN)) {
+    return process.env.TRANSMATRIX_CHROME_BIN;
+  }
+
+  const cacheRoots = [
+    path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright'),
+    path.join(os.homedir(), '.cache', 'ms-playwright'),
+  ];
+
+  const candidates = [];
+  for (const root of cacheRoots) {
+    if (!fs.existsSync(root)) continue;
+    const entries = fs.readdirSync(root).filter((name) => name.startsWith('chromium-')).sort().reverse();
+    for (const entry of entries) {
+      const base = path.join(root, entry);
+      const macArm = path.join(
+        base,
+        'chrome-mac-arm64',
+        'Google Chrome for Testing.app',
+        'Contents',
+        'MacOS',
+        'Google Chrome for Testing',
+      );
+      const macX64 = path.join(
+        base,
+        'chrome-mac',
+        'Chromium.app',
+        'Contents',
+        'MacOS',
+        'Chromium',
+      );
+      const linuxBin = path.join(base, 'chrome-linux', 'chrome');
+      for (const p of [macArm, macX64, linuxBin]) {
+        if (fs.existsSync(p)) candidates.push(p);
+      }
+    }
+  }
+
+  if (candidates.length > 0) return candidates[0];
+
+  for (const fallback of [
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ]) {
+    if (fs.existsSync(fallback)) return fallback;
+  }
+
+  throw new Error(
+    'Could not find Chromium / Google Chrome for Testing. Set TRANSMATRIX_CHROME_BIN or install Playwright Chromium.',
+  );
+}
+
+function computeManifestHash() {
+  const manifestPath = path.join(EXT_DIR, 'manifest.json');
+  const raw = fs.readFileSync(manifestPath, 'utf8');
+  return {
+    version: JSON.parse(raw).version,
+    sha256: crypto.createHash('sha256').update(raw).digest('hex').slice(0, 12),
+  };
+}
+
+async function fetchJson(url, timeoutMs = 4000, method = 'GET') {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { method, signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+class CdpSession {
+  constructor(wsUrl) {
+    this.wsUrl = wsUrl;
+    this.ws = null;
+    this.nextId = 1;
+    this.pending = new Map();
+  }
+
+  async connect() {
+    await new Promise((resolve, reject) => {
+      const ws = new WebSocket(this.wsUrl);
+      this.ws = ws;
+      ws.addEventListener('open', () => resolve(), { once: true });
+      ws.addEventListener('error', (err) => reject(err.error ?? new Error('WebSocket error')), {
+        once: true,
+      });
+      ws.addEventListener('message', (event) => {
+        const msg = JSON.parse(typeof event.data === 'string' ? event.data : event.data.toString());
+        if (msg.id && this.pending.has(msg.id)) {
+          const { resolve: res, reject: rej } = this.pending.get(msg.id);
+          this.pending.delete(msg.id);
+          if (msg.error) {
+            rej(new Error(`CDP ${msg.error.code}: ${msg.error.message}`));
+          } else {
+            res(msg.result);
+          }
+        }
+      });
+    });
+  }
+
+  send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = this.nextId++;
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async eval(expression) {
+    const res = await this.send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (res.exceptionDetails) {
+      const desc =
+        res.exceptionDetails.exception?.description ||
+        res.exceptionDetails.text ||
+        'Evaluation failed';
+      throw new Error(desc);
+    }
+    return res.result?.value;
+  }
+
+  close() {
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch {
+        // ignore
+      }
+      this.ws = null;
+    }
+  }
+}
+
+async function listTargets(cdpPort) {
+  return await fetchJson(`http://127.0.0.1:${cdpPort}/json/list`);
+}
+
+async function findOrCreatePageTarget(state, targetKind) {
+  const targets = await listTargets(state.cdpPort);
+  const pages = targets.filter((t) => t.type === 'page');
+
+  const matchesKind = (t) => {
+    if (targetKind === 'popup') return t.url.startsWith(`chrome-extension://${state.extensionId}/popup.html`);
+    if (targetKind === 'fixture') return t.url.startsWith(`http://127.0.0.1:${state.serverPort}/`);
+    return !t.url.startsWith('devtools://');
+  };
+
+  let target = pages.find(matchesKind);
+  if (!target) {
+    const urlToOpen =
+      targetKind === 'popup'
+        ? state.popupUrl
+        : targetKind === 'fixture'
+          ? state.fixtureUrl
+          : 'about:blank';
+    const created = await fetchJson(
+      `http://127.0.0.1:${state.cdpPort}/json/new?${encodeURIComponent(urlToOpen)}`,
+      4000,
+      'PUT',
+    );
+    target = created;
+    await sleep(300);
+  }
+
+  await fetch(`http://127.0.0.1:${state.cdpPort}/json/activate/${target.id}`).catch(() => undefined);
+  return target;
+}
+
+async function withPage(state, targetKind, fn) {
+  const target = await findOrCreatePageTarget(state, targetKind);
+  const cdp = new CdpSession(target.webSocketDebuggerUrl);
+  await cdp.connect();
+  try {
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    return await fn(cdp, target);
+  } finally {
+    cdp.close();
+  }
+}
+
+// Browser-side helper source injected into evaluations to pierce `transmatrix-ui` shadow DOM.
+const DOM_HELPERS = `
+function getAllRoots() {
+  const roots = [document];
+  const host = document.querySelector('transmatrix-ui');
+  if (host && host.shadowRoot) {
+    roots.push(host.shadowRoot);
+  }
+  return roots;
+}
+
+function queryAllDeep(selector) {
+  const out = [];
+  for (const root of getAllRoots()) {
+    out.push(...root.querySelectorAll(selector));
+  }
+  return out;
+}
+
+function getAccessibleName(el) {
+  const ariaLabel = el.getAttribute('aria-label');
+  if (ariaLabel && ariaLabel.trim()) return ariaLabel.trim();
+  const labelledBy = el.getAttribute('aria-labelledby');
+  if (labelledBy) {
+    const root = el.getRootNode();
+    const parts = labelledBy
+      .split(/\\s+/)
+      .map((id) => root.getElementById?.(id)?.textContent?.trim() || '')
+      .filter(Boolean);
+    if (parts.length) return parts.join(' ');
+  }
+  if (el.id) {
+    const root = el.getRootNode();
+    const label = root.querySelector?.('label[for="' + CSS.escape(el.id) + '"]');
+    if (label && label.textContent?.trim()) return label.textContent.trim();
+  }
+  const title = el.getAttribute('title');
+  if (title && title.trim() && !(el.textContent || '').trim()) return title.trim();
+  return (el.textContent || '').replace(/\\s+/g, ' ').trim();
+}
+
+function getImplicitRole(el) {
+  const explicit = el.getAttribute('role');
+  if (explicit) return explicit;
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'button') return 'button';
+  if (tag === 'select') return 'combobox';
+  if (tag === 'textarea') return 'textbox';
+  if (tag === 'a' && el.hasAttribute('href')) return 'link';
+  if (tag === 'input') {
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    if (type === 'checkbox') return 'checkbox';
+    if (type === 'radio') return 'radio';
+    return 'textbox';
+  }
+  if (/^h[1-6]$/.test(tag)) return 'heading';
+  return '';
+}
+
+function isVisible(el) {
+  if (!el || !el.isConnected) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 || rect.height > 0;
+}
+`;
+
+async function cmdLaunch() {
+  const runId = getRunId();
+  const runDir = getRunDir(runId);
+  const statePath = getStatePath(runId);
+  const evidenceDir = path.resolve(getArg('--evidence-dir', getDefaultEvidenceDir(runId)));
+  const headed = hasFlag('--headed');
+  const noStub = hasFlag('--no-stub');
+  const rebuild = hasFlag('--rebuild');
+
+  if (fs.existsSync(statePath)) {
+    const existing = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    if (isPidAlive(existing.chromePid) || isPidAlive(existing.serverPid)) {
+      throw new Error(
+        `Run "${runId}" is already active (chromePid=${existing.chromePid}, serverPid=${existing.serverPid}). ` +
+          `Use a different --run-id or run "control-transmatrix cleanup --run-id ${runId}" first.`,
+      );
+    }
+  }
+
+  if (rebuild || !fs.existsSync(path.join(EXT_DIR, 'manifest.json'))) {
+    const build = spawnSync('npm', ['run', 'build'], {
+      cwd: REPO_ROOT,
+      stdio: 'inherit',
+    });
+    if (build.status !== 0) {
+      throw new Error(`Extension build failed with exit code ${build.status}`);
+    }
+  }
+
+  fs.mkdirSync(runDir, { recursive: true });
+  fs.mkdirSync(evidenceDir, { recursive: true });
+
+  const profileDir = path.join(runDir, 'profile');
+  fs.mkdirSync(profileDir, { recursive: true });
+  const stubLogPath = path.join(runDir, 'stub-requests.jsonl');
+  const serverErrPath = path.join(runDir, 'fixture-server.stderr.log');
+  const chromeLogPath = path.join(runDir, 'chrome.stderr.log');
+
+  // 1. Start disposable fixture + local OpenAI stub server on ephemeral port.
+  const serverArgs = [FIXTURE_SERVER_SCRIPT, '--port', '0', '--log', stubLogPath];
+  if (noStub) serverArgs.push('--no-stub');
+
+  const serverErrFd = fs.openSync(serverErrPath, 'w');
+  const serverProc = spawn(process.execPath, serverArgs, {
+    cwd: REPO_ROOT,
+    stdio: ['ignore', 'pipe', serverErrFd],
+    detached: true,
+  });
+
+  let chromeProc = null;
+  try {
+    const serverInfo = await new Promise((resolve, reject) => {
+      let buf = '';
+      const timer = setTimeout(() => reject(new Error('Fixture server timed out on startup')), 8000);
+      serverProc.stdout.on('data', (chunk) => {
+        buf += chunk.toString();
+        const nl = buf.indexOf('\n');
+        if (nl !== -1) {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(buf.slice(0, nl)));
+          } catch (e) {
+            reject(e);
+          }
+        }
+      });
+      serverProc.on('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Fixture server exited early with code ${code}`));
+      });
+    });
+    serverProc.stdout.destroy();
+    serverProc.unref();
+    fs.closeSync(serverErrFd);
+
+    // 2. Start isolated Chromium with TransMatrix unpacked extension loaded.
+    const chromeBin = findChromiumBinary();
+    const chromeArgs = [
+      `--user-data-dir=${profileDir}`,
+      '--remote-debugging-port=0',
+      `--disable-extensions-except=${EXT_DIR}`,
+      `--load-extension=${EXT_DIR}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--disable-sync',
+      '--window-size=1280,900',
+    ];
+    if (!headed) {
+      chromeArgs.push('--headless=new');
+    }
+    chromeArgs.push(`http://127.0.0.1:${serverInfo.port}/fixture.html`);
+
+    const chromeErrFd = fs.openSync(chromeLogPath, 'w');
+    chromeProc = spawn(chromeBin, chromeArgs, {
+      cwd: REPO_ROOT,
+      stdio: ['ignore', 'ignore', chromeErrFd],
+      detached: true,
+    });
+    chromeProc.unref();
+    fs.closeSync(chromeErrFd);
+
+    // Wait for DevToolsActivePort to appear so we know the exact ephemeral CDP port.
+    const activePortFile = path.join(profileDir, 'DevToolsActivePort');
+    let cdpPort = null;
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      if (!isPidAlive(chromeProc.pid)) {
+        const log = fs.existsSync(chromeLogPath) ? fs.readFileSync(chromeLogPath, 'utf8') : '';
+        throw new Error(`Chromium exited unexpectedly during launch.\n${log.slice(-1200)}`);
+      }
+      if (fs.existsSync(activePortFile)) {
+        const firstLine = fs.readFileSync(activePortFile, 'utf8').split(/\r?\n/)[0]?.trim();
+        const parsed = Number(firstLine);
+        if (Number.isInteger(parsed) && parsed > 0) {
+          cdpPort = parsed;
+          break;
+        }
+      }
+      await sleep(150);
+    }
+    if (!cdpPort) {
+      throw new Error('Timed out waiting for Chromium DevToolsActivePort');
+    }
+
+    // Wait for TransMatrix MV3 service worker target to register and discover extensionId.
+    let extensionId = null;
+    while (Date.now() < deadline) {
+      if (!isPidAlive(chromeProc.pid)) {
+        const log = fs.existsSync(chromeLogPath) ? fs.readFileSync(chromeLogPath, 'utf8') : '';
+        throw new Error(`Chromium exited while waiting for service worker.\n${log.slice(-1200)}`);
+      }
+      try {
+        const targets = await listTargets(cdpPort);
+        const sw = targets.find(
+          (t) =>
+            t.type === 'service_worker' &&
+            typeof t.url === 'string' &&
+            t.url.startsWith('chrome-extension://') &&
+            t.url.endsWith('/background.js'),
+        );
+        if (sw) {
+          extensionId = new URL(sw.url).hostname;
+          break;
+        }
+      } catch {
+        // CDP still initializing
+      }
+      await sleep(200);
+    }
+    if (!extensionId) {
+      throw new Error('Timed out waiting for TransMatrix MV3 background service worker to start');
+    }
+
+    const manifestInfo = computeManifestHash();
+    const state = {
+      runId,
+      createdAt: new Date().toISOString(),
+      chromeBin,
+      chromePid: chromeProc.pid,
+      serverPid: serverProc.pid,
+      cdpPort,
+      serverPort: serverInfo.port,
+      stubEnabled: serverInfo.stubEnabled,
+      stubModel: serverInfo.model,
+      stubLogPath,
+      extensionId,
+      extensionVersion: manifestInfo.version,
+      manifestSha256: manifestInfo.sha256,
+      popupUrl: `chrome-extension://${extensionId}/popup.html`,
+      fixtureUrl: `http://127.0.0.1:${serverInfo.port}/fixture.html`,
+      stubApiUrl: serverInfo.stubEnabled ? `http://127.0.0.1:${serverInfo.port}/v1` : null,
+      runDir,
+      profileDir,
+      evidenceDir,
+    };
+
+    fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
+    console.log(JSON.stringify(state, null, 2));
+  } catch (err) {
+    if (chromeProc?.pid) await terminatePid(chromeProc.pid);
+    if (serverProc?.pid) await terminatePid(serverProc.pid);
+    fs.rmSync(runDir, { recursive: true, force: true });
+    throw err;
+  }
+}
+
+async function cmdDoctor() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const checks = [];
+  let ok = true;
+
+  const record = (name, pass, detail) => {
+    checks.push({ name, pass, detail });
+    if (!pass) ok = false;
+  };
+
+  record('chrome_pid', isPidAlive(state.chromePid), `pid=${state.chromePid}`);
+  record('server_pid', isPidAlive(state.serverPid), `pid=${state.serverPid}`);
+
+  try {
+    const version = await fetchJson(`http://127.0.0.1:${state.cdpPort}/json/version`);
+    record('cdp_endpoint', true, `${version.Browser} on port ${state.cdpPort}`);
+  } catch (err) {
+    record('cdp_endpoint', false, err.message);
+  }
+
+  try {
+    const targets = await listTargets(state.cdpPort);
+    const sw = targets.find(
+      (t) =>
+        t.type === 'service_worker' &&
+        t.url === `chrome-extension://${state.extensionId}/background.js`,
+    );
+    record(
+      'extension_service_worker',
+      Boolean(sw),
+      sw ? `active (${state.extensionId})` : 'background.js service worker not found',
+    );
+  } catch (err) {
+    record('extension_service_worker', false, err.message);
+  }
+
+  const currentManifest = computeManifestHash();
+  record(
+    'build_matches_launch',
+    currentManifest.sha256 === state.manifestSha256,
+    `launched=${state.manifestSha256} current=${currentManifest.sha256} v${currentManifest.version}`,
+  );
+
+  try {
+    const health = await fetchJson(`http://127.0.0.1:${state.serverPort}/health`);
+    record('fixture_server', Boolean(health.ok), `port=${state.serverPort}`);
+  } catch (err) {
+    record('fixture_server', false, err.message);
+  }
+
+  if (state.stubEnabled) {
+    try {
+      const models = await fetchJson(`http://127.0.0.1:${state.serverPort}/v1/models`);
+      const count = Array.isArray(models.data) ? models.data.length : 0;
+      record('local_stub_models', count > 0, `${count} model(s): ${(models.data ?? []).map((m) => m.id).join(', ')}`);
+    } catch (err) {
+      record('local_stub_models', false, err.message);
+    }
+  }
+
+  const report = {
+    ok,
+    runId: state.runId,
+    extensionId: state.extensionId,
+    popupUrl: state.popupUrl,
+    fixtureUrl: state.fixtureUrl,
+    stubApiUrl: state.stubApiUrl,
+    evidenceDir: state.evidenceDir,
+    checks,
+  };
+  console.log(JSON.stringify(report, null, 2));
+  if (!ok) process.exit(1);
+}
+
+async function cmdOpen() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const dest = argv[1];
+  if (!dest) throw new Error('Usage: control-transmatrix open <popup|fixture|url> [--run-id <id>]');
+
+  const targetKind = dest === 'popup' ? 'popup' : dest === 'fixture' ? 'fixture' : 'fixture';
+  const url =
+    dest === 'popup' ? state.popupUrl : dest === 'fixture' ? state.fixtureUrl : dest;
+
+  await withPage(state, targetKind, async (cdp) => {
+    await cdp.send('Page.navigate', { url });
+    // Wait for document readyState complete
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const ready = await cdp.eval(`document.readyState === 'complete'`);
+      if (ready) break;
+      await sleep(100);
+    }
+    if (dest === 'fixture') {
+      // Wait for content script shadow host `transmatrix-ui` to mount
+      while (Date.now() < deadline) {
+        const mounted = await cdp.eval(`Boolean(document.querySelector('transmatrix-ui')?.shadowRoot)`);
+        if (mounted) break;
+        await sleep(150);
+      }
+    } else if (dest === 'popup') {
+      // Wait for popup settings to hydrate
+      while (Date.now() < deadline) {
+        const hydrated = await cdp.eval(`Boolean(document.querySelector('[role="tablist"]')) && !document.querySelector('.loading-state')`);
+        if (hydrated) break;
+        await sleep(100);
+      }
+    }
+    const finalUrl = await cdp.eval('window.location.href');
+    console.log(JSON.stringify({ ok: true, target: targetKind, url: finalUrl }));
+  });
+}
+
+async function cmdSnapshot() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const targetKind = getArg('--target', 'popup');
+  const outPath = getArg('--out', null);
+
+  const snapshot = await withPage(state, targetKind, async (cdp) => {
+    return await cdp.eval(`(() => {
+      ${DOM_HELPERS}
+      const lines = [];
+      lines.push('URL: ' + window.location.href);
+      lines.push('TITLE: ' + document.title);
+
+      const shadowHost = document.querySelector('transmatrix-ui');
+      lines.push('TRANSMATRIX_SHADOW_MOUNTED: ' + Boolean(shadowHost && shadowHost.shadowRoot));
+
+      const interactive = queryAllDeep('h1, h2, [role="tab"], [role="radio"], [role="switch"], [role="status"], [role="alert"], [role="dialog"], button, select, input, textarea, section[aria-label]');
+      for (const el of interactive) {
+        if (!isVisible(el)) continue;
+        const role = getImplicitRole(el) || el.tagName.toLowerCase();
+        const name = getAccessibleName(el);
+        const attrs = [];
+        if (el.getAttribute('aria-selected') !== null) attrs.push('selected=' + el.getAttribute('aria-selected'));
+        if (el.getAttribute('aria-checked') !== null) attrs.push('checked=' + el.getAttribute('aria-checked'));
+        if (el.getAttribute('aria-pressed') !== null) attrs.push('pressed=' + el.getAttribute('aria-pressed'));
+        if (el.disabled) attrs.push('disabled=true');
+        if (el.tagName === 'SELECT') attrs.push('value=' + JSON.stringify(el.value));
+        if (el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio') attrs.push('value=' + JSON.stringify(el.value));
+        if (el.matches('section[aria-label]')) {
+          const textEl = el.querySelector('.tm-row-text, .tm-row-placeholder, .tm-row-error');
+          if (textEl) attrs.push('text=' + JSON.stringify(textEl.textContent.replace(/\\s+/g, ' ').trim()));
+        }
+        const inShadow = el.getRootNode() instanceof ShadowRoot ? '[shadow] ' : '';
+        lines.push(inShadow + role + ' ' + JSON.stringify(name) + (attrs.length ? ' (' + attrs.join(', ') + ')' : ''));
+      }
+      return lines.join('\\n');
+    })()`);
+  });
+
+  if (outPath) {
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, `${snapshot}\n`);
+  }
+  console.log(snapshot);
+}
+
+async function cmdScreenshot() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const targetKind = getArg('--target', 'popup');
+  const outPath = getArg('--out');
+  if (!outPath) throw new Error('Usage: control-transmatrix screenshot --out <path> [--target popup|fixture]');
+
+  await withPage(state, targetKind, async (cdp) => {
+    const res = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, Buffer.from(res.data, 'base64'));
+    console.log(JSON.stringify({ ok: true, screenshot: path.resolve(outPath) }));
+  });
+}
+
+async function cmdClick() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const targetKind = getArg('--target', 'popup');
+  const role = getArg('--role');
+  const name = getArg('--name');
+  const selector = getArg('--selector');
+
+  if (!selector && (!role || !name)) {
+    throw new Error('Usage: control-transmatrix click --role <role> --name <name> [--target popup|fixture]');
+  }
+
+  const result = await withPage(state, targetKind, async (cdp) => {
+    const found = await cdp.eval(`(() => {
+      ${DOM_HELPERS}
+      const role = ${JSON.stringify(role)};
+      const name = ${JSON.stringify(name)};
+      const selector = ${JSON.stringify(selector)};
+      let match = null;
+      if (selector) {
+        match = queryAllDeep(selector).find(isVisible) || null;
+      } else {
+        const candidates = queryAllDeep('*').filter((el) => isVisible(el) && getImplicitRole(el) === role);
+        match = candidates.find((el) => getAccessibleName(el) === name)
+          || candidates.find((el) => getAccessibleName(el).includes(name))
+          || null;
+      }
+      if (!match) return { found: false };
+      match.scrollIntoView({ block: 'center', inline: 'center' });
+      const rect = match.getBoundingClientRect();
+      return {
+        found: true,
+        name: getAccessibleName(match),
+        role: getImplicitRole(match),
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      };
+    })()`);
+
+    if (!found.found) {
+      throw new Error(`Element not found (role=${role}, name=${name}, selector=${selector})`);
+    }
+
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: found.x,
+      y: found.y,
+    });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: found.x,
+      y: found.y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: found.x,
+      y: found.y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await sleep(150);
+    return found;
+  });
+
+  console.log(JSON.stringify({ ok: true, clicked: result }));
+}
+
+async function cmdFill() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const targetKind = getArg('--target', 'popup');
+  const label = getArg('--label');
+  const value = getArg('--value', '');
+  if (!label) throw new Error('Usage: control-transmatrix fill --label <label> --value <value>');
+
+  const res = await withPage(state, targetKind, async (cdp) => {
+    return await cdp.eval(`(() => {
+      ${DOM_HELPERS}
+      const label = ${JSON.stringify(label)};
+      const value = ${JSON.stringify(value)};
+      const inputs = queryAllDeep('input, textarea').filter(isVisible);
+      const match = inputs.find((el) => getAccessibleName(el) === label)
+        || inputs.find((el) => getAccessibleName(el).includes(label));
+      if (!match) throw new Error('Input not found for label: ' + label);
+      match.focus();
+      const proto = match.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (setter) setter.call(match, value);
+      else match.value = value;
+      match.dispatchEvent(new Event('input', { bubbles: true }));
+      match.dispatchEvent(new Event('change', { bubbles: true }));
+      return { ok: true, label: getAccessibleName(match), value: match.value };
+    })()`);
+  });
+  await sleep(150);
+  console.log(JSON.stringify(res));
+}
+
+async function cmdSelect() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const targetKind = getArg('--target', 'popup');
+  const label = getArg('--label');
+  const value = getArg('--value');
+  if (!label || value === null) {
+    throw new Error('Usage: control-transmatrix select --label <label> --value <value>');
+  }
+
+  const res = await withPage(state, targetKind, async (cdp) => {
+    return await cdp.eval(`(() => {
+      ${DOM_HELPERS}
+      const label = ${JSON.stringify(label)};
+      const targetVal = ${JSON.stringify(value)};
+      const selects = queryAllDeep('select').filter(isVisible);
+      const match = selects.find((el) => getAccessibleName(el) === label)
+        || selects.find((el) => getAccessibleName(el).includes(label));
+      if (!match) throw new Error('Select not found for label: ' + label);
+      const opt = Array.from(match.options).find((o) => o.value === targetVal || o.textContent.trim() === targetVal);
+      if (!opt) throw new Error('Option not found: ' + targetVal);
+      match.value = opt.value;
+      match.dispatchEvent(new Event('change', { bubbles: true }));
+      return { ok: true, label: getAccessibleName(match), value: match.value, text: opt.textContent.trim() };
+    })()`);
+  });
+  await sleep(150);
+  console.log(JSON.stringify(res));
+}
+
+async function cmdSelectText() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const selector = getArg('--selector', '#sample-en');
+  const subtext = getArg('--text', null);
+  const inWindow = hasFlag('--in-window');
+
+  const res = await withPage(state, 'fixture', async (cdp) => {
+    return await cdp.eval(`(() => {
+      const selector = ${JSON.stringify(selector)};
+      const subtext = ${JSON.stringify(subtext)};
+      const inWindow = ${JSON.stringify(inWindow)};
+      const root = inWindow ? document.querySelector('transmatrix-ui')?.shadowRoot : document;
+      if (!root) throw new Error('Target root not found');
+      const el = root.querySelector(selector);
+      if (!el) throw new Error('Element not found for selector: ' + selector);
+
+      const range = document.createRange();
+      if (subtext) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let foundNode = null;
+        let idx = -1;
+        while (walker.nextNode()) {
+          const pos = walker.currentNode.textContent.indexOf(subtext);
+          if (pos !== -1) {
+            foundNode = walker.currentNode;
+            idx = pos;
+            break;
+          }
+        }
+        if (!foundNode) throw new Error('Substring not found in element: ' + subtext);
+        range.setStart(foundNode, idx);
+        range.setEnd(foundNode, idx + subtext.length);
+      } else {
+        range.selectNodeContents(el);
+      }
+
+      const sel = (inWindow && typeof root.getSelection === 'function' ? root.getSelection() : null) || window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+
+      const rect = range.getBoundingClientRect();
+      const clientX = Math.round(rect.right || rect.left + 10);
+      const clientY = Math.round(rect.bottom || rect.top + 10);
+
+      document.dispatchEvent(new Event('selectionchange'));
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX, clientY }));
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX, clientY }));
+
+      return { ok: true, selectedText: sel.toString(), rect: { x: clientX, y: clientY } };
+    })()`);
+  });
+
+  await sleep(200);
+  console.log(JSON.stringify(res));
+}
+
+async function cmdPress() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const targetKind = getArg('--target', 'fixture');
+  const key = getArg('--key');
+  if (!key) throw new Error('Usage: control-transmatrix press --key <Escape|Enter|...>');
+
+  const keyCodeMap = { Escape: 27, Enter: 13, ArrowRight: 39, ArrowLeft: 37, Tab: 9 };
+  const windowsVirtualKeyCode = keyCodeMap[key] ?? 0;
+
+  await withPage(state, targetKind, async (cdp) => {
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key,
+      code: key,
+      windowsVirtualKeyCode,
+    });
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key,
+      code: key,
+      windowsVirtualKeyCode,
+    });
+  });
+  await sleep(150);
+  console.log(JSON.stringify({ ok: true, key }));
+}
+
+async function cmdDrag() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const testId = getArg('--from-testid', 'tm-window-header');
+  const dx = Number(getArg('--dx', '120'));
+  const dy = Number(getArg('--dy', '60'));
+
+  const result = await withPage(state, 'fixture', async (cdp) => {
+    const before = await cdp.eval(`(() => {
+      const root = document.querySelector('transmatrix-ui')?.shadowRoot;
+      const el = root?.querySelector('[data-testid=${JSON.stringify(testId)}]');
+      const win = root?.querySelector('.tm-window');
+      if (!el || !win) throw new Error('Draggable element or window not found');
+      const r = el.getBoundingClientRect();
+      const wr = win.getBoundingClientRect();
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, left: wr.left, top: wr.top };
+    })()`);
+
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: before.cx,
+      y: before.cy,
+      button: 'left',
+      clickCount: 1,
+    });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: before.cx + dx,
+      y: before.cy + dy,
+      button: 'left',
+      buttons: 1,
+    });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: before.cx + dx,
+      y: before.cy + dy,
+      button: 'left',
+      clickCount: 1,
+    });
+    await sleep(150);
+
+    const after = await cdp.eval(`(() => {
+      const win = document.querySelector('transmatrix-ui')?.shadowRoot?.querySelector('.tm-window');
+      const wr = win.getBoundingClientRect();
+      return { left: wr.left, top: wr.top };
+    })()`);
+
+    return { ok: true, before: { left: before.left, top: before.top }, after };
+  });
+
+  console.log(JSON.stringify(result));
+}
+
+async function cmdWaitFor() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const targetKind = getArg('--target', 'fixture');
+  const text = getArg('--text');
+  const timeoutMs = Number(getArg('--timeout', '8000'));
+  if (!text) throw new Error('Usage: control-transmatrix wait-for --text <substring> [--target popup|fixture]');
+
+  await withPage(state, targetKind, async (cdp) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const found = await cdp.eval(`(() => {
+        const needle = ${JSON.stringify(text)};
+        const docText = document.body?.innerText || '';
+        const shadowText = document.querySelector('transmatrix-ui')?.shadowRoot?.textContent || '';
+        return docText.includes(needle) || shadowText.includes(needle);
+      })()`);
+      if (found) {
+        console.log(JSON.stringify({ ok: true, matched: text }));
+        return;
+      }
+      await sleep(150);
+    }
+    throw new Error(`Timed out after ${timeoutMs}ms waiting for text: ${text}`);
+  });
+}
+
+async function cmdStorage() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  const data = await withPage(state, 'popup', async (cdp) => {
+    return await cdp.eval(`(async () => {
+      const sync = await chrome.storage.sync.get(null);
+      const local = await chrome.storage.local.get(null);
+      const session = chrome.storage.session ? await chrome.storage.session.get(null) : {};
+      return { sync, local, session };
+    })()`);
+  });
+  console.log(JSON.stringify(data, null, 2));
+}
+
+async function cmdStubLog() {
+  const runId = getRunId();
+  const state = loadState(runId);
+  if (!fs.existsSync(state.stubLogPath)) {
+    console.log('[]');
+    return;
+  }
+  const lines = fs
+    .readFileSync(state.stubLogPath, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  console.log(JSON.stringify(lines, null, 2));
+}
+
+async function terminatePid(pid) {
+  if (!isPidAlive(pid)) return 'already-stopped';
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    return 'already-stopped';
+  }
+  const deadline = Date.now() + 4000;
+  while (Date.now() < deadline) {
+    if (!isPidAlive(pid)) return 'terminated';
+    await sleep(100);
+  }
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    // ignore
+  }
+  return 'killed';
+}
+
+async function cmdCleanup() {
+  const runId = getRunId();
+  const runDir = getRunDir(runId);
+  const statePath = getStatePath(runId);
+
+  if (!fs.existsSync(statePath)) {
+    if (fs.existsSync(runDir)) {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+    console.log(JSON.stringify({ ok: true, runId, status: 'nothing-to-clean' }));
+    return;
+  }
+
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  const chromeStatus = await terminatePid(state.chromePid);
+  const serverStatus = await terminatePid(state.serverPid);
+
+  // Remove ONLY the disposable runDir (profile, state, logs). NEVER touch state.evidenceDir.
+  fs.rmSync(state.runDir, { recursive: true, force: true });
+
+  console.log(
+    JSON.stringify({
+      ok: true,
+      runId,
+      chromePid: state.chromePid,
+      chromeStatus,
+      serverPid: state.serverPid,
+      serverStatus,
+      removedRunDir: state.runDir,
+      preservedEvidenceDir: state.evidenceDir,
+    }),
+  );
+}
+
+async function main() {
+  switch (cmd) {
+    case 'launch':
+      await cmdLaunch();
+      break;
+    case 'doctor':
+      await cmdDoctor();
+      break;
+    case 'open':
+      await cmdOpen();
+      break;
+    case 'snapshot':
+      await cmdSnapshot();
+      break;
+    case 'screenshot':
+      await cmdScreenshot();
+      break;
+    case 'click':
+      await cmdClick();
+      break;
+    case 'fill':
+      await cmdFill();
+      break;
+    case 'select':
+      await cmdSelect();
+      break;
+    case 'select-text':
+      await cmdSelectText();
+      break;
+    case 'press':
+      await cmdPress();
+      break;
+    case 'drag':
+      await cmdDrag();
+      break;
+    case 'wait-for':
+      await cmdWaitFor();
+      break;
+    case 'storage':
+      await cmdStorage();
+      break;
+    case 'stub-log':
+      await cmdStubLog();
+      break;
+    case 'cleanup':
+      await cmdCleanup();
+      break;
+    default:
+      console.error(
+        'Usage: control-transmatrix <launch|doctor|open|snapshot|screenshot|click|fill|select|select-text|press|drag|wait-for|storage|stub-log|cleanup> [options]',
+      );
+      process.exit(2);
+  }
+}
+
+main().catch((err) => {
+  console.error(`Error: ${err.message}`);
+  process.exit(1);
+});

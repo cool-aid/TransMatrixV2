@@ -1,0 +1,33 @@
+# Grammar and phrase matching
+
+Grammar and phrase matching lets a user request an on-demand grammar breakdown for the original text (when enabled in settings) and highlight any phrase inside a translation row to highlight its corresponding match across all other rows.
+
+## Sub-features
+
+- `grammar-explain` clicks `Explain grammar` on the original text row and renders grammar points with 2–3 examples.
+- `grammar-collapse` collapses and re-expands the grammar breakdown with `Hide grammar` / `Show grammar`.
+- `phrase-match` selects a phrase inside the translation window and highlights verified matching spans across rows.
+
+## How to get to it (user POV)
+
+- Enable `Grammar explanations` in the popup (`Translation` tab), translate text, then click `Explain grammar` under the `Original` row.
+- Drag-select any word or phrase inside the `Original` or any target language row in the open translation window to trigger cross-language phrase matching.
+
+## Driving it with control-transmatrix
+
+Preconditions:
+
+- `$CTRL doctor --run-id "$RUN_ID"` exits `0`.
+- Local Mode is connected to `$STUB_URL` and `Grammar explanations` is enabled (`grammarEnabled: true` in popup `Translation` tab).
+- Translation window is open on `#sample-en` with completed translations (`select-and-translate` completed).
+
+- **Request grammar explanation.** Click `Explain grammar for English`. Run `$CTRL click --target fixture --role button --name "Explain grammar for English" --run-id "$RUN_ID"` and `$CTRL wait-for --target fixture --text "Grammar breakdown" --run-id "$RUN_ID"`. The grammar panel renders `Present simple action verb` with example sentences.
+- **Toggle grammar collapse.** Collapse and re-expand the panel. Run `$CTRL click --target fixture --role button --name "Hide grammar" --run-id "$RUN_ID"` and `$CTRL wait-for --target fixture --text "Show grammar" --run-id "$RUN_ID"`. Clicking `Show grammar` restores the grammar list.
+- **Trigger phrase match.** Select a phrase inside the source row of the open dialog. Run `$CTRL select-text --in-window --selector ".tm-source-text" --text "quick brown fox" --run-id "$RUN_ID"` and `$CTRL wait-for --target fixture --text "quick brown fox" --run-id "$RUN_ID"`. `$CTRL stub-log --run-id "$RUN_ID"` records a `POST /v1/chat/completions` entry with `schemaName: "phrase_match"` and highlighted `.tm-aligned-phrase[data-highlighted="true"]` spans appear across rows.
+- **Proof.** Save snapshot and screenshot. Run `$CTRL snapshot --target fixture --run-id "$RUN_ID" --out "$EVIDENCE/grammar-and-phrase-match/result.snapshot.txt"` and `$CTRL screenshot --target fixture --run-id "$RUN_ID" --out "$EVIDENCE/grammar-and-phrase-match/result.png"`. Both `Grammar breakdown` and the highlighted phrase spans are visible.
+
+## Gotchas
+
+- `Explain grammar` is hidden by default until `Grammar explanations` is switched on in the popup.
+- If the local server returns `<think>…</think>` blocks before the JSON grammar payload, TransMatrix strips them and shows `Thinking…` while streaming; the stub emits a `<think>` block to exercise this path.
+- Phrase matching requires `reasonerAvailable: true`; every matched span is verified verbatim against its row text and unverified rows are quietly skipped.
