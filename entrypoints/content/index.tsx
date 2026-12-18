@@ -2,13 +2,17 @@ import { render } from 'preact';
 import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { App } from './App';
+import {
+  resolveShadowHostMountTarget,
+  syncShadowHostMount,
+} from './fullscreenMount';
 import styleCss from './style.css?inline';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
   cssInjectionMode: 'manual',
   async main(ctx) {
-    let reattachNow: (() => void) | null = null;
+    let reattachNow: ((bringToFront?: boolean) => void) | null = null;
 
     const ui = await createShadowRootUi(ctx, {
       name: 'transmatrix-ui',
@@ -23,7 +27,7 @@ export default defineContentScript({
           <App
             shadowHost={shadowHost}
             ensureMounted={() => {
-              reattachNow?.();
+              reattachNow?.(true);
             }}
           />,
           wrapper,
@@ -38,14 +42,15 @@ export default defineContentScript({
       },
     });
 
-    reattachNow = () => {
-      if (ctx.isInvalid || ui.shadowHost.isConnected) {
+    reattachNow = (bringToFront = false) => {
+      if (ctx.isInvalid) {
         return;
       }
-      const target = document.body ?? document.documentElement;
-      if (target) {
-        target.append(ui.shadowHost);
+      const target = resolveShadowHostMountTarget(document);
+      if (!target) {
+        return;
       }
+      syncShadowHostMount(ui.shadowHost, target, { bringToFront });
     };
 
     if (ctx.isInvalid) {
@@ -53,6 +58,12 @@ export default defineContentScript({
     }
 
     ui.mount();
+    reattachNow(false);
+
+    const handleFullscreenChange = (): void => {
+      reattachNow?.(false);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
 
     // Next.js / React App Router hydration can remove unexpected children from <body> or <html>.
     // Watch for shadowHost detachment and re-attach it cleanly without resetting UI state.
@@ -88,6 +99,7 @@ export default defineContentScript({
 
     ctx.onInvalidated(() => {
       observer.disconnect();
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
     });
   },
 });
