@@ -53,9 +53,29 @@ export function EngineSection({
       </div>
 
       {engineMode === 'chrome' ? (
-        <p class="field-hint">
-          Uses Chrome&apos;s on-device Translator, LanguageDetector, and Prompt APIs.
-        </p>
+        <div class="tm-card engine-info-card">
+          <div class="engine-info-header">
+            <span class="engine-badge">On-device</span>
+            <span class="engine-info-title">Zero-config browser AI</span>
+          </div>
+          <p class="field-hint">
+            Uses Chrome&apos;s on-device Translator, LanguageDetector, and Prompt APIs.
+          </p>
+          <ul class="capability-list" aria-label="Included Chrome APIs">
+            <li class="capability-item">
+              <span class="capability-name">Translator API</span>
+              <span class="capability-role">Parallel multi-language output</span>
+            </li>
+            <li class="capability-item">
+              <span class="capability-name">LanguageDetector</span>
+              <span class="capability-role">Automatic source detection</span>
+            </li>
+            <li class="capability-item">
+              <span class="capability-name">Prompt API</span>
+              <span class="capability-role">Grammar &amp; nuance explanations</span>
+            </li>
+          </ul>
+        </div>
       ) : (
         <LocalModePanel
           serverUrl={localServerUrl}

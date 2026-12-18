@@ -28,51 +28,67 @@ export function GrammarSection({
   };
 
   return (
-    <section class="settings-section settings-section-divided" aria-labelledby="grammar-heading">
-      <div class="toggle-row">
-        <div class="toggle-copy">
-          <label id="grammar-heading" htmlFor="grammar-enabled" class="section-title is-inline">
-            Grammar explanations
+    <section class="settings-section settings-section-compact" aria-labelledby="grammar-heading">
+      <div class="tm-card">
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <label id="grammar-heading" htmlFor="grammar-enabled" class="section-title is-inline">
+              Grammar explanations
+            </label>
+            <p class="field-hint">
+              Show an Explain grammar button for the original text.
+            </p>
+          </div>
+
+          <label class="switch" htmlFor="grammar-enabled">
+            <input
+              id="grammar-enabled"
+              type="checkbox"
+              role="switch"
+              aria-checked={grammarEnabled}
+              checked={grammarEnabled}
+              onChange={handleToggle}
+            />
+            <span class="switch-track" aria-hidden="true">
+              <span class="switch-thumb" />
+            </span>
           </label>
-          <p class="field-hint">
-            Show an Explain grammar button for the original text.
-          </p>
         </div>
 
-        <label class="switch" htmlFor="grammar-enabled">
-          <input
-            id="grammar-enabled"
-            type="checkbox"
-            role="switch"
-            aria-checked={grammarEnabled}
-            checked={grammarEnabled}
-            onChange={handleToggle}
-          />
-          <span class="switch-track" aria-hidden="true">
-            <span class="switch-thumb" />
-          </span>
-        </label>
+        {grammarEnabled && (
+          <>
+            <div class="card-divider" />
+            <div class="field-group">
+              <label class="field-label" htmlFor="grammar-language">
+                Explanation language
+              </label>
+              <div class="select-wrap">
+                <select
+                  id="grammar-language"
+                  class="select-input"
+                  value={grammarLanguage}
+                  onChange={handleLanguageChange}
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.name}
+                    </option>
+                  ))}
+                </select>
+                <svg class="select-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M4.5 6.25L8 9.75l3.5-3.5"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+            </div>
+          </>
+        )}
       </div>
-
-      {grammarEnabled && (
-        <div class="field-group">
-          <label class="field-label" htmlFor="grammar-language">
-            Explanation language
-          </label>
-          <select
-            id="grammar-language"
-            class="select-input"
-            value={grammarLanguage}
-            onChange={handleLanguageChange}
-          >
-            {SUPPORTED_LANGUAGES.map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                {lang.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
     </section>
   );
 }

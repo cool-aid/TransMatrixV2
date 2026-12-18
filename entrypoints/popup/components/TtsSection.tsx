@@ -210,15 +210,11 @@ export function TtsSection({
         <h2 id="tts-heading" class="section-title">
           Read aloud
         </h2>
-        <span class={`section-status${installed ? ' is-installed' : ''}`}>
+        <span class={`section-status-pill${installed ? ' is-installed' : ''}`}>
+          <span class="status-dot" aria-hidden="true" />
           {installed ? 'Model ready' : 'Not installed'}
         </span>
       </div>
-
-      <p class="field-hint">
-        On-device Supertonic 3 audio for {SUPPORTED_LANGUAGE_NAMES}. Chinese uses Chrome&apos;s
-        built-in speech engine.
-      </p>
 
       {errorMessage && (
         <p class="inline-feedback is-error" role="alert">
@@ -226,119 +222,152 @@ export function TtsSection({
         </p>
       )}
 
-      <div class="field-row-2">
-        <div class="field-group">
-          <label class="field-label" htmlFor="tts-voice">
-            Voice
-          </label>
-          <select
-            id="tts-voice"
-            class="select-input"
-            value={ttsVoice}
-            onChange={handleVoiceChange}
-          >
-            {SUPERTONIC_VOICES.map((voice) => (
-              <option key={voice.id} value={voice.id}>
-                {voice.label}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div class="tm-card">
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" htmlFor="tts-voice">
+              Voice
+            </label>
+            <div class="select-wrap">
+              <select
+                id="tts-voice"
+                class="select-input"
+                value={ttsVoice}
+                onChange={handleVoiceChange}
+              >
+                {SUPERTONIC_VOICES.map((voice) => (
+                  <option key={voice.id} value={voice.id}>
+                    {voice.label}
+                  </option>
+                ))}
+              </select>
+              <svg class="select-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M4.5 6.25L8 9.75l3.5-3.5"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
 
-        <div class="field-group">
-          <label class="field-label" htmlFor="tts-speed">
-            Reading speed
-          </label>
-          <select
-            id="tts-speed"
-            class="select-input"
-            value={String(ttsSpeed)}
-            onChange={handleSpeedChange}
-          >
-            {TTS_SPEED_OPTIONS.map((opt) => (
-              <option key={opt.value} value={String(opt.value)}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <div class="field-group">
+            <label class="field-label" htmlFor="tts-speed">
+              Reading speed
+            </label>
+            <div class="select-wrap">
+              <select
+                id="tts-speed"
+                class="select-input"
+                value={String(ttsSpeed)}
+                onChange={handleSpeedChange}
+              >
+                {TTS_SPEED_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={String(opt.value)}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <svg class="select-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M4.5 6.25L8 9.75l3.5-3.5"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="field-group">
-        <span class="field-label">Voice model</span>
-        <div class="tts-pkg-row">
-          <div class="tts-pkg-info">
-            <div class="tts-pkg-title-row">
-              <span class="tts-pkg-name">Supertonic 3 Multilingual</span>
-              <span class="tts-pkg-size">~{SUPERTONIC_APPROX_SIZE_MB} MB</span>
-            </div>
-
-            {download && (
-              <>
-                <div class="tts-pkg-progress-wrap">
-                  <div
-                    class="tts-pkg-progress-track"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={pct}
-                    aria-label="Downloading Supertonic 3 model"
-                  >
-                    <div
-                      class={`tts-pkg-progress-fill${isIndeterminate ? ' is-indeterminate' : ''}`}
-                      style={isIndeterminate ? undefined : { width: progressFillWidth }}
-                    />
-                  </div>
-                  <span class="tts-pkg-progress-label">
-                    {download.phase === 'saving'
-                      ? 'Saving…'
-                      : download.loaded === 0
-                        ? 'Starting…'
-                        : `${pct}%`}
-                  </span>
-                </div>
-                {(download.currentFile || loadedMb) && (
-                  <span class="tts-pkg-progress-detail">
-                    {download.currentFile ?? 'Downloading'}
-                    {loadedMb && download.phase === 'downloading'
-                      ? ` · ${loadedMb} / ${totalMb} MB`
-                      : ''}
-                  </span>
-                )}
-              </>
-            )}
+      <div class="tm-card">
+        <div class="field-group">
+          <div class="field-header">
+            <span class="field-label">Voice model</span>
+            <span class="tts-pkg-size">~{SUPERTONIC_APPROX_SIZE_MB} MB</span>
           </div>
 
-          <div class="tts-pkg-actions">
-            {download ? (
-              <button
-                type="button"
-                class="secondary-btn is-compact"
-                onClick={() => void handleCancel()}
-                aria-label="Cancel Supertonic 3 download"
-              >
-                Cancel
-              </button>
-            ) : installed ? (
-              <button
-                type="button"
-                class="secondary-btn is-compact tts-pkg-remove"
-                disabled={removing}
-                onClick={() => void handleRemove()}
-                aria-label="Remove Supertonic 3 model"
-              >
-                {removing ? 'Removing…' : 'Remove'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                class="primary-btn is-compact"
-                onClick={() => void handleInstall()}
-                aria-label="Install Supertonic 3 model"
-              >
-                Install
-              </button>
-            )}
+          <div class="tts-pkg-row">
+            <div class="tts-pkg-info">
+              <div class="tts-pkg-title-row">
+                <span class="tts-pkg-name">Supertonic 3 Multilingual</span>
+              </div>
+              <p class="field-hint">
+                On-device Supertonic 3 audio for {SUPPORTED_LANGUAGE_NAMES}. Chinese uses Chrome&apos;s
+                built-in speech engine.
+              </p>
+
+              {download && (
+                <>
+                  <div class="tts-pkg-progress-wrap">
+                    <div
+                      class="tts-pkg-progress-track"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pct}
+                      aria-label="Downloading Supertonic 3 model"
+                    >
+                      <div
+                        class={`tts-pkg-progress-fill${isIndeterminate ? ' is-indeterminate' : ''}`}
+                        style={isIndeterminate ? undefined : { width: progressFillWidth }}
+                      />
+                    </div>
+                    <span class="tts-pkg-progress-label">
+                      {download.phase === 'saving'
+                        ? 'Saving…'
+                        : download.loaded === 0
+                          ? 'Starting…'
+                          : `${pct}%`}
+                    </span>
+                  </div>
+                  {(download.currentFile || loadedMb) && (
+                    <span class="tts-pkg-progress-detail">
+                      {download.currentFile ?? 'Downloading'}
+                      {loadedMb && download.phase === 'downloading'
+                        ? ` · ${loadedMb} / ${totalMb} MB`
+                        : ''}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div class="tts-pkg-actions">
+              {download ? (
+                <button
+                  type="button"
+                  class="secondary-btn is-compact"
+                  onClick={() => void handleCancel()}
+                  aria-label="Cancel Supertonic 3 download"
+                >
+                  Cancel
+                </button>
+              ) : installed ? (
+                <button
+                  type="button"
+                  class="secondary-btn is-compact tts-pkg-remove"
+                  disabled={removing}
+                  onClick={() => void handleRemove()}
+                  aria-label="Remove Supertonic 3 model"
+                >
+                  {removing ? 'Removing…' : 'Remove'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  class="primary-btn is-compact"
+                  onClick={() => void handleInstall()}
+                  aria-label="Install Supertonic 3 model"
+                >
+                  Install
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>

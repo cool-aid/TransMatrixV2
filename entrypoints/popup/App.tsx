@@ -15,6 +15,66 @@ const POPUP_TABS: ReadonlyArray<{ id: PopupTab; label: string }> = [
   { id: 'audio', label: 'Audio' },
 ];
 
+function TabIcon({ id }: { id: PopupTab }) {
+  if (id === 'translation') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="M2.5 4.25h6.5M5.75 2.5v1.75M4.25 4.25c0 2.6 1.55 4.7 3.75 5.75M7.25 4.25c-.45 2.15-1.75 4.15-3.75 5.25"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M9.25 13.5l2.25-5.75 2.25 5.75M10 11.75h3"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (id === 'engine') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect
+          x="4"
+          y="4"
+          width="8"
+          height="8"
+          rx="1.5"
+          stroke="currentColor"
+          stroke-width="1.5"
+        />
+        <path
+          d="M6.25 2v2M9.75 2v2M6.25 12v2M9.75 12v2M2 6.25h2M2 9.75h2M12 6.25h2M12 9.75h2"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M3.25 6.25H5.5L8.75 3.5v9L5.5 9.75H3.25a.75.75 0 0 1-.75-.75V7a.75.75 0 0 1 .75-.75Z"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linejoin="round"
+      />
+      <path
+        d="M11 5.75a3.25 3.25 0 0 1 0 4.5M12.75 4a5.75 5.75 0 0 1 0 8"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+      />
+    </svg>
+  );
+}
+
 /**
  * Root TransMatrix extension popup component managing settings hydration,
  * immediate `chrome.storage.sync` persistence, and live sync across tabs.
@@ -142,29 +202,44 @@ export function App() {
       <div class="popup-chrome">
         <header class="popup-header">
           <div class="brand">
-            <img
-              src="/icon/48.png"
-              alt="TransMatrix"
-              width={26}
-              height={26}
-              class="brand-icon"
-            />
-            <h1 class="brand-title">TransMatrix</h1>
+            <span class="brand-mark">
+              <img
+                src="/icon/48.png"
+                alt="TransMatrix"
+                width={22}
+                height={22}
+                class="brand-icon"
+              />
+            </span>
+            <div class="brand-copy">
+              <h1 class="brand-title">TransMatrix</h1>
+            </div>
           </div>
 
-          <span
-            class={`save-indicator${saveStatus !== 'idle' ? ` is-${saveStatus}` : ''}`}
-            role="status"
-            aria-live="polite"
-          >
-            {saveStatus === 'saving'
-              ? 'Saving…'
-              : saveStatus === 'saved'
-                ? 'Saved'
-                : saveStatus === 'error'
-                  ? 'Save failed'
-                  : ''}
-          </span>
+          <div class="header-meta">
+            {saveStatus === 'idle' && settings && (
+              <span class="route-pill" aria-hidden="true">
+                {settings.sourceLanguage === 'auto'
+                  ? 'AUTO'
+                  : settings.sourceLanguage.toUpperCase()}
+                {' → '}
+                {settings.targetLanguages.map((code) => code.toUpperCase()).join(' · ')}
+              </span>
+            )}
+            <span
+              class={`save-indicator${saveStatus !== 'idle' ? ` is-${saveStatus}` : ''}`}
+              role="status"
+              aria-live="polite"
+            >
+              {saveStatus === 'saving'
+                ? 'Saving…'
+                : saveStatus === 'saved'
+                  ? 'Saved'
+                  : saveStatus === 'error'
+                    ? 'Save failed'
+                    : ''}
+            </span>
+          </div>
         </header>
 
         <nav class="tab-bar" role="tablist" aria-label="Settings sections">
@@ -183,7 +258,8 @@ export function App() {
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
               >
-                {tab.label}
+                <TabIcon id={tab.id} />
+                <span>{tab.label}</span>
               </button>
             );
           })}

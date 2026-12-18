@@ -189,7 +189,7 @@ export function LocalModePanel({
     localModel.length > 0 && !models.some((model) => model.id === localModel);
 
   return (
-    <div class="local-panel" aria-label="Local mode configuration">
+    <div class="tm-card local-panel" aria-label="Local mode configuration">
       <div class="field-group">
         <label class="field-label" htmlFor="local-server-url">
           Local Server URL
@@ -197,7 +197,7 @@ export function LocalModePanel({
         <input
           id="local-server-url"
           type="url"
-          class={`text-input${urlError ? ' is-invalid' : ''}`}
+          class={`text-input text-input-mono${urlError ? ' is-invalid' : ''}`}
           value={urlInput}
           placeholder="http://localhost:1234/v1"
           spellcheck={false}
@@ -217,6 +217,8 @@ export function LocalModePanel({
         )}
       </div>
 
+      <div class="card-divider" />
+
       <div class="field-group">
         <div class="field-header">
           <label class="field-label" htmlFor="local-model-select">
@@ -232,35 +234,46 @@ export function LocalModePanel({
           </button>
         </div>
 
-        <select
-          id="local-model-select"
-          class="select-input"
-          value={localModel}
-          disabled={!urlValid || (modelsLoading && models.length === 0)}
-          aria-describedby="local-model-status"
-          onChange={handleModelChange}
-        >
-          {models.length === 0 ? (
-            localModel ? (
-              <option value={localModel}>{localModel} (not loaded)</option>
-            ) : (
-              <option value="">
-                {modelsLoading ? 'Loading models…' : 'No models loaded'}
-              </option>
-            )
-          ) : (
-            <>
-              {savedModelMissingFromList && (
+        <div class="select-wrap">
+          <select
+            id="local-model-select"
+            class="select-input"
+            value={localModel}
+            disabled={!urlValid || (modelsLoading && models.length === 0)}
+            aria-describedby="local-model-status"
+            onChange={handleModelChange}
+          >
+            {models.length === 0 ? (
+              localModel ? (
                 <option value={localModel}>{localModel} (not loaded)</option>
-              )}
-              {models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.id}
+              ) : (
+                <option value="">
+                  {modelsLoading ? 'Loading models…' : 'No models loaded'}
                 </option>
-              ))}
-            </>
-          )}
-        </select>
+              )
+            ) : (
+              <>
+                {savedModelMissingFromList && (
+                  <option value={localModel}>{localModel} (not loaded)</option>
+                )}
+                {models.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.id}
+                  </option>
+                ))}
+              </>
+            )}
+          </select>
+          <svg class="select-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M4.5 6.25L8 9.75l3.5-3.5"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
 
         {modelsError ? (
           <p id="local-model-status" class="inline-feedback is-error" role="status">
@@ -280,7 +293,7 @@ export function LocalModePanel({
       <div class="connection-row">
         <button
           type="button"
-          class="secondary-btn"
+          class="secondary-btn connection-btn"
           onClick={handleTestConnection}
           disabled={testingConnection}
         >
