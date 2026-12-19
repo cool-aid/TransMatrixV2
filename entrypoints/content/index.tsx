@@ -10,6 +10,7 @@ import styleCss from './style.css?inline';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
+  allFrames: true,
   cssInjectionMode: 'manual',
   async main(ctx) {
     let reattachNow: ((bringToFront?: boolean) => void) | null = null;

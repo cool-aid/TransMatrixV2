@@ -48,10 +48,20 @@ import {
 const CONTEXT_MENU_TITLE = 'Translate with TransMatrix';
 const SESSION_CACHE_STORAGE_KEY = 'transmatrix_session_cache_v2';
 const OFFSCREEN_DOCUMENT_PATH = 'offscreen.html';
+const STANDALONE_TRANSLATOR_PATH = 'translator.html';
+const PENDING_TRANSLATION_STORAGE_KEY = 'transmatrix_pending_translation_v1';
 
 const backgroundSessionCache = new SessionCache();
 let sessionCacheHydrationPromise: Promise<void> | null = null;
 let offscreenCreationPromise: Promise<void> | null = null;
+let standaloneTranslatorWindow: { windowId: number; tabId: number } | null = null;
+
+/**
+ * Resets tracked standalone translator popup window state (for tests).
+ */
+export function resetStandaloneTranslatorState(): void {
+  standaloneTranslatorWindow = null;
+}
 
 interface ActiveTtsSession {
   requestId: string;
@@ -331,8 +341,90 @@ export async function handleInstalled(
   }
 }
 
+async function openStandaloneTranslator(text: string): Promise<void> {
+  const message: RuntimeMessage = {
+    type: 'TRANSLATE_SELECTION',
+    text,
+  };
+
+  try {
+    await chrome.storage?.session?.set?.({
+      [PENDING_TRANSLATION_STORAGE_KEY]: text,
+    });
+  } catch {
+    // Ignore session storage errors; URL query param still carries short selections.
+  }
+
+  if (standaloneTranslatorWindow && chrome.tabs?.sendMessage && chrome.windows?.update) {
+    try {
+      await chrome.tabs.sendMessage(standaloneTranslatorWindow.tabId, message);
+      await chrome.windows.update(standaloneTranslatorWindow.windowId, { focused: true });
+      return;
+    } catch {
+      standaloneTranslatorWindow = null;
+    }
+  }
+
+  if (!chrome.windows?.create || !chrome.runtime?.getURL) {
+    return;
+  }
+
+  try {
+    const baseUrl = chrome.runtime.getURL(STANDALONE_TRANSLATOR_PATH);
+    const url =
+      text.length <= 1500 ? `${baseUrl}?text=${encodeURIComponent(text)}` : baseUrl;
+    const created = await chrome.windows.create({
+      url,
+      type: 'popup',
+      width: 460,
+      height: 560,
+      focused: true,
+    });
+    const windowId = created?.id;
+    const tabId = created?.tabs?.[0]?.id;
+    if (typeof windowId === 'number' && typeof tabId === 'number') {
+      standaloneTranslatorWindow = { windowId, tabId };
+    }
+  } catch {
+    // Ignore popup creation failures in restricted browser environments.
+  }
+}
+
+async function sendSelectionToTab(
+  tabId: number,
+  message: RuntimeMessage,
+  frameId?: number,
+): Promise<boolean> {
+  if (!chrome.tabs?.sendMessage) {
+    return false;
+  }
+
+  try {
+    if (typeof frameId === 'number') {
+      await chrome.tabs.sendMessage(tabId, message, { frameId });
+    } else {
+      await chrome.tabs.sendMessage(tabId, message);
+    }
+    return true;
+  } catch {
+    // When selection came from an embedded frame without a content script (such as
+    // Chrome's built-in PDFium viewer iframe), fall back to the top-level document (frameId 0).
+    if (typeof frameId === 'number' && frameId !== 0) {
+      try {
+        await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+}
+
 /**
- * Dispatches context menu selection clicks to the active tab's content script.
+ * Dispatches context menu selection clicks to the active tab's content script,
+ * falling back to the top frame (for Chrome's built-in PDF viewer) and finally
+ * to a standalone TransMatrix popup window (for local `file://` PDFs or restricted pages).
  */
 export function handleContextMenuClick(
   info: chrome.contextMenus.OnClickData,
@@ -340,18 +432,24 @@ export function handleContextMenuClick(
 ): void {
   if (info.menuItemId !== CONTEXT_MENU_ID) return;
   if (typeof info.selectionText !== 'string' || info.selectionText.trim().length === 0) return;
-  if (typeof tab?.id !== 'number') return;
 
+  const text = info.selectionText;
   const message: RuntimeMessage = {
     type: 'TRANSLATE_SELECTION',
-    text: info.selectionText,
+    text,
   };
 
-  try {
-    Promise.resolve(chrome.tabs.sendMessage(tab.id, message)).catch(() => undefined);
-  } catch {
-    // Ignore tabs where no content script is attached (e.g. chrome:// pages).
+  if (typeof tab?.id !== 'number') {
+    void openStandaloneTranslator(text);
+    return;
   }
+
+  void sendSelectionToTab(tab.id, message, info.frameId).then((delivered) => {
+    if (!delivered) {
+      return openStandaloneTranslator(text);
+    }
+    return undefined;
+  });
 }
 
 /**

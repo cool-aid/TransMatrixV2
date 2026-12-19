@@ -7,6 +7,7 @@ import {
   handleTtsPort,
   pickChineseChromeTtsVoice,
   resetBackgroundSessionCache,
+  resetStandaloneTranslatorState,
   resetTtsBackgroundState,
   setupBackground,
 } from '@/entrypoints/background';
@@ -146,6 +147,7 @@ describe('background service worker', () => {
 
   beforeEach(() => {
     resetBackgroundSessionCache();
+    resetStandaloneTranslatorState();
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
   });
@@ -245,6 +247,124 @@ describe('background service worker', () => {
       { id: 7 } as chrome.tabs.Tab,
     );
     expect(chromeMock.tabs.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('targets info.frameId, falls back to frameId 0 for PDF viewer iframes, and opens standalone translator popup when no content script is attached', async () => {
+    const { chromeMock, sessionStore } = createChromeMock();
+    const createWindow = vi.fn().mockResolvedValue({ id: 900, tabs: [{ id: 901 }] });
+    const updateWindow = vi.fn().mockResolvedValue({ id: 900 });
+    Object.assign(chromeMock, {
+      windows: {
+        create: createWindow,
+        update: updateWindow,
+      },
+      runtime: {
+        ...chromeMock.runtime,
+        getURL: vi.fn((p: string) => `chrome-extension://test-id/${p}`),
+      },
+    });
+
+    // 1. Targets specific iframe when frameId is provided.
+    handleContextMenuClick(
+      {
+        menuItemId: CONTEXT_MENU_ID,
+        selectionText: 'Inside iframe',
+        editable: false,
+        frameId: 5,
+        pageUrl: 'https://example.com/viewer',
+      },
+      { id: 10 } as chrome.tabs.Tab,
+    );
+    await vi.waitFor(() => {
+      expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(
+        10,
+        { type: 'TRANSLATE_SELECTION', text: 'Inside iframe' },
+        { frameId: 5 },
+      );
+    });
+    expect(createWindow).not.toHaveBeenCalled();
+
+    // 2. Falls back to top-level frameId 0 when PDFium child frame rejects.
+    chromeMock.tabs.sendMessage.mockReset();
+    chromeMock.tabs.sendMessage
+      .mockRejectedValueOnce(new Error('Could not establish connection'))
+      .mockResolvedValueOnce(undefined);
+
+    handleContextMenuClick(
+      {
+        menuItemId: CONTEXT_MENU_ID,
+        selectionText: 'PDF text',
+        editable: false,
+        frameId: 12,
+        pageUrl: 'https://example.com/sample.pdf',
+      },
+      { id: 11 } as chrome.tabs.Tab,
+    );
+    await vi.waitFor(() => {
+      expect(chromeMock.tabs.sendMessage).toHaveBeenNthCalledWith(
+        1,
+        11,
+        { type: 'TRANSLATE_SELECTION', text: 'PDF text' },
+        { frameId: 12 },
+      );
+      expect(chromeMock.tabs.sendMessage).toHaveBeenNthCalledWith(
+        2,
+        11,
+        { type: 'TRANSLATE_SELECTION', text: 'PDF text' },
+        { frameId: 0 },
+      );
+    });
+    expect(createWindow).not.toHaveBeenCalled();
+
+    // 3. Opens standalone translator popup when tab has no content script (e.g. file:// PDF).
+    chromeMock.tabs.sendMessage.mockReset();
+    chromeMock.tabs.sendMessage.mockRejectedValue(new Error('Receiving end does not exist'));
+
+    handleContextMenuClick(
+      {
+        menuItemId: CONTEXT_MENU_ID,
+        selectionText: 'Local PDF text',
+        editable: false,
+        frameId: 3,
+        pageUrl: 'file:///Users/test/doc.pdf',
+      },
+      { id: 12 } as chrome.tabs.Tab,
+    );
+    await vi.waitFor(() => {
+      expect(createWindow).toHaveBeenCalledWith({
+        url: 'chrome-extension://test-id/translator.html?text=Local%20PDF%20text',
+        type: 'popup',
+        width: 460,
+        height: 560,
+        focused: true,
+      });
+    });
+    expect(sessionStore.transmatrix_pending_translation_v1).toBe('Local PDF text');
+
+    // 4. Subsequent fallback reuses & focuses the existing standalone translator popup.
+    chromeMock.tabs.sendMessage.mockReset();
+    chromeMock.tabs.sendMessage
+      .mockRejectedValueOnce(new Error('Receiving end does not exist'))
+      .mockResolvedValueOnce(undefined);
+
+    handleContextMenuClick(
+      {
+        menuItemId: CONTEXT_MENU_ID,
+        selectionText: 'Second PDF text',
+        editable: false,
+        frameId: 0,
+        pageUrl: 'file:///Users/test/doc.pdf',
+      },
+      { id: 12 } as chrome.tabs.Tab,
+    );
+    await vi.waitFor(() => {
+      expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(901, {
+        type: 'TRANSLATE_SELECTION',
+        text: 'Second PDF text',
+      });
+      expect(updateWindow).toHaveBeenCalledWith(900, { focused: true });
+    });
+    expect(createWindow).toHaveBeenCalledTimes(1);
   });
 
   it('handles LOCAL_LIST_MODELS and LOCAL_TEST_CONNECTION messages', async () => {
