@@ -488,4 +488,37 @@ describe('lib/alignment span verification', () => {
     expect(verified?.rows.zh?.spans[0]?.text).toBe('没什么兴趣');
     expect(verified?.rows.ja?.spans[0]?.text).toBe('興味がなかったとしても');
   });
+
+  it('marks selected span in context and disambiguates repeated occurrences by relative position', () => {
+    const sourceText = 'The cat watched the other cat.';
+    const secondCatStart = sourceText.lastIndexOf('cat');
+    const messages = buildMatchPhraseMessages({
+      selectedRowKey: 'source',
+      selectedLanguage: 'en',
+      selectedText: 'cat',
+      selectedStart: secondCatStart,
+      selectedEnd: secondCatStart + 3,
+      rows: [
+        { rowKey: 'source', language: 'en', text: sourceText },
+        { rowKey: 'zh', language: 'zh', text: '那只猫看着另一只猫。' },
+      ],
+    });
+    expect(messages[1]?.content).toContain('The cat watched the other «cat».');
+
+    const verified = buildVerifiedPhraseMatch(
+      { rowKey: 'source', start: secondCatStart, end: secondCatStart + 3, text: 'cat' },
+      { zh: '猫' },
+      {
+        source: sourceText,
+        zh: '那只猫看着另一只猫。',
+      },
+    );
+    // Should pick the second "猫" (index 8) rather than the first "猫" (index 2).
+    expect(verified?.rows.zh?.spans[0]).toEqual({
+      groupId: 1,
+      start: 8,
+      end: 9,
+      text: '猫',
+    });
+  });
 });

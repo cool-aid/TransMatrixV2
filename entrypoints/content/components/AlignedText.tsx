@@ -77,38 +77,45 @@ function hasNonEmptySelection(container: HTMLElement | null): boolean {
   );
 }
 
-function isInsideRubyAnnotation(node: Node, boundary: HTMLElement): boolean {
+function findRubyAnnotationAncestor(node: Node, boundary: HTMLElement): Element | null {
   let current: Node | null = node;
   while (current && current !== boundary) {
     if (current instanceof Element) {
       const tag = current.tagName.toUpperCase();
       if (tag === 'RT' || tag === 'RP') {
-        return true;
+        return current;
       }
     }
     current = current.parentNode;
   }
-  return false;
+  return null;
 }
 
 /**
  * Counts base-text characters inside `container` before `(targetNode, targetOffset)`,
  * ignoring `<rt>` / `<rp>` ruby annotation text so character offsets match the raw string.
+ * If `targetNode` lands inside `<rt>` / `<rp>`, snaps to the end of its base text.
  */
 function getBaseTextLengthBefore(
   container: HTMLElement,
   targetNode: Node,
   targetOffset: number,
 ): number | null {
-  if (!container.contains(targetNode) || isInsideRubyAnnotation(targetNode, container)) {
+  if (!container.contains(targetNode)) {
     return null;
   }
 
+  const rubyAncestor = findRubyAnnotationAncestor(targetNode, container);
   let length = 0;
   let found = false;
 
   const walk = (node: Node): void => {
     if (found) return;
+
+    if (rubyAncestor && node === rubyAncestor) {
+      found = true;
+      return;
+    }
 
     if (node instanceof Element) {
       const tag = node.tagName.toUpperCase();
@@ -117,7 +124,7 @@ function getBaseTextLengthBefore(
       }
     }
 
-    if (node === targetNode) {
+    if (!rubyAncestor && node === targetNode) {
       if (node.nodeType === Node.TEXT_NODE) {
         length += Math.min(targetOffset, (node.textContent ?? '').length);
         found = true;
@@ -154,6 +161,28 @@ function computeSelectedOffsets(
   rawSelected: string,
   text: string,
 ): { start: number; end: number; text: string } | null {
+  if (container.contains(range.startContainer) && container.contains(range.endContainer)) {
+    const rawStart = getBaseTextLengthBefore(container, range.startContainer, range.startOffset);
+    const rawEnd = getBaseTextLengthBefore(container, range.endContainer, range.endOffset);
+    if (rawStart !== null && rawEnd !== null && rawEnd > rawStart) {
+      let start = rawStart;
+      let end = rawEnd;
+      while (start < end && /\s/.test(text[start] ?? '')) {
+        start += 1;
+      }
+      while (end > start && /\s/.test(text[end - 1] ?? '')) {
+        end -= 1;
+      }
+      if (end > start && end <= text.length) {
+        return {
+          start,
+          end,
+          text: text.slice(start, end),
+        };
+      }
+    }
+  }
+
   const trimmed = rawSelected.trim();
   if (trimmed.length === 0) {
     return null;

@@ -653,6 +653,11 @@ export function buildVerifiedPhraseMatch(
     ],
   };
 
+  const selectedMidRatio =
+    selectedRowText.length > 0
+      ? (selected.start + selected.end) / 2 / selectedRowText.length
+      : 0;
+
   let matchedOtherRows = 0;
   for (const [rowKey, rowText] of Object.entries(rowTexts)) {
     if (rowKey === selected.rowKey) continue;
@@ -661,12 +666,41 @@ export function buildVerifiedPhraseMatch(
       rows[rowKey] = null;
       continue;
     }
-    const verified = verifyRowAlignment(rowText, [{ groupId: 1, text: matchText }], rowKey);
-    rows[rowKey] = verified;
-    if (verified && verified.spans.length > 0) {
-      matchedOtherRows += 1;
-      phrases[rowKey] = verified.spans[0]?.text ?? matchText;
+    const candidates = findPhraseCandidates(rowText, matchText);
+    if (candidates.length === 0) {
+      rows[rowKey] = null;
+      continue;
     }
+    // Prefer word-boundary-aligned matches, then the occurrence closest to the
+    // selected phrase's relative position in the sentence.
+    const sorted = [...candidates].sort((a, b) => {
+      if (b.boundaryScore !== a.boundaryScore) {
+        return b.boundaryScore - a.boundaryScore;
+      }
+      const aMidRatio = rowText.length > 0 ? (a.start + a.end) / 2 / rowText.length : 0;
+      const bMidRatio = rowText.length > 0 ? (b.start + b.end) / 2 / rowText.length : 0;
+      const distDiff =
+        Math.abs(aMidRatio - selectedMidRatio) - Math.abs(bMidRatio - selectedMidRatio);
+      if (Math.abs(distDiff) > 1e-6) {
+        return distDiff;
+      }
+      return a.start - b.start;
+    });
+    const best = sorted[0]!;
+    const matchedSlice = rowText.slice(best.start, best.end);
+    rows[rowKey] = {
+      rowKey,
+      spans: [
+        {
+          groupId: 1,
+          start: best.start,
+          end: best.end,
+          text: matchedSlice,
+        },
+      ],
+    };
+    matchedOtherRows += 1;
+    phrases[rowKey] = matchedSlice;
   }
 
   if (matchedOtherRows === 0) {
