@@ -28,6 +28,8 @@ export default defineConfig({
       'https://huggingface.co/*',
       'https://*.huggingface.co/*',
       'https://*.hf.co/*',
+      'https://translate.googleapis.com/*',
+      'https://translation.googleapis.com/*',
     ],
     icons: {
       16: 'icon/16.png',

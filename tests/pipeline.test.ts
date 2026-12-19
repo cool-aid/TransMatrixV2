@@ -12,6 +12,7 @@ import {
 } from '@/lib/constants';
 import { EngineRegistry, LocalReasoner, resolveEngines } from '@/lib/engines';
 import { createTranslationOrchestrator } from '@/lib/pipeline';
+import { GOOGLE_API_KEY_STORAGE_KEY } from '@/lib/settings';
 import type { Settings, TranslationSessionState } from '@/lib/types';
 
 function createSettings(overrides: Partial<Settings> = {}): Settings {
@@ -1213,5 +1214,254 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(finalState.needsUserActivation).toBe(true);
     expect(finalState.notices.some((n) => n.includes('Download & retry'))).toBe(true);
     expect(finalState.rows[0]?.status).toBe('error');
+  });
+});
+
+describe('Google Translate pipeline + background integration', () => {
+  beforeEach(() => {
+    resetBackgroundSessionCache();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function setupGoogleChromeBridge(initialLocalStorage: Record<string, unknown> = {}) {
+    const localStore: Record<string, unknown> = { ...initialLocalStorage };
+    const chromeMock = {
+      runtime: {
+        lastError: undefined as chrome.runtime.LastError | undefined,
+        sendMessage: vi.fn((message: unknown) => {
+          return new Promise((resolve) => {
+            const handled = handleRuntimeMessage(
+              message,
+              {} as chrome.runtime.MessageSender,
+              resolve,
+            );
+            if (!handled) {
+              resolve(undefined);
+            }
+          });
+        }),
+        connect: vi.fn(({ name }: { name: string }) => {
+          const { clientPort, serverPort } = createPortBridge(name);
+          handleStreamPort(serverPort);
+          return clientPort;
+        }),
+      },
+      storage: {
+        local: {
+          get: vi.fn(async (key?: string) => {
+            if (typeof key === 'string') {
+              return key in localStore ? { [key]: localStore[key] } : {};
+            }
+            return { ...localStore };
+          }),
+          set: vi.fn(async (items: Record<string, unknown>) => {
+            Object.assign(localStore, items);
+          }),
+          remove: vi.fn(async (key: string) => {
+            delete localStore[key];
+          }),
+        },
+      },
+    };
+    vi.stubGlobal('chrome', chromeMock);
+    return { chromeMock, localStore };
+  }
+
+  it('translates in parallel via free endpoint with reasonerAvailable=false and alignmentStatus=unavailable', async () => {
+    setupGoogleChromeBridge();
+    const promptAvailability = vi.fn(async () => 'available');
+    vi.stubGlobal('LanguageModel', { availability: promptAvailability, create: vi.fn() });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      const parsed = new URL(url);
+      const tl = parsed.searchParams.get('tl');
+      const map: Record<string, string> = { 'zh-CN': '你好', ja: 'こんにちは', fr: 'Bonjour' };
+      return new Response(
+        JSON.stringify([[[map[tl ?? ''] ?? 'ok', 'Hello']], null, 'en']),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const orchestrator = createTranslationOrchestrator();
+    const finalState = await orchestrator.translate(
+      'Hello',
+      createSettings({
+        engineMode: 'google',
+        sourceLanguage: 'en',
+        targetLanguages: ['zh', 'ja', 'fr'],
+      }),
+      () => undefined,
+    );
+
+    expect(finalState.activeEngine).toBe('google');
+    expect(finalState.modelName).toBe('free');
+    expect(finalState.reasonerAvailable).toBe(false);
+    expect(finalState.alignmentStatus).toBe('unavailable');
+    expect(promptAvailability).not.toHaveBeenCalled();
+    expect(finalState.rows.map((r) => [r.targetLanguage, r.status, r.text])).toEqual([
+      ['zh', 'done', '你好'],
+      ['ja', 'done', 'こんにちは'],
+      ['fr', 'done', 'Bonjour'],
+    ]);
+  });
+
+  it('uses ready-only Chrome LanguageDetector when available and falls back to Google detect when downloadable', async () => {
+    setupGoogleChromeBridge();
+    const createReadyDetector = vi.fn(async () => ({
+      detect: vi.fn(async () => [{ detectedLanguage: 'fr-FR', confidence: 0.98 }]),
+      destroy: vi.fn(),
+    }));
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'available'),
+      create: createReadyDetector,
+    });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      const parsed = new URL(url);
+      const sl = parsed.searchParams.get('sl');
+      expect(sl).toBe('fr');
+      return new Response(JSON.stringify([[['Hello', 'Bonjour']], null, 'fr']), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const orchestrator = createTranslationOrchestrator();
+    const readyState = await orchestrator.translate(
+      'Bonjour',
+      createSettings({
+        engineMode: 'google',
+        sourceLanguage: 'auto',
+        targetLanguages: ['en', 'fr'],
+      }),
+      () => undefined,
+    );
+
+    expect(createReadyDetector).toHaveBeenCalledTimes(1);
+    expect(readyState.detectedSourceLanguage).toBe('fr');
+    // Omits target language matching detected source language ('fr').
+    expect(readyState.rows).toHaveLength(1);
+    expect(readyState.rows[0]?.targetLanguage).toBe('en');
+
+    // Now switch Chrome detector to 'downloadable': must NOT call create().
+    const createDownloadable = vi.fn();
+    vi.stubGlobal('LanguageDetector', {
+      availability: vi.fn(async () => 'downloadable'),
+      create: createDownloadable,
+    });
+    fetchMock.mockImplementation(async (url: string) => {
+      const parsed = new URL(url);
+      if (parsed.searchParams.get('sl') === 'auto') {
+        return new Response(JSON.stringify([[['Hello', 'Hola']], null, 'es']), { status: 200 });
+      }
+      return new Response(JSON.stringify([[['Hello', 'Hola']], null, 'es']), { status: 200 });
+    });
+
+    const fallbackState = await orchestrator.translate(
+      'Hola',
+      createSettings({
+        engineMode: 'google',
+        sourceLanguage: 'auto',
+        targetLanguages: ['en', 'es'],
+      }),
+      () => undefined,
+    );
+
+    expect(createDownloadable).not.toHaveBeenCalled();
+    expect(fallbackState.detectedSourceLanguage).toBe('es');
+    expect(fallbackState.rows.map((r) => r.targetLanguage)).toEqual(['en']);
+  });
+
+  it('isolates per-row errors (429 / 403 / network) without falling back to Chrome AI', async () => {
+    setupGoogleChromeBridge({ [GOOGLE_API_KEY_STORAGE_KEY]: 'bad-key' });
+    const chromeTranslatorAvailability = vi.fn(async () => 'available');
+    vi.stubGlobal('Translator', { availability: chromeTranslatorAvailability, create: vi.fn() });
+
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { target: string };
+      if (body.target === 'ja') {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 429,
+              message: 'Quota exceeded',
+              errors: [{ reason: 'dailyLimitExceeded' }],
+            },
+          }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (body.target === 'fr') {
+        throw new TypeError('Failed to fetch');
+      }
+      return new Response(
+        JSON.stringify({
+          data: { translations: [{ translatedText: '你好' }] },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const orchestrator = createTranslationOrchestrator();
+    const finalState = await orchestrator.translate(
+      'Hello',
+      createSettings({
+        engineMode: 'google',
+        sourceLanguage: 'en',
+        targetLanguages: ['zh', 'ja', 'fr'],
+      }),
+      () => undefined,
+    );
+
+    expect(chromeTranslatorAvailability).not.toHaveBeenCalled();
+    expect(finalState.rows[0]).toMatchObject({ targetLanguage: 'zh', status: 'done', text: '你好' });
+    expect(finalState.rows[1]?.status).toBe('error');
+    expect(finalState.rows[1]?.error).toMatch(/quota|rate limit/i);
+    expect(finalState.rows[2]?.status).toBe('error');
+    expect(finalState.rows[2]?.error).toMatch(/could not reach google translate/i);
+  });
+
+  it('partitions session cache cleanly between google:free and google:cloud-v2', async () => {
+    const { localStore } = setupGoogleChromeBridge();
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('translate_a/single')) {
+        return new Response(JSON.stringify([[['你好-free', 'Hello']], null, 'en']), {
+          status: 200,
+        });
+      }
+      return new Response(
+        JSON.stringify({ data: { translations: [{ translatedText: '你好-cloud' }] } }),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const orchestrator = createTranslationOrchestrator();
+    const settings = createSettings({
+      engineMode: 'google',
+      sourceLanguage: 'en',
+      targetLanguages: ['zh'],
+    });
+
+    const freeState = await orchestrator.translate('Hello', settings, () => undefined);
+    expect(freeState.modelName).toBe('free');
+    expect(freeState.rows[0]?.text).toBe('你好-free');
+    expect(freeState.fromCache).toBe(false);
+
+    // Repeat in free mode -> cache hit.
+    const freeCached = await orchestrator.translate('Hello', settings, () => undefined);
+    expect(freeCached.fromCache).toBe(true);
+    expect(freeCached.rows[0]?.text).toBe('你好-free');
+
+    // Add API key -> must NOT serve stale google:free cache entry.
+    localStore[GOOGLE_API_KEY_STORAGE_KEY] = 'my-cloud-key';
+    const cloudState = await orchestrator.translate('Hello', settings, () => undefined);
+    expect(cloudState.modelName).toBe('cloud-v2');
+    expect(cloudState.fromCache).toBe(false);
+    expect(cloudState.rows[0]?.text).toBe('你好-cloud');
   });
 });

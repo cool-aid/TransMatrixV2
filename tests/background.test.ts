@@ -12,9 +12,14 @@ import {
 } from '@/entrypoints/background';
 import { CONTEXT_MENU_ID, DEFAULT_SETTINGS } from '@/lib/constants';
 import { LOCAL_STREAM_PORT, TTS_PORT } from '@/lib/messaging/protocol';
+import { GOOGLE_API_KEY_STORAGE_KEY } from '@/lib/settings';
 
-function createChromeMock(initialSyncStorage: Record<string, unknown> = {}) {
+function createChromeMock(
+  initialSyncStorage: Record<string, unknown> = {},
+  initialLocalStorage: Record<string, unknown> = {},
+) {
   const syncStore: Record<string, unknown> = { ...initialSyncStorage };
+  const localStore: Record<string, unknown> = { ...initialLocalStorage };
   const sessionStore: Record<string, unknown> = {};
 
   const installedListeners: Array<(details: chrome.runtime.InstalledDetails) => void> = [];
@@ -61,6 +66,20 @@ function createChromeMock(initialSyncStorage: Record<string, unknown> = {}) {
         get: vi.fn(async () => ({ ...syncStore })),
         set: vi.fn(async (items: Record<string, unknown>) => {
           Object.assign(syncStore, items);
+        }),
+      },
+      local: {
+        get: vi.fn(async (key?: string) => {
+          if (typeof key === 'string') {
+            return key in localStore ? { [key]: localStore[key] } : {};
+          }
+          return { ...localStore };
+        }),
+        set: vi.fn(async (items: Record<string, unknown>) => {
+          Object.assign(localStore, items);
+        }),
+        remove: vi.fn(async (key: string) => {
+          delete localStore[key];
         }),
       },
       session: {
@@ -722,5 +741,159 @@ describe('background service worker', () => {
 
     expect(pickChineseChromeTtsVoice([eddy, grandpa, tingting])).toBe(tingting);
     expect(pickChineseChromeTtsVoice([kangkang, googleZh])).toBe(googleZh);
+  });
+});
+
+describe('background Google Translate handlers', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function sendBackgroundMessage(message: unknown): Promise<unknown> {
+    return new Promise((resolve) => {
+      const handled = handleRuntimeMessage(
+        message,
+        {} as chrome.runtime.MessageSender,
+        resolve,
+      );
+      if (!handled) {
+        resolve(undefined);
+      }
+    });
+  }
+
+  it('handles GOOGLE_TRANSLATE via free endpoint when no API key is stored', async () => {
+    createChromeMock({}, {});
+    const fetchMock = vi.fn(async (url: string) => {
+      expect(url).toContain('https://translate.googleapis.com/translate_a/single');
+      expect(url).toContain('client=gtx');
+      expect(url).toContain('dt=t');
+      expect(url).toContain('sl=en');
+      expect(url).toContain('tl=zh-CN');
+      return new Response(JSON.stringify([[['你好', 'Hello'], ['世界', ' world']], null, 'en']), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await sendBackgroundMessage({
+      type: 'GOOGLE_TRANSLATE',
+      text: 'Hello world',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+    });
+
+    expect(response).toEqual({
+      ok: true,
+      text: '你好世界',
+      detectedSourceLanguage: 'en',
+      variant: 'free',
+    });
+  });
+
+  it('handles GOOGLE_TRANSLATE via Cloud API v2 with format=text when API key is stored', async () => {
+    createChromeMock({}, { [GOOGLE_API_KEY_STORAGE_KEY]: 'cloud-secret-key' });
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toContain('https://translation.googleapis.com/language/translate/v2');
+      expect(url).toContain('key=cloud-secret-key');
+      const body = JSON.parse(String(init?.body)) as Record<string, string>;
+      expect(body).toEqual({
+        q: "It's fine",
+        target: 'zh-CN',
+        format: 'text',
+        source: 'en',
+      });
+      return new Response(
+        JSON.stringify({
+          data: {
+            translations: [{ translatedText: '没关系', detectedSourceLanguage: 'en' }],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await sendBackgroundMessage({
+      type: 'GOOGLE_TRANSLATE',
+      text: "It's fine",
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+    });
+
+    expect(response).toEqual({
+      ok: true,
+      text: '没关系',
+      detectedSourceLanguage: 'en',
+      variant: 'cloud-v2',
+    });
+  });
+
+  it('handles GOOGLE_DETECT via Cloud API v2 /detect when API key is stored', async () => {
+    createChromeMock({}, { [GOOGLE_API_KEY_STORAGE_KEY]: 'cloud-key' });
+    const fetchMock = vi.fn(async (url: string) => {
+      expect(url).toContain('https://translation.googleapis.com/language/translate/v2/detect');
+      return new Response(
+        JSON.stringify({
+          data: {
+            detections: [[{ language: 'zh-Hans', confidence: 0.99 }]],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await sendBackgroundMessage({
+      type: 'GOOGLE_DETECT',
+      text: '你好世界',
+    });
+
+    expect(response).toEqual({
+      ok: true,
+      language: 'zh',
+      confidence: 0.99,
+      variant: 'cloud-v2',
+    });
+  });
+
+  it('handles GOOGLE_TEST_CONNECTION for free and Cloud API v2 override keys', async () => {
+    createChromeMock({}, { [GOOGLE_API_KEY_STORAGE_KEY]: 'stored-key' });
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('translate_a/single')) {
+        return new Response(JSON.stringify([[['Hola', 'Hello']], null, 'en']), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 403,
+            message: 'API key not valid.',
+            errors: [{ reason: 'keyInvalid' }],
+          },
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const storedTest = (await sendBackgroundMessage({
+      type: 'GOOGLE_TEST_CONNECTION',
+    })) as { ok: boolean; reachable: boolean; variant: string; error?: string };
+    expect(storedTest.ok).toBe(false);
+    expect(storedTest.reachable).toBe(true);
+    expect(storedTest.variant).toBe('cloud-v2');
+    expect(storedTest.error).toMatch(/invalid google cloud api key/i);
+
+    const freeOverride = await sendBackgroundMessage({
+      type: 'GOOGLE_TEST_CONNECTION',
+      apiKey: '',
+    });
+    expect(freeOverride).toEqual({
+      ok: true,
+      reachable: true,
+      variant: 'free',
+    });
   });
 });

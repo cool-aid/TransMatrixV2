@@ -151,4 +151,57 @@ export async function initializeSettingsOnInstall(reason: string): Promise<Setti
   return resolved;
 }
 
+export const GOOGLE_API_KEY_STORAGE_KEY = 'transmatrix_google_api_key';
+
+/**
+ * Reads the optional Google Cloud Translation API v2 key from `chrome.storage.local` only.
+ * Never reads from `chrome.storage.sync`. Returns a trimmed string or `''`.
+ */
+export async function getGoogleApiKey(): Promise<string> {
+  const localStorage = chrome?.storage?.local;
+  if (!localStorage || typeof localStorage.get !== 'function') {
+    return '';
+  }
+  const result = await localStorage.get(GOOGLE_API_KEY_STORAGE_KEY);
+  const raw = result?.[GOOGLE_API_KEY_STORAGE_KEY];
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+/**
+ * Saves the optional Google Cloud Translation API v2 key to `chrome.storage.local` only.
+ * Trims whitespace and removes the key if empty.
+ */
+export async function setGoogleApiKey(apiKey: string): Promise<void> {
+  const localStorage = chrome?.storage?.local;
+  if (!localStorage) {
+    return;
+  }
+  const trimmed = typeof apiKey === 'string' ? apiKey.trim() : '';
+  if (!trimmed) {
+    if (typeof localStorage.remove === 'function') {
+      await localStorage.remove(GOOGLE_API_KEY_STORAGE_KEY);
+    }
+    return;
+  }
+  await localStorage.set({ [GOOGLE_API_KEY_STORAGE_KEY]: trimmed });
+}
+
+/**
+ * Removes the stored Google Cloud Translation API v2 key from `chrome.storage.local`.
+ */
+export async function clearGoogleApiKey(): Promise<void> {
+  const localStorage = chrome?.storage?.local;
+  if (!localStorage || typeof localStorage.remove !== 'function') {
+    return;
+  }
+  await localStorage.remove(GOOGLE_API_KEY_STORAGE_KEY);
+}
+
+/**
+ * Returns whether a non-empty Google Cloud Translation API v2 key is stored locally.
+ */
+export async function hasGoogleApiKey(): Promise<boolean> {
+  return (await getGoogleApiKey()).length > 0;
+}
+
 export { DEFAULT_SETTINGS };

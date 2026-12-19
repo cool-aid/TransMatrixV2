@@ -22,7 +22,16 @@ export interface LanguageInfo {
   readonly name: string;
 }
 
-export type EngineMode = 'chrome' | 'local';
+export type EngineMode = 'chrome' | 'local' | 'google';
+
+export type GoogleTranslateVariant = 'free' | 'cloud-v2';
+
+export interface GoogleConnectionTestResult {
+  ok: boolean;
+  reachable: boolean;
+  variant: GoogleTranslateVariant;
+  error?: string;
+}
 
 export interface Settings {
   sourceLanguage: SourceLanguage;
@@ -108,7 +117,7 @@ export interface DetectResult {
 }
 
 export interface Detector {
-  readonly engine: 'chrome';
+  readonly engine: 'chrome' | 'google';
   isAvailable(): Promise<boolean>;
   detect(
     text: string,

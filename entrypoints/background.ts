@@ -1,7 +1,13 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { SessionCache } from '@/lib/cache';
 import { CONTEXT_MENU_ID } from '@/lib/constants';
-import { initializeSettingsOnInstall } from '@/lib/settings';
+import { getGoogleApiKey, initializeSettingsOnInstall } from '@/lib/settings';
+import {
+  GoogleTranslateError,
+  detectWithGoogle,
+  testGoogleConnection,
+  translateWithGoogle,
+} from '@/lib/engines/google';
 import {
   listLocalModels,
   streamLocalChatCompletion,
@@ -10,6 +16,9 @@ import {
 import {
   LOCAL_STREAM_PORT,
   TTS_PORT,
+  type GoogleDetectResponse,
+  type GoogleTestConnectionResponse,
+  type GoogleTranslateResponse,
   type JaFuriganaResponse,
   type LocalListModelsResponse,
   type LocalStreamClientMessage,
@@ -382,6 +391,75 @@ export function handleRuntimeMessage(
           }),
         )
         .then(sendResponse);
+      return true;
+    }
+
+    case 'GOOGLE_TRANSLATE': {
+      void (async (): Promise<GoogleTranslateResponse> => {
+        const apiKey = await getGoogleApiKey();
+        try {
+          const result = await translateWithGoogle({
+            text: msg.text,
+            sourceLanguage: msg.sourceLanguage,
+            targetLanguage: msg.targetLanguage,
+            apiKey: apiKey || undefined,
+          });
+          return {
+            ok: true,
+            text: result.text,
+            detectedSourceLanguage: result.detectedSourceLanguage,
+            variant: result.variant,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            error: getErrorMessage(err),
+            variant: err instanceof GoogleTranslateError ? err.variant : apiKey ? 'cloud-v2' : 'free',
+          };
+        }
+      })().then(sendResponse);
+      return true;
+    }
+
+    case 'GOOGLE_DETECT': {
+      void (async (): Promise<GoogleDetectResponse> => {
+        const apiKey = await getGoogleApiKey();
+        try {
+          const result = await detectWithGoogle({
+            text: msg.text,
+            apiKey: apiKey || undefined,
+          });
+          return {
+            ok: true,
+            language: result.language,
+            confidence: result.confidence,
+            variant: result.variant,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            error: getErrorMessage(err),
+            variant: err instanceof GoogleTranslateError ? err.variant : apiKey ? 'cloud-v2' : 'free',
+          };
+        }
+      })().then(sendResponse);
+      return true;
+    }
+
+    case 'GOOGLE_TEST_CONNECTION': {
+      void (async (): Promise<GoogleTestConnectionResponse> => {
+        const apiKey = msg.apiKey !== undefined ? msg.apiKey.trim() : await getGoogleApiKey();
+        try {
+          return await testGoogleConnection(apiKey || undefined);
+        } catch (err) {
+          return {
+            ok: false,
+            reachable: false,
+            variant: apiKey ? 'cloud-v2' : 'free',
+            error: getErrorMessage(err),
+          };
+        }
+      })().then(sendResponse);
       return true;
     }
 

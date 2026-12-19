@@ -6,7 +6,14 @@ import type {
   TtsLanguageCode,
 } from '../tts/languages';
 import type { TtsModelDownloadProgress } from '../tts/packageStore';
-import type { ConnectionTestResult, LocalModelInfo } from '../types';
+import type {
+  ConnectionTestResult,
+  GoogleConnectionTestResult,
+  GoogleTranslateVariant,
+  LanguageCode,
+  LocalModelInfo,
+  SourceLanguage,
+} from '../types';
 
 export const LOCAL_STREAM_PORT = 'transmatrix-local-stream' as const;
 export const TTS_PORT = 'transmatrix-tts' as const;
@@ -113,6 +120,20 @@ export type RuntimeMessage =
       type: 'OFFSCREEN_JA_FURIGANA';
       target: 'offscreen';
       text: string;
+    }
+  | {
+      type: 'GOOGLE_TRANSLATE';
+      text: string;
+      sourceLanguage: SourceLanguage;
+      targetLanguage: LanguageCode;
+    }
+  | {
+      type: 'GOOGLE_DETECT';
+      text: string;
+    }
+  | {
+      type: 'GOOGLE_TEST_CONNECTION';
+      apiKey?: string;
     };
 
 export type LocalListModelsResponse =
@@ -144,6 +165,34 @@ export type TtsModelActionResponse =
 export type JaFuriganaResponse =
   | { ok: true; segments: FuriganaSegment[] }
   | { ok: false; error: string };
+
+export type GoogleTranslateResponse =
+  | {
+      ok: true;
+      text: string;
+      detectedSourceLanguage?: LanguageCode | null;
+      variant: GoogleTranslateVariant;
+    }
+  | {
+      ok: false;
+      error: string;
+      variant?: GoogleTranslateVariant;
+    };
+
+export type GoogleDetectResponse =
+  | {
+      ok: true;
+      language: LanguageCode | null;
+      confidence: number;
+      variant: GoogleTranslateVariant;
+    }
+  | {
+      ok: false;
+      error: string;
+      variant?: GoogleTranslateVariant;
+    };
+
+export type GoogleTestConnectionResponse = GoogleConnectionTestResult;
 
 export type LocalStreamClientMessage =
   | {
