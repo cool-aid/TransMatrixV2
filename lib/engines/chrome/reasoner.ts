@@ -21,12 +21,14 @@ import type {
   MatchPhraseRequest,
   Reasoner,
 } from '../../types';
-import { createDownloadMonitor, isUsableAvailability } from './shared';
+import { createDownloadMonitor, getBuiltInAiBrand, isUsableAvailability } from './shared';
 import { getChromeLanguageModelApi, type ChromeLanguageModelSession } from './types';
 
 export class ChromeReasoner implements Reasoner {
   readonly engine = 'chrome' as const;
-  readonly modelName = 'Gemini Nano';
+  get modelName(): string {
+    return getBuiltInAiBrand().languageModelName;
+  }
 
   async isAvailable(): Promise<boolean> {
     const api = getChromeLanguageModelApi();

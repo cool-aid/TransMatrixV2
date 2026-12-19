@@ -5,6 +5,8 @@ import {
   ChromeDetector,
   ChromeReasoner,
   ChromeTranslator,
+  getBuiltInAiBrand,
+  isEdgeBrowser,
   normalizeToSupportedLanguage,
   type ChromeAIAvailability,
   type ChromeCreateMonitor,
@@ -551,5 +553,60 @@ describe('ChromeReasoner', () => {
       }),
     ).toBeNull();
     expect(destroyMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('getBuiltInAiBrand', () => {
+  it('defaults to Chrome and Gemini Nano when not on Edge', () => {
+    const chromeNav = {
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+    };
+    expect(isEdgeBrowser(chromeNav)).toBe(false);
+    expect(getBuiltInAiBrand(chromeNav)).toEqual({
+      browserName: 'Chrome',
+      builtInLabel: 'Chrome Built-in',
+      languageModelName: 'Gemini Nano',
+    });
+  });
+
+  it('detects Microsoft Edge via userAgent Edg/ token', () => {
+    const edgeNav = {
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0',
+    };
+    expect(isEdgeBrowser(edgeNav)).toBe(true);
+    expect(getBuiltInAiBrand(edgeNav)).toEqual({
+      browserName: 'Edge',
+      builtInLabel: 'Edge Built-in',
+      languageModelName: 'Phi-4-mini',
+    });
+  });
+
+  it('detects Microsoft Edge via navigator.userAgentData.brands', () => {
+    const edgeNav = {
+      userAgent: 'Mozilla/5.0',
+      userAgentData: {
+        brands: [{ brand: 'Chromium' }, { brand: 'Microsoft Edge' }],
+      },
+    };
+    expect(isEdgeBrowser(edgeNav)).toBe(true);
+    expect(getBuiltInAiBrand(edgeNav)).toEqual({
+      browserName: 'Edge',
+      builtInLabel: 'Edge Built-in',
+      languageModelName: 'Phi-4-mini',
+    });
+  });
+
+  it('reports Phi-4-mini from ChromeReasoner.modelName on Edge', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0',
+    );
+    try {
+      const reasoner = new ChromeReasoner();
+      expect(reasoner.modelName).toBe('Phi-4-mini');
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

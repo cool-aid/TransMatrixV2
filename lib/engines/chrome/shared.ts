@@ -1,6 +1,52 @@
 import type { DownloadProgress } from '../../types';
 import type { ChromeAIAvailability, ChromeCreateMonitor } from './types';
 
+export interface BuiltInAiBrand {
+  browserName: 'Chrome' | 'Edge';
+  builtInLabel: 'Chrome Built-in' | 'Edge Built-in';
+  languageModelName: 'Gemini Nano' | 'Phi-4-mini';
+}
+
+interface NavigatorWithUserAgentData {
+  userAgent?: string;
+  userAgentData?: {
+    brands?: ReadonlyArray<{ brand?: string }>;
+  };
+}
+
+export function isEdgeBrowser(
+  nav: NavigatorWithUserAgentData | undefined = typeof navigator !== 'undefined'
+    ? (navigator as NavigatorWithUserAgentData)
+    : undefined,
+): boolean {
+  if (!nav) {
+    return false;
+  }
+  const brands = nav.userAgentData?.brands;
+  if (
+    Array.isArray(brands) &&
+    brands.some((entry) => typeof entry?.brand === 'string' && /Microsoft Edge/i.test(entry.brand))
+  ) {
+    return true;
+  }
+  return typeof nav.userAgent === 'string' && /\bEdg(?:A|iOS)?\//.test(nav.userAgent);
+}
+
+export function getBuiltInAiBrand(nav?: NavigatorWithUserAgentData): BuiltInAiBrand {
+  if (isEdgeBrowser(nav)) {
+    return {
+      browserName: 'Edge',
+      builtInLabel: 'Edge Built-in',
+      languageModelName: 'Phi-4-mini',
+    };
+  }
+  return {
+    browserName: 'Chrome',
+    builtInLabel: 'Chrome Built-in',
+    languageModelName: 'Gemini Nano',
+  };
+}
+
 export function isUsableAvailability(status: ChromeAIAvailability | undefined): boolean {
   return status === 'available' || status === 'downloadable' || status === 'downloading';
 }

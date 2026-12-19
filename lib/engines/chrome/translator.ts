@@ -2,6 +2,7 @@ import type { DownloadProgress, LanguageCode, TranslateRequest, Translator } fro
 import {
   createAbortError,
   createDownloadMonitor,
+  getBuiltInAiBrand,
   isUsableAvailability,
   throwIfAborted,
 } from './shared';
@@ -130,7 +131,7 @@ export class ChromeTranslator implements Translator {
         if (onProgress) {
           listeners.delete(onProgress);
         }
-        throw new Error('Chrome Translator API is not available.');
+        throw new Error(`${getBuiltInAiBrand().browserName} Translator API is not available.`);
       }
 
       const expectedGeneration = this.generation;
@@ -153,7 +154,7 @@ export class ChromeTranslator implements Translator {
         const status = await api.availability({ sourceLanguage, targetLanguage });
         if (!isUsableAvailability(status)) {
           throw new Error(
-            `Chrome Translator unavailable for ${sourceLanguage} -> ${targetLanguage} (${status}).`,
+            `${getBuiltInAiBrand().browserName} Translator unavailable for ${sourceLanguage} -> ${targetLanguage} (${status}).`,
           );
         }
 

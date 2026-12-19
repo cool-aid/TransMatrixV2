@@ -10,7 +10,7 @@ import {
   MAX_SELECTION_LENGTH,
   SUPPORTED_LANGUAGES,
 } from '@/lib/constants';
-import { EngineRegistry, isUserActivationError } from '@/lib/engines';
+import { EngineRegistry, getBuiltInAiBrand, isUserActivationError } from '@/lib/engines';
 import type {
   RuntimeMessage,
   SessionCacheGetResponse,
@@ -564,7 +564,7 @@ export class TranslationOrchestrator {
             if (requiresActivation && !state.needsUserActivation) {
               state.needsUserActivation = true;
               state.notices.push(
-                'Chrome AI model download requires a user click. Click "Download & retry" to start the download.',
+                `${getBuiltInAiBrand().browserName} AI model download requires a user click. Click "Download & retry" to start the download.`,
               );
             }
             emit(state);
