@@ -704,7 +704,7 @@ describe('TransMatrix content UI', () => {
     expect(screen.queryByRole('dialog', { name: /TransMatrix translation/i })).toBeNull();
   });
 
-  it('switches engine mode via the inline 3-engine dropdown and renders truncation & fallback notices', async () => {
+  it('switches engine mode on Engine badge click and renders truncation & fallback notices', async () => {
     const { emitRuntimeMessage, syncStore } = setupChromeAndBrowserMocks({
       initialSync: {
         engineMode: 'chrome',
@@ -723,21 +723,6 @@ describe('TransMatrix content UI', () => {
           ],
           rows: [
             { targetLanguage: 'zh', status: 'done', text: '本地翻译' },
-          ],
-        });
-      }
-      if (settings.engineMode === 'google') {
-        return buildSessionState({
-          sourceText: rawText,
-          activeEngine: 'google',
-          modelName: 'free',
-          reasonerAvailable: false,
-          alignmentStatus: 'unavailable',
-          notices: [
-            'Selection exceeded 2000 characters (2400 chars) and was truncated.',
-          ],
-          rows: [
-            { targetLanguage: 'zh', status: 'done', text: 'Google翻译' },
           ],
         });
       }
@@ -761,9 +746,7 @@ describe('TransMatrix content UI', () => {
     });
 
     const badge = await screen.findByRole('button', { name: /Engine: Chrome Built-in/i });
-    expect(badge.getAttribute('aria-haspopup')).toBe('menu');
-    expect(badge.getAttribute('aria-expanded')).toBe('false');
-    expect(badge.textContent).toContain('Chrome Built-in');
+    expect(badge.textContent).toBe('Chrome Built-in');
     expect(
       screen.getByText('Selection exceeded 2000 characters (2400 chars) and was truncated.'),
     ).toBeTruthy();
@@ -773,176 +756,19 @@ describe('TransMatrix content UI', () => {
       ),
     ).toBeTruthy();
 
-    // Open dropdown and verify all 3 options with Chrome active
     await act(async () => {
       fireEvent.click(badge);
-    });
-    expect(badge.getAttribute('aria-expanded')).toBe('true');
-
-    const menu = screen.getByRole('menu', { name: /Select translation engine/i });
-    const chromeOption = within(menu).getByRole('menuitemradio', { name: 'Chrome Built-in' });
-    const localOption = within(menu).getByRole('menuitemradio', { name: 'Local Mode' });
-    const googleOption = within(menu).getByRole('menuitemradio', { name: 'Google Translate' });
-
-    expect(chromeOption.getAttribute('aria-checked')).toBe('true');
-    expect(localOption.getAttribute('aria-checked')).toBe('false');
-    expect(googleOption.getAttribute('aria-checked')).toBe('false');
-
-    // Selecting already-active engine closes menu without re-translating
-    await act(async () => {
-      fireEvent.click(chromeOption);
-    });
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(mock.translateSpy).toHaveBeenCalledTimes(1);
-
-    // Re-open and jump directly to Google Translate (skipping Local Mode)
-    await act(async () => {
-      fireEvent.click(badge);
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Google Translate' }));
     });
 
     await waitFor(() => {
       expect(mock.translateSpy).toHaveBeenCalledTimes(2);
     });
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(syncStore.engineMode).toBe('google');
-    expect(mock.translateSpy.mock.calls[1]?.[1].engineMode).toBe('google');
-    const googleBadge = screen.getByRole('button', { name: /Engine: Google Translate/i });
-    expect(googleBadge.textContent).toContain('Google Translate');
-    expect(screen.getByText('Google翻译')).toBeTruthy();
-
-    // Re-open and select Local Mode
-    await act(async () => {
-      fireEvent.click(googleBadge);
-    });
-    expect(
-      screen.getByRole('menuitemradio', { name: 'Google Translate' }).getAttribute('aria-checked'),
-    ).toBe('true');
-    await act(async () => {
-      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Local Mode' }));
-    });
-
-    await waitFor(() => {
-      expect(mock.translateSpy).toHaveBeenCalledTimes(3);
-    });
-    expect(screen.queryByRole('menu')).toBeNull();
     expect(syncStore.engineMode).toBe('local');
-    expect(mock.translateSpy.mock.calls[2]?.[1].engineMode).toBe('local');
-    expect(screen.getByRole('button', { name: /Engine: Local · qwen3.5-4b/i }).textContent).toContain(
+    expect(mock.translateSpy.mock.calls[1]?.[1].engineMode).toBe('local');
+    expect(screen.getByRole('button', { name: /Engine: Local · qwen3.5-4b/i }).textContent).toBe(
       'Local · qwen3.5-4b',
     );
     expect(screen.getByText('本地翻译')).toBeTruthy();
-  });
-
-  it('dismisses the engine dropdown on Escape and Shadow DOM outside click without closing the window, and displays Cloud v2 label', async () => {
-    const { emitRuntimeMessage } = setupChromeAndBrowserMocks({
-      initialSync: {
-        engineMode: 'google',
-        targetLanguages: ['zh'],
-      },
-    });
-
-    const mock = createMockOrchestrator((rawText) =>
-      buildSessionState({
-        sourceText: rawText,
-        activeEngine: 'google',
-        modelName: 'cloud-v2',
-        reasonerAvailable: false,
-        alignmentStatus: 'unavailable',
-        rows: [{ targetLanguage: 'zh', status: 'done', text: '云端翻译' }],
-      }),
-    );
-
-    const mounted = mountInShadowRoot(<App orchestrator={mock.orchestrator} />);
-    cleanups.push(mounted.unmount);
-
-    await act(async () => {
-      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Hello cloud' });
-    });
-
-    await waitFor(() => {
-      expect(mounted.shadow.querySelector('.tm-window')).toBeTruthy();
-    });
-
-    const badge = mounted.shadow.querySelector('.tm-engine-badge') as HTMLButtonElement;
-    expect(badge.getAttribute('aria-label')).toBe('Engine: Google Translate · Cloud v2');
-    expect(badge.textContent).toContain('Google Translate · Cloud v2');
-
-    // 1. Escape closes only the dropdown, NOT the translation window
-    await act(async () => {
-      fireEvent.click(badge);
-    });
-    expect(mounted.shadow.querySelector('[role="menu"]')).toBeTruthy();
-
-    await act(async () => {
-      fireEvent.keyDown(document, { key: 'Escape' });
-    });
-    expect(mounted.shadow.querySelector('[role="menu"]')).toBeNull();
-    expect(mounted.shadow.querySelector('.tm-window')).toBeTruthy();
-
-    // 2. Clicking outside the dropdown (inside Shadow DOM) closes only the dropdown
-    await act(async () => {
-      fireEvent.click(badge);
-    });
-    expect(mounted.shadow.querySelector('[role="menu"]')).toBeTruthy();
-
-    const sourceRow = mounted.shadow.querySelector('.tm-source-row') as HTMLElement;
-    await act(async () => {
-      fireEvent.pointerDown(sourceRow);
-      fireEvent.mouseDown(sourceRow);
-      fireEvent.click(sourceRow);
-    });
-    expect(mounted.shadow.querySelector('[role="menu"]')).toBeNull();
-    expect(mounted.shadow.querySelector('.tm-window')).toBeTruthy();
-
-    // 3. Pressing Escape when dropdown is already closed closes the translation window
-    await act(async () => {
-      fireEvent.keyDown(document, { key: 'Escape' });
-    });
-    expect(mounted.shadow.querySelector('.tm-window')).toBeNull();
-  });
-
-  it('does not start window dragging when interacting with the engine badge or dropdown items', async () => {
-    const { emitRuntimeMessage } = setupChromeAndBrowserMocks({
-      initialSync: {
-        engineMode: 'chrome',
-        targetLanguages: ['zh'],
-      },
-    });
-    const mock = createMockOrchestrator();
-
-    render(<App orchestrator={mock.orchestrator} />);
-
-    await act(async () => {
-      emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'No drag on menu' });
-    });
-
-    const dialog = await screen.findByRole('dialog', { name: /TransMatrix translation/i });
-    const initialLeft = dialog.style.left;
-    const initialTop = dialog.style.top;
-
-    const badge = screen.getByRole('button', { name: /Engine: Chrome Built-in/i });
-    await act(async () => {
-      fireEvent.pointerDown(badge, { button: 0, clientX: 200, clientY: 60 });
-      fireEvent.pointerMove(document, { clientX: 400, clientY: 200 });
-      fireEvent.pointerUp(document);
-    });
-    expect(dialog.style.left).toBe(initialLeft);
-    expect(dialog.style.top).toBe(initialTop);
-
-    await act(async () => {
-      fireEvent.click(badge);
-    });
-    const googleOption = screen.getByRole('menuitemradio', { name: 'Google Translate' });
-    await act(async () => {
-      fireEvent.pointerDown(googleOption, { button: 0, clientX: 200, clientY: 120 });
-      fireEvent.pointerMove(document, { clientX: 450, clientY: 260 });
-      fireEvent.pointerUp(document);
-    });
-    expect(dialog.style.left).toBe(initialLeft);
-    expect(dialog.style.top).toBe(initialTop);
   });
 
   it('highlights matching cross-language spans across rows and quietly skips unverified null rows', async () => {
@@ -1581,48 +1407,5 @@ describe('TransMatrix content UI', () => {
     });
 
     expect(() => unmount()).not.toThrow();
-  });
-
-  it('uses Edge Built-in and Phi-4-mini wording when running in Microsoft Edge', async () => {
-    const uaSpy = vi
-      .spyOn(navigator, 'userAgent', 'get')
-      .mockReturnValue(
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0',
-      );
-    try {
-      const { emitRuntimeMessage } = setupChromeAndBrowserMocks({
-        initialSync: { grammarEnabled: true },
-      });
-      const mock = createMockOrchestrator((rawText) =>
-        buildSessionState({
-          sourceText: rawText,
-          activeEngine: 'chrome',
-          reasonerAvailable: false,
-          downloadProgress: {
-            kind: 'language-model',
-            loaded: 40,
-            total: 100,
-            ratio: 0.4,
-          },
-        }),
-      );
-
-      render(<App orchestrator={mock.orchestrator} />);
-
-      await act(async () => {
-        emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Hello world' });
-      });
-
-      const badge = await screen.findByRole('button', { name: /Engine: Edge Built-in/i });
-      expect(badge.textContent).toContain('Edge Built-in');
-      expect(screen.getByText('Downloading Phi-4-mini…')).toBeTruthy();
-      expect(
-        screen.getByText(
-          /Grammar explanations and phrase matching require Edge Built-in LanguageModel \(Phi-4-mini\) or Local Mode\./,
-        ),
-      ).toBeTruthy();
-    } finally {
-      uaSpy.mockRestore();
-    }
   });
 });

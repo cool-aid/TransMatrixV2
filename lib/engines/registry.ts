@@ -1,14 +1,11 @@
-import { hasGoogleApiKey } from '@/lib/settings';
 import type {
   ConnectionTestResult,
   Detector,
   EngineResolution,
-  GoogleTranslateVariant,
   Reasoner,
   Settings,
 } from '@/lib/types';
-import { ChromeDetector, ChromeReasoner, ChromeTranslator, getBuiltInAiBrand } from './chrome';
-import { GoogleDetector, GoogleTranslator } from './google';
+import { ChromeDetector, ChromeReasoner, ChromeTranslator } from './chrome';
 import {
   LocalReasoner,
   LocalTranslator,
@@ -28,19 +25,18 @@ function buildLocalFallbackNotice(
   settings: Settings,
   connection: ConnectionTestResult,
 ): string {
-  const builtInAiLabel = `${getBuiltInAiBrand().builtInLabel} AI`;
   const preferredModel = settings.localModel.trim();
   if (!isLocalServerUrl(settings.localServerUrl)) {
-    return `Local server URL "${settings.localServerUrl}" is invalid (must be localhost or 127.0.0.1). Falling back to ${builtInAiLabel}.`;
+    return `Local server URL "${settings.localServerUrl}" is invalid (must be localhost or 127.0.0.1). Falling back to Chrome Built-in AI.`;
   }
   if (!connection.reachable) {
     const detail = connection.error ? ` (${connection.error})` : '';
-    return `Local server at ${settings.localServerUrl} is unreachable${detail}. Falling back to ${builtInAiLabel}.`;
+    return `Local server at ${settings.localServerUrl} is unreachable${detail}. Falling back to Chrome Built-in AI.`;
   }
   if (preferredModel) {
-    return `Local model "${preferredModel}" is not loaded on ${settings.localServerUrl}. Falling back to ${builtInAiLabel}.`;
+    return `Local model "${preferredModel}" is not loaded on ${settings.localServerUrl}. Falling back to Chrome Built-in AI.`;
   }
-  return `No local model is loaded on ${settings.localServerUrl}. Falling back to ${builtInAiLabel}.`;
+  return `No local model is loaded on ${settings.localServerUrl}. Falling back to Chrome Built-in AI.`;
 }
 
 function selectLocalReasonerModel(
@@ -70,23 +66,10 @@ async function resolveEnginesInternal(
   settings: Settings,
   deps: {
     detector: Detector;
-    googleDetector: Detector;
     chromeTranslator: ChromeTranslator;
     chromeReasoner: ChromeReasoner;
   },
 ): Promise<EngineResolution> {
-  if (settings.engineMode === 'google') {
-    const variant: GoogleTranslateVariant = (await hasGoogleApiKey()) ? 'cloud-v2' : 'free';
-    return {
-      requestedEngine: 'google',
-      activeEngine: 'google',
-      modelName: variant,
-      detector: deps.googleDetector,
-      translator: new GoogleTranslator({ variant }),
-      reasoner: null,
-    };
-  }
-
   if (settings.engineMode === 'local') {
     const preferredModel = settings.localModel.trim() || undefined;
     const connection = await testConnectionViaBackground(settings.localServerUrl, preferredModel);
@@ -150,7 +133,6 @@ export async function resolveEngines(
 ): Promise<EngineResolution> {
   return resolveEnginesInternal(settings, {
     detector: options?.detector ?? new ChromeDetector(),
-    googleDetector: options?.detector ?? new GoogleDetector(),
     chromeTranslator: options?.chromeTranslator ?? new ChromeTranslator(),
     chromeReasoner: options?.chromeReasoner ?? new ChromeReasoner(),
   });
@@ -162,7 +144,6 @@ export async function resolveEngines(
  */
 export class EngineRegistry {
   private readonly detector = new ChromeDetector();
-  private readonly googleDetector = new GoogleDetector();
   private readonly chromeTranslator = new ChromeTranslator();
   private readonly chromeReasoner = new ChromeReasoner();
 
@@ -172,7 +153,6 @@ export class EngineRegistry {
   ): Promise<EngineResolution> {
     return resolveEnginesInternal(settings, {
       detector: options?.detector ?? this.detector,
-      googleDetector: options?.detector ?? this.googleDetector,
       chromeTranslator: options?.chromeTranslator ?? this.chromeTranslator,
       chromeReasoner: options?.chromeReasoner ?? this.chromeReasoner,
     });

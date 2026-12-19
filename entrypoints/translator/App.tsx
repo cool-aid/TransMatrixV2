@@ -268,32 +268,29 @@ export function TranslatorApp({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleClose]);
 
-  const handleSwitchEngine = useCallback(
-    (nextEngine: EngineMode) => {
-      const currentEngine = sessionState?.activeEngine ?? settingsRef.current.engineMode;
-      if (nextEngine === currentEngine) return;
+  const handleSwitchEngine = useCallback(() => {
+    const currentEngine = sessionState?.activeEngine ?? settingsRef.current.engineMode;
+    const nextEngine: EngineMode = currentEngine === 'chrome' ? 'local' : 'chrome';
 
-      const nextSettings: Settings = {
-        ...settingsRef.current,
-        engineMode: nextEngine,
-      };
-      settingsRef.current = nextSettings;
-      setSettings(nextSettings);
+    const nextSettings: Settings = {
+      ...settingsRef.current,
+      engineMode: nextEngine,
+    };
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
 
-      try {
-        if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-          void saveSettings({ engineMode: nextEngine }).catch(() => undefined);
-        }
-      } catch {
-        // Ignore storage errors.
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+        void saveSettings({ engineMode: nextEngine }).catch(() => undefined);
       }
+    } catch {
+      // Ignore storage errors.
+    }
 
-      if (currentQueryTextRef.current) {
-        void translateText(currentQueryTextRef.current, nextSettings);
-      }
-    },
-    [sessionState?.activeEngine, translateText],
-  );
+    if (currentQueryTextRef.current) {
+      void translateText(currentQueryTextRef.current, nextSettings);
+    }
+  }, [sessionState?.activeEngine, translateText]);
 
   const handleCopyRow = useCallback((targetLanguage: LanguageCode, text: string) => {
     if (!text) return;

@@ -600,10 +600,10 @@ body {
   color: #ffffff;
 }
 
-/* Segmented engine selector (equal 3 columns) */
+/* Segmented engine selector (equal 50/50 columns) */
 .segmented-control {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
   padding: 3px;
   background: var(--tm-surface-subtle);
@@ -616,9 +616,9 @@ body {
   background: transparent;
   color: var(--tm-text-secondary);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
-  padding: 7px 6px;
+  padding: 7px 10px;
   border-radius: var(--tm-radius-sm);
   cursor: pointer;
   transition: background-color 150ms var(--tm-ease), color 150ms var(--tm-ease),
@@ -696,38 +696,9 @@ body {
   text-align: right;
 }
 
-/* Local & Google mode panels */
-.local-panel,
-.google-panel {
+/* Local mode panel */
+.local-panel {
   gap: 11px;
-}
-
-.engine-badge.is-cloud {
-  background: var(--tm-success-bg);
-  border-color: var(--tm-success-border);
-  color: var(--tm-success-text);
-}
-
-.password-input-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.password-input-wrap .text-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.password-toggle-btn {
-  height: 35px;
-  flex-shrink: 0;
-}
-
-.google-key-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .primary-btn,

@@ -13,7 +13,7 @@ import {
 import type { EngineMode, LanguageCode, Settings, SourceLanguage } from '../types';
 
 const SUPPORTED_LANGUAGE_SET: ReadonlySet<string> = new Set(SUPPORTED_LANGUAGE_CODES);
-const ENGINE_MODES: ReadonlySet<string> = new Set<EngineMode>(['chrome', 'local', 'google']);
+const ENGINE_MODES: ReadonlySet<string> = new Set<EngineMode>(['chrome', 'local']);
 
 function getBrowserUiLanguage(): string | undefined {
   if (typeof chrome !== 'undefined' && typeof chrome.i18n?.getUILanguage === 'function') {

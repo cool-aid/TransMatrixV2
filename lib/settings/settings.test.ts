@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LOCAL_SERVER_URL, DEFAULT_SETTINGS } from '../constants';
 import {
-  GOOGLE_API_KEY_STORAGE_KEY,
-  clearGoogleApiKey,
-  getGoogleApiKey,
-  hasGoogleApiKey,
   initializeSettingsOnInstall,
   isSupportedLanguage,
   isValidLocalServerUrl,
@@ -14,7 +10,6 @@ import {
   resolveDefaultGrammarLanguage,
   sanitizeSettings,
   saveSettings,
-  setGoogleApiKey,
   subscribeSettings,
 } from './index';
 
@@ -447,56 +442,5 @@ describe('lib/settings storage', () => {
     vi.stubGlobal('chrome', emptyMock.chromeMock);
     await initializeSettingsOnInstall('chrome_update');
     expect(emptyMock.spies.set).not.toHaveBeenCalled();
-  });
-
-  it('accepts google engineMode in sanitizeSettings and saveSettings', async () => {
-    const mock = createChromeMock({}, 'en-US');
-    vi.stubGlobal('chrome', mock.chromeMock);
-
-    expect(sanitizeSettings({ engineMode: 'google' }).engineMode).toBe('google');
-    const saved = await saveSettings({ engineMode: 'google' });
-    expect(saved.engineMode).toBe('google');
-    expect(mock.syncStore.engineMode).toBe('google');
-  });
-
-  it('stores, trims, checks, and clears Google API key in chrome.storage.local only', async () => {
-    const localStore: Record<string, unknown> = {};
-    const mock = createChromeMock({}, 'en-US');
-    const localGet = vi.fn(async (key: string) =>
-      key in localStore ? { [key]: localStore[key] } : {},
-    );
-    const localSet = vi.fn(async (items: Record<string, unknown>) => {
-      Object.assign(localStore, items);
-    });
-    const localRemove = vi.fn(async (key: string) => {
-      delete localStore[key];
-    });
-    vi.stubGlobal('chrome', {
-      ...mock.chromeMock,
-      storage: {
-        ...mock.chromeMock.storage,
-        local: { get: localGet, set: localSet, remove: localRemove },
-      },
-    });
-
-    expect(await getGoogleApiKey()).toBe('');
-    expect(await hasGoogleApiKey()).toBe(false);
-
-    await setGoogleApiKey('  my-cloud-key  ');
-    expect(localStore[GOOGLE_API_KEY_STORAGE_KEY]).toBe('my-cloud-key');
-    expect(mock.syncStore).not.toHaveProperty(GOOGLE_API_KEY_STORAGE_KEY);
-    expect(mock.spies.set).not.toHaveBeenCalled();
-    expect(await getGoogleApiKey()).toBe('my-cloud-key');
-    expect(await hasGoogleApiKey()).toBe(true);
-
-    // Setting whitespace/empty removes the key.
-    await setGoogleApiKey('   ');
-    expect(localRemove).toHaveBeenCalledWith(GOOGLE_API_KEY_STORAGE_KEY);
-    expect(await hasGoogleApiKey()).toBe(false);
-
-    await setGoogleApiKey('key-2');
-    await clearGoogleApiKey();
-    expect(await getGoogleApiKey()).toBe('');
-    expect(await hasGoogleApiKey()).toBe(false);
   });
 });
