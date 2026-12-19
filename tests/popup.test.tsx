@@ -55,7 +55,7 @@ function setupChromeMock({
       changes[key] = { oldValue, newValue };
     }
     for (const listener of listeners) {
-      listener(changes, 'sync');
+      listener(changes, 'local');
     }
   });
 
@@ -96,7 +96,7 @@ function setupChromeMock({
 
   vi.stubGlobal('chrome', {
     storage: {
-      sync: { get, set },
+      local: { get, set },
       onChanged: { addListener, removeListener },
     },
     i18n: {

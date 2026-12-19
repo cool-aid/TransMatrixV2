@@ -215,7 +215,7 @@ export function sanitizeSettings(raw: unknown, uiLanguage?: string): Settings {
 }
 
 /**
- * Migrates v1 chrome.storage.sync keys (`sourceLanguage`, `targetLanguages`) and any existing
+ * Migrates v1 chrome.storage.local keys (`sourceLanguage`, `targetLanguages`) and any existing
  * v2 keys into a complete, sanitized v2 Settings object without losing user choices.
  */
 export function migrateV1Settings(raw: Record<string, unknown>, uiLanguage?: string): Settings {

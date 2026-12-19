@@ -77,7 +77,7 @@ function TabIcon({ id }: { id: PopupTab }) {
 
 /**
  * Root TransMatrix extension popup component managing settings hydration,
- * immediate `chrome.storage.sync` persistence, and live sync across tabs.
+ * immediate `chrome.storage.local` persistence, and live sync across tabs.
  */
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);

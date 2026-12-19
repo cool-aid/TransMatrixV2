@@ -162,7 +162,7 @@ export function App({
 
     const loadInitial = async (): Promise<Settings> => {
       try {
-        if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
           const loaded = await loadSettings();
           if (mountedRef.current) {
             settingsRef.current = loaded;
@@ -658,7 +658,7 @@ export function App({
     setSettings(nextSettings);
 
     try {
-      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
         void saveSettings({ engineMode: nextEngine }).catch(() => undefined);
       }
     } catch {

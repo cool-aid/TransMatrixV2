@@ -63,7 +63,7 @@ function setupChromeAndBrowserMocks({ initialSync = {} }: MockChromeOptions = {}
       changes[key] = { oldValue, newValue };
     }
     for (const listener of storageListeners) {
-      listener(changes, 'sync');
+      listener(changes, 'local');
     }
   });
 
@@ -86,7 +86,7 @@ function setupChromeAndBrowserMocks({ initialSync = {} }: MockChromeOptions = {}
 
   vi.stubGlobal('chrome', {
     storage: {
-      sync: { get, set },
+      local: { get, set },
       onChanged: {
         addListener: addStorageListener,
         removeListener: removeStorageListener,
@@ -1244,7 +1244,13 @@ describe('TransMatrix content UI', () => {
     });
     // Mark Supertonic 3 model as installed (supports en, ja; does NOT support zh)
     (chrome.storage as unknown as Record<string, unknown>).local = {
-      get: vi.fn(async () => ({ tm_supertonic3_installed: true })),
+      get: vi.fn(async () => ({
+        sourceLanguage: 'auto',
+        targetLanguages: ['ja', 'zh'],
+        ttsSpeed: 1.25,
+        ttsVoice: 'M1',
+        tm_supertonic3_installed: true,
+      })),
       set: vi.fn(async () => undefined),
     };
     const mock = createMockOrchestrator();

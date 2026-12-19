@@ -34,19 +34,19 @@ function isSettingsKey(key: string): key is keyof Settings {
 }
 
 /**
- * Loads and sanitizes the user's v2 settings from `chrome.storage.sync`.
+ * Loads and sanitizes the user's v2 settings from `chrome.storage.local`.
  */
 export async function loadSettings(): Promise<Settings> {
-  const raw = await chrome.storage.sync.get(null);
+  const raw = await chrome.storage.local.get(null);
   return sanitizeSettings(raw);
 }
 
 /**
- * Validates and persists a partial settings update to `chrome.storage.sync`,
+ * Validates and persists a partial settings update to `chrome.storage.local`,
  * returning the resulting full sanitized settings.
  */
 export async function saveSettings(partial: Partial<Settings>): Promise<Settings> {
-  const raw = await chrome.storage.sync.get(null);
+  const raw = await chrome.storage.local.get(null);
   const current = sanitizeSettings(raw);
   const next = sanitizeSettings({ ...current, ...partial });
 
@@ -58,7 +58,7 @@ export async function saveSettings(partial: Partial<Settings>): Promise<Settings
   }
 
   if (Object.keys(patch).length > 0) {
-    await chrome.storage.sync.set(patch);
+    await chrome.storage.local.set(patch);
   }
 
   return next;
@@ -73,7 +73,7 @@ function assignSettingKey<K extends keyof Settings>(
 }
 
 /**
- * Subscribes to `chrome.storage.onChanged` for `sync` storage updates and invokes `onChange`
+ * Subscribes to `chrome.storage.onChanged` for `local` storage updates and invokes `onChange`
  * with the full sanitized Settings whenever any settings key changes.
  */
 export function subscribeSettings(onChange: (settings: Settings) => void): () => void {
@@ -84,7 +84,7 @@ export function subscribeSettings(onChange: (settings: Settings) => void): () =>
     changes: Record<string, chrome.storage.StorageChange>,
     areaName: string,
   ): void => {
-    if (!active || areaName !== 'sync') {
+    if (!active || areaName !== 'local') {
       return;
     }
 
@@ -119,13 +119,13 @@ export function subscribeSettings(onChange: (settings: Settings) => void): () =>
 
 /**
  * Initializes settings on extension install or update:
- * - On `'install'`: writes defaults for any keys not already present in sync storage.
+ * - On `'install'`: writes defaults for any keys not already present in local storage.
  * - On `'update'`: preserves v1 (`sourceLanguage`, `targetLanguages`) and existing v2 settings,
  *   backfilling only missing v2 keys cleanly.
  * - Other reasons (e.g. `'chrome_update'`): makes no storage writes.
  */
 export async function initializeSettingsOnInstall(reason: string): Promise<Settings> {
-  const existing = (await chrome.storage.sync.get(null)) as Record<string, unknown>;
+  const existing = (await chrome.storage.local.get(null)) as Record<string, unknown>;
   const resolved = migrateV1Settings(existing);
 
   if (reason !== 'install' && reason !== 'update') {
@@ -145,7 +145,7 @@ export async function initializeSettingsOnInstall(reason: string): Promise<Setti
   }
 
   if (Object.keys(toWrite).length > 0) {
-    await chrome.storage.sync.set(toWrite);
+    await chrome.storage.local.set(toWrite);
   }
 
   return resolved;

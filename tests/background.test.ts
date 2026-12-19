@@ -58,7 +58,7 @@ function createChromeMock(initialSyncStorage: Record<string, unknown> = {}) {
       sendMessage: vi.fn().mockResolvedValue(undefined),
     },
     storage: {
-      sync: {
+      local: {
         get: vi.fn(async () => ({ ...syncStore })),
         set: vi.fn(async (items: Record<string, unknown>) => {
           Object.assign(syncStore, items);
@@ -173,18 +173,18 @@ describe('background service worker', () => {
     expect(syncStore.targetLanguages).toEqual(['en', 'fr']);
     expect(syncStore.engineMode).toBe(DEFAULT_SETTINGS.engineMode);
     expect(syncStore.localServerUrl).toBe(DEFAULT_SETTINGS.localServerUrl);
-    expect(chromeMock.storage.sync.set).toHaveBeenCalledTimes(1);
-    const written = chromeMock.storage.sync.set.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(chromeMock.storage.local.set).toHaveBeenCalledTimes(1);
+    const written = chromeMock.storage.local.set.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(written).not.toHaveProperty('sourceLanguage');
     expect(written).not.toHaveProperty('targetLanguages');
 
     // When all v2 keys already exist, update makes no storage writes.
-    chromeMock.storage.sync.set.mockClear();
+    chromeMock.storage.local.set.mockClear();
     await handleInstalled({
       reason: 'update',
       previousVersion: '2.0.0',
     } as chrome.runtime.InstalledDetails);
-    expect(chromeMock.storage.sync.set).not.toHaveBeenCalled();
+    expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
   });
 
   it('dispatches TRANSLATE_SELECTION to tab on context menu click and handles tabs without content script', () => {

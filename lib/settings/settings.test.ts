@@ -55,7 +55,7 @@ function createChromeMock(initialSync: Record<string, unknown> = {}, uiLanguage 
       changes[key] = { oldValue, newValue };
     }
     for (const listener of listeners) {
-      listener(changes, 'sync');
+      listener(changes, 'local');
     }
   });
 
@@ -71,7 +71,7 @@ function createChromeMock(initialSync: Record<string, unknown> = {}, uiLanguage 
 
   const chromeMock = {
     storage: {
-      sync: { get, set },
+      local: { get, set },
       onChanged: { addListener, removeListener },
     },
     i18n: {
@@ -229,7 +229,7 @@ describe('lib/settings storage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads and sanitizes settings from chrome.storage.sync', async () => {
+  it('loads and sanitizes settings from chrome.storage.local', async () => {
     const mock = createChromeMock(
       {
         sourceLanguage: 'ja',
@@ -284,17 +284,17 @@ describe('lib/settings storage', () => {
     const onChange = vi.fn();
     const unsubscribe = subscribeSettings(onChange);
 
-    // Local area change should be ignored
-    mock.emitChange({ engineMode: { oldValue: 'chrome', newValue: 'local' } }, 'local');
+    // Sync area change should be ignored
+    mock.emitChange({ engineMode: { oldValue: 'chrome', newValue: 'local' } }, 'sync');
     await Promise.resolve();
     expect(onChange).not.toHaveBeenCalled();
 
-    // Unrelated sync key should be ignored
-    mock.emitChange({ unrelatedKey: { oldValue: undefined, newValue: 123 } }, 'sync');
+    // Unrelated local key should be ignored
+    mock.emitChange({ unrelatedKey: { oldValue: undefined, newValue: 123 } }, 'local');
     await Promise.resolve();
     expect(onChange).not.toHaveBeenCalled();
 
-    // Relevant sync change triggers full settings callback
+    // Relevant local change triggers full settings callback
     await saveSettings({ grammarEnabled: true });
     await vi.waitFor(() => {
       expect(onChange).toHaveBeenCalledTimes(1);
@@ -335,8 +335,8 @@ describe('lib/settings storage', () => {
     const onChange = vi.fn();
     const unsubscribe = subscribeSettings(onChange);
 
-    mock.emitChange({ sourceLanguage: { oldValue: 'auto', newValue: 'en' } }, 'sync');
-    mock.emitChange({ sourceLanguage: { oldValue: 'en', newValue: 'ja' } }, 'sync');
+    mock.emitChange({ sourceLanguage: { oldValue: 'auto', newValue: 'en' } }, 'local');
+    mock.emitChange({ sourceLanguage: { oldValue: 'en', newValue: 'ja' } }, 'local');
 
     // Newer read resolves first
     pendingReads.second?.({ sourceLanguage: 'ja' });
@@ -352,7 +352,7 @@ describe('lib/settings storage', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
 
     // Storage rejection is swallowed cleanly without unhandled rejection
-    mock.emitChange({ sourceLanguage: { oldValue: 'ja', newValue: 'fr' } }, 'sync');
+    mock.emitChange({ sourceLanguage: { oldValue: 'ja', newValue: 'fr' } }, 'local');
     await Promise.resolve();
     await Promise.resolve();
     expect(onChange).toHaveBeenCalledTimes(1);
