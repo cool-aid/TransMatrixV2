@@ -1,6 +1,6 @@
 ---
 name: verify-transmatrix
-description: "Verify the TransMatrix Chrome MV3 extension end to end in an isolated Chromium instance — driving the toolbar popup settings, Shadow DOM floating trigger, multi-language translation window, phrase matching, grammar explanations, and local-mode HTTP proxy. Use whenever you need to prove UI or extension behavior against the real built extension."
+description: "Verify the TransMatrix Chrome MV3 extension end to end in an isolated Chromium instance — driving the toolbar popup settings, Shadow DOM floating trigger, multi-language translation window, phrase matching, grammar explanations, local-mode HTTP proxy, and Google Translate mode. Use whenever you need to prove UI or extension behavior against the real built extension."
 ---
 
 # Verify TransMatrix
@@ -68,8 +68,9 @@ Exits `0` only when every check passes. Do not drive an instance that fails `doc
   - Source language: `$CTRL select --target popup --label "Source language" --value "en"`
   - Target language tiles (1–3): `$CTRL click --target popup --role button --name "Japanese"`
   - Grammar toggle: `$CTRL click --target popup --role switch --name "Grammar explanations"`
-  - Engine mode: `$CTRL click --target popup --role radio --name "Local Mode (LM Studio)"`
+  - Engine mode: `$CTRL click --target popup --role radio --name "Chrome Built-in" | "Local Mode (LM Studio)" | "Google Translate"`
   - Local server URL: `$CTRL fill --target popup --label "Local Server URL" --value "<stubApiUrl>"`
+  - Google Cloud API key (optional, stored in `chrome.storage.local`): `$CTRL fill --target popup --label "Google Cloud API Key" --value "<key>"` + `$CTRL click --target popup --role button --name "Save" | "Clear"`
   - Connection test: `$CTRL click --target popup --role button --name "Test connection"`
   - Audio controls: `Voice` (`--label "Voice"`), `Reading speed` (`--label "Reading speed"`), `Install Supertonic 3 model` (`--role button`).
 - **Content script & Shadow DOM (`--target fixture`):**

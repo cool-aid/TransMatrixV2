@@ -39,6 +39,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Popup settings](./popup-settings.md) covers tab navigation, source/target language limits, grammar toggle, audio controls, and `chrome.storage.sync` persistence.
 - [Local mode connection](./local-mode-connection.md) covers switching to Local Mode, localhost URL validation, model discovery, and `Test connection` diagnostics.
+- [Google Translate](./google-translate.md) covers switching to Google Translate, optional device-local Cloud API v2 key management, `Test connection`, free-endpoint and Cloud API v2 translation, auto-detection fallback, explicit error surfacing, and the 3-engine inline dropdown.
 - [Select and translate](./select-and-translate.md) covers selecting webpage text, clicking the Shadow DOM floating trigger, parallel multi-language streaming, copying a row, L2 session caching, and dismissal.
 - [Grammar and phrase matching](./grammar-and-phrase-match.md) covers on-demand grammar explanations, collapsing/expanding the breakdown, and selection-triggered cross-language phrase highlighting.
 - [Window interaction](./window-interaction.md) covers dragging the viewport-clamped window, inline engine switching, Japanese furigana ruby annotations, and 2,000-character truncation notices.
