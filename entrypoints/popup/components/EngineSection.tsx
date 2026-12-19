@@ -1,4 +1,6 @@
+import { getBuiltInAiBrand } from '@/lib/engines';
 import type { EngineMode } from '@/lib/types';
+import { GoogleModePanel } from './GoogleModePanel';
 import { LocalModePanel } from './LocalModePanel';
 
 export interface EngineSectionProps {
@@ -10,14 +12,6 @@ export interface EngineSectionProps {
   onSelectModel: (model: string) => void;
 }
 
-const ENGINE_OPTIONS: ReadonlyArray<{ value: EngineMode; label: string }> = [
-  { value: 'chrome', label: 'Chrome Built-in' },
-  { value: 'local', label: 'Local Mode (LM Studio)' },
-];
-
-/**
- * Renders the engine segmented selector and conditionally expands Local Mode settings.
- */
 export function EngineSection({
   engineMode,
   localServerUrl,
@@ -26,6 +20,13 @@ export function EngineSection({
   onSaveServerUrl,
   onSelectModel,
 }: EngineSectionProps) {
+  const builtInBrand = getBuiltInAiBrand();
+  const engineOptions: ReadonlyArray<{ value: EngineMode; label: string }> = [
+    { value: 'chrome', label: builtInBrand.builtInLabel },
+    { value: 'local', label: 'Local Mode (LM Studio)' },
+    { value: 'google', label: 'Google Translate' },
+  ];
+
   return (
     <section class="settings-section" aria-labelledby="engine-heading">
       <div class="section-header">
@@ -35,7 +36,7 @@ export function EngineSection({
       </div>
 
       <div class="segmented-control" role="radiogroup" aria-labelledby="engine-heading">
-        {ENGINE_OPTIONS.map((option) => {
+        {engineOptions.map((option) => {
           const active = engineMode === option.value;
           return (
             <button
@@ -59,9 +60,10 @@ export function EngineSection({
             <span class="engine-info-title">Zero-config browser AI</span>
           </div>
           <p class="field-hint">
-            Uses Chrome&apos;s on-device Translator, LanguageDetector, and Prompt APIs.
+            Uses {builtInBrand.browserName}&apos;s on-device Translator, LanguageDetector, and
+            Prompt APIs.
           </p>
-          <ul class="capability-list" aria-label="Included Chrome APIs">
+          <ul class="capability-list" aria-label={`Included ${builtInBrand.browserName} APIs`}>
             <li class="capability-item">
               <span class="capability-name">Translator API</span>
               <span class="capability-role">Parallel multi-language output</span>
@@ -76,6 +78,8 @@ export function EngineSection({
             </li>
           </ul>
         </div>
+      ) : engineMode === 'google' ? (
+        <GoogleModePanel />
       ) : (
         <LocalModePanel
           serverUrl={localServerUrl}

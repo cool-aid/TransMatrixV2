@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SUPPORTED_LANGUAGES } from '@/lib/constants';
+import { type BuiltInAiBrand, getBuiltInAiBrand } from '@/lib/engines';
 import {
   type TtsPlaybackStatus,
   type TtsState,
@@ -9,6 +10,7 @@ import {
 } from '@/lib/tts';
 import type {
   DownloadProgress,
+  EngineMode,
   LanguageCode,
   SelectedPhraseInput,
   Settings,
@@ -27,12 +29,12 @@ export function getLanguageName(code: LanguageCode): string {
   return LANGUAGE_NAME_MAP.get(code) ?? code.toUpperCase();
 }
 
-function formatDownloadLabel(progress: DownloadProgress): string {
+function formatDownloadLabel(progress: DownloadProgress, brand: BuiltInAiBrand): string {
   if (progress.kind === 'language-detector') {
     return 'Downloading language detector…';
   }
   if (progress.kind === 'language-model') {
-    return 'Downloading Gemini Nano…';
+    return `Downloading ${brand.languageModelName}…`;
   }
   if (progress.languagePair) {
     const src = getLanguageName(progress.languagePair.source);
@@ -40,6 +42,16 @@ function formatDownloadLabel(progress: DownloadProgress): string {
     return `Downloading ${src} → ${tgt} pack…`;
   }
   return 'Downloading translation pack…';
+}
+
+function getEngineOptions(
+  brand: BuiltInAiBrand,
+): ReadonlyArray<{ mode: EngineMode; label: string }> {
+  return [
+    { mode: 'chrome', label: brand.builtInLabel },
+    { mode: 'local', label: 'Local Mode' },
+    { mode: 'google', label: 'Google Translate' },
+  ];
 }
 
 export interface TranslationWindowProps {
@@ -56,7 +68,7 @@ export interface TranslationWindowProps {
   onClose: () => void;
   onStartDragPointer: (event: JSX.TargetedPointerEvent<HTMLDivElement>) => void;
   onStartDragMouse: (event: JSX.TargetedMouseEvent<HTMLDivElement>) => void;
-  onSwitchEngine: () => void;
+  onSwitchEngine: (mode: EngineMode) => void;
   onCopyRow: (targetLanguage: LanguageCode, text: string) => void;
   onSpeakRow?: (targetKey: string, text: string, language: LanguageCode) => void;
   onHoverGroup: (groupId: number | null) => void;
@@ -97,6 +109,9 @@ export function TranslationWindow({
   onRetry,
 }: TranslationWindowProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [engineMenuOpen, setEngineMenuOpen] = useState(false);
+  const engineMenuContainerRef = useRef<HTMLDivElement | null>(null);
+  const engineBadgeBtnRef = useRef<HTMLButtonElement | null>(null);
   const suppressMouseDragRef = useRef(false);
   const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -107,6 +122,39 @@ export function TranslationWindow({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!engineMenuOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        setEngineMenuOpen(false);
+        engineBadgeBtnRef.current?.focus?.();
+      }
+    };
+
+    const handleOutsideClick = (event: Event) => {
+      const container = engineMenuContainerRef.current;
+      if (!container) return;
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+      if (path.includes(container)) return;
+      if (event.target instanceof Node && container.contains(event.target)) return;
+      setEngineMenuOpen(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('pointerdown', handleOutsideClick, true);
+    document.addEventListener('mousedown', handleOutsideClick, true);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('pointerdown', handleOutsideClick, true);
+      document.removeEventListener('mousedown', handleOutsideClick, true);
+    };
+  }, [engineMenuOpen]);
 
   const handleHeaderPointerDown = (event: JSX.TargetedPointerEvent<HTMLDivElement>) => {
     suppressMouseDragRef.current = true;
@@ -132,6 +180,8 @@ export function TranslationWindow({
     onStartDragMouse(event);
   };
 
+  const builtInBrand = getBuiltInAiBrand();
+  const engineOptions = getEngineOptions(builtInBrand);
   const activeEngine = sessionState?.activeEngine ?? settings.engineMode;
   const displayModel = sessionState?.modelName || settings.localModel.trim();
   const engineBadgeText =
@@ -139,7 +189,18 @@ export function TranslationWindow({
       ? displayModel
         ? `Local · ${displayModel}`
         : 'Local'
-      : 'Chrome Built-in';
+      : activeEngine === 'google'
+        ? sessionState?.modelName === 'cloud-v2'
+          ? 'Google Translate · Cloud v2'
+          : 'Google Translate'
+        : builtInBrand.builtInLabel;
+
+  const handleSelectEngine = (mode: EngineMode) => {
+    setEngineMenuOpen(false);
+    if (mode !== activeEngine) {
+      onSwitchEngine(mode);
+    }
+  };
 
   const activeProgress =
     sessionState?.downloadProgress ??
@@ -311,19 +372,55 @@ export function TranslationWindow({
         </div>
 
         <div class="tm-header-actions">
-          <button
-            type="button"
-            class={`tm-engine-badge is-${activeEngine}`}
-            onClick={onSwitchEngine}
-            title={
-              activeEngine === 'chrome'
-                ? 'Switch to Local mode'
-                : 'Switch to Chrome Built-in mode'
-            }
-            aria-label={`Engine: ${engineBadgeText}. Click to switch engine.`}
+          <div
+            ref={engineMenuContainerRef}
+            class="tm-engine-menu-container"
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
           >
-            {engineBadgeText}
-          </button>
+            <button
+              ref={engineBadgeBtnRef}
+              type="button"
+              class={`tm-engine-badge is-${activeEngine}${engineMenuOpen ? ' is-open' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={engineMenuOpen}
+              aria-label={`Engine: ${engineBadgeText}`}
+              onClick={() => setEngineMenuOpen((open) => !open)}
+              title="Switch translation engine"
+            >
+              <span class="tm-engine-badge-label">{engineBadgeText}</span>
+              <span class="tm-engine-badge-caret" aria-hidden="true">
+                ▾
+              </span>
+            </button>
+
+            {engineMenuOpen && (
+              <div
+                class="tm-engine-menu"
+                role="menu"
+                aria-label="Select translation engine"
+              >
+                {engineOptions.map((option) => {
+                  const isSelected = activeEngine === option.mode;
+                  return (
+                    <button
+                      key={option.mode}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isSelected}
+                      class={`tm-engine-menu-item${isSelected ? ' is-selected' : ''}`}
+                      onClick={() => handleSelectEngine(option.mode)}
+                    >
+                      <span class="tm-engine-menu-check" aria-hidden="true">
+                        {isSelected ? '✓' : ''}
+                      </span>
+                      <span class="tm-engine-menu-label">{option.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -366,8 +463,8 @@ export function TranslationWindow({
               ))}
               {showReasonerUnavailableNotice && (
                 <div class="tm-notice" role="status">
-                  Grammar explanations and phrase matching require Chrome Built-in LanguageModel
-                  (Gemini Nano) or Local Mode.
+                  Grammar explanations and phrase matching require {builtInBrand.builtInLabel}{' '}
+                  LanguageModel ({builtInBrand.languageModelName}) or Local Mode.
                 </div>
               )}
               {showTtsErrorNotice && (
@@ -389,7 +486,9 @@ export function TranslationWindow({
         {activeProgress && (
           <div class="tm-progress-banner" role="status" aria-live="polite">
             <div class="tm-progress-meta">
-              <span class="tm-progress-label">{formatDownloadLabel(activeProgress)}</span>
+              <span class="tm-progress-label">
+                {formatDownloadLabel(activeProgress, builtInBrand)}
+              </span>
               <span class="tm-progress-percent">{progressPercent}%</span>
             </div>
             <div
@@ -398,7 +497,7 @@ export function TranslationWindow({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={progressPercent}
-              aria-label={formatDownloadLabel(activeProgress)}
+              aria-label={formatDownloadLabel(activeProgress, builtInBrand)}
             >
               <div class="tm-progress-fill" style={{ width: `${progressPercent}%` }} />
             </div>

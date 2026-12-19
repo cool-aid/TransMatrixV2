@@ -10,54 +10,83 @@ type StorageChangedListener = (
 
 interface MockChromeOptions {
   initialSync?: Record<string, unknown>;
+  initialLocal?: Record<string, unknown>;
   uiLanguage?: string;
   onSendMessage?: (message: RuntimeMessage) => unknown | Promise<unknown>;
 }
 
 function setupChromeMock({
   initialSync = {},
+  initialLocal = {},
   uiLanguage = 'en-US',
   onSendMessage,
 }: MockChromeOptions = {}) {
   const syncStore: Record<string, unknown> = { ...initialSync };
+  const localStore: Record<string, unknown> = { ...initialLocal };
   const listeners = new Set<StorageChangedListener>();
 
-  const get = vi.fn(async (keys?: string | string[] | Record<string, unknown> | null) => {
-    if (keys === null || keys === undefined) {
-      return { ...syncStore };
-    }
-    if (typeof keys === 'string') {
-      return keys in syncStore ? { [keys]: syncStore[keys] } : {};
-    }
-    if (Array.isArray(keys)) {
-      const out: Record<string, unknown> = {};
-      for (const k of keys) {
-        if (k in syncStore) {
-          out[k] = syncStore[k];
+  const makeArea = (store: Record<string, unknown>, areaName: string) => {
+    const areaGet = vi.fn(async (keys?: string | string[] | Record<string, unknown> | null) => {
+      if (keys === null || keys === undefined) {
+        return { ...store };
+      }
+      if (typeof keys === 'string') {
+        return keys in store ? { [keys]: store[keys] } : {};
+      }
+      if (Array.isArray(keys)) {
+        const out: Record<string, unknown> = {};
+        for (const k of keys) {
+          if (k in store) {
+            out[k] = store[k];
+          }
+        }
+        return out;
+      }
+      const out: Record<string, unknown> = { ...keys };
+      for (const k of Object.keys(keys)) {
+        if (k in store) {
+          out[k] = store[k];
         }
       }
       return out;
-    }
-    const out: Record<string, unknown> = { ...keys };
-    for (const k of Object.keys(keys)) {
-      if (k in syncStore) {
-        out[k] = syncStore[k];
-      }
-    }
-    return out;
-  });
+    });
 
-  const set = vi.fn(async (items: Record<string, unknown>) => {
-    const changes: Record<string, chrome.storage.StorageChange> = {};
-    for (const [key, newValue] of Object.entries(items)) {
-      const oldValue = syncStore[key];
-      syncStore[key] = newValue;
-      changes[key] = { oldValue, newValue };
-    }
-    for (const listener of listeners) {
-      listener(changes, 'sync');
-    }
-  });
+    const areaSet = vi.fn(async (items: Record<string, unknown>) => {
+      const changes: Record<string, chrome.storage.StorageChange> = {};
+      for (const [key, newValue] of Object.entries(items)) {
+        const oldValue = store[key];
+        store[key] = newValue;
+        changes[key] = { oldValue, newValue };
+      }
+      for (const listener of listeners) {
+        listener(changes, areaName);
+      }
+    });
+
+    const areaRemove = vi.fn(async (keys: string | string[]) => {
+      const keyList = Array.isArray(keys) ? keys : [keys];
+      const changes: Record<string, chrome.storage.StorageChange> = {};
+      for (const key of keyList) {
+        if (key in store) {
+          const oldValue = store[key];
+          delete store[key];
+          changes[key] = { oldValue, newValue: undefined };
+        }
+      }
+      if (Object.keys(changes).length > 0) {
+        for (const listener of listeners) {
+          listener(changes, areaName);
+        }
+      }
+    });
+
+    return { get: areaGet, set: areaSet, remove: areaRemove };
+  };
+
+  const syncArea = makeArea(syncStore, 'sync');
+  const localArea = makeArea(localStore, 'local');
+  const get = syncArea.get;
+  const set = syncArea.set;
 
   const addListener = vi.fn((listener: StorageChangedListener) => {
     listeners.add(listener);
@@ -96,7 +125,8 @@ function setupChromeMock({
 
   vi.stubGlobal('chrome', {
     storage: {
-      sync: { get, set },
+      sync: syncArea,
+      local: localArea,
       onChanged: { addListener, removeListener },
     },
     i18n: {
@@ -109,7 +139,18 @@ function setupChromeMock({
 
   return {
     syncStore,
-    spies: { get, set, addListener, removeListener, getUILanguage, sendMessage },
+    localStore,
+    spies: {
+      get,
+      set,
+      localGet: localArea.get,
+      localSet: localArea.set,
+      localRemove: localArea.remove,
+      addListener,
+      removeListener,
+      getUILanguage,
+      sendMessage,
+    },
   };
 }
 
@@ -557,5 +598,130 @@ describe('TransMatrix popup UI', () => {
       expect(spies.set).toHaveBeenCalledWith({ ttsSpeed: 1.25 });
     });
     expect(syncStore.ttsSpeed).toBe(1.25);
+  });
+
+  it('selects Google Translate, masks/reveals, saves, and clears API key in chrome.storage.local only', async () => {
+    const { syncStore, localStore, spies } = setupChromeMock({
+      initialSync: {
+        engineMode: 'chrome',
+      },
+      onSendMessage: (msg) => {
+        if ((msg as { type?: string }).type === 'GOOGLE_TEST_CONNECTION') {
+          return { ok: true, reachable: true, variant: 'free' };
+        }
+        return { ok: false, error: 'Unhandled message' };
+      },
+    });
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
+    const googleRadio = await screen.findByRole('radio', { name: 'Google Translate' });
+    fireEvent.click(googleRadio);
+
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ engineMode: 'google' });
+    });
+    expect(syncStore.engineMode).toBe('google');
+
+    expect(await screen.findByText('Free endpoint')).toBeTruthy();
+
+    const apiKeyInput = (await screen.findByLabelText('Google Cloud API Key')) as HTMLInputElement;
+    await waitFor(() => {
+      expect(apiKeyInput.disabled).toBe(false);
+    });
+    expect(apiKeyInput.type).toBe('password');
+
+    // Type key and toggle visibility
+    fireEvent.input(apiKeyInput, { target: { value: '  AIza-test-key-123  ' } });
+    const showBtn = screen.getByRole('button', { name: 'Show API key' });
+    fireEvent.click(showBtn);
+    expect(apiKeyInput.type).toBe('text');
+    expect(screen.getByRole('button', { name: 'Hide API key' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide API key' }));
+    expect(apiKeyInput.type).toBe('password');
+
+    // Save trimmed key to chrome.storage.local (never chrome.storage.sync)
+    spies.set.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(localStore.transmatrix_google_api_key).toBe('AIza-test-key-123');
+    });
+    expect(apiKeyInput.value).toBe('AIza-test-key-123');
+    expect(await screen.findByText('Cloud API v2')).toBeTruthy();
+    expect(spies.set).not.toHaveBeenCalled();
+    expect('transmatrix_google_api_key' in syncStore).toBe(false);
+
+    // Clear key reverts to Free endpoint and removes from chrome.storage.local
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => {
+      expect(localStore.transmatrix_google_api_key).toBeUndefined();
+    });
+    expect(apiKeyInput.value).toBe('');
+    expect(await screen.findByText('Free endpoint')).toBeTruthy();
+    expect(spies.set).not.toHaveBeenCalled();
+  });
+
+  it('displays Google Translate connection test success and error states for free and Cloud API v2', async () => {
+    let testResponse: unknown = {
+      ok: true,
+      reachable: true,
+      variant: 'free',
+    };
+
+    const { spies } = setupChromeMock({
+      initialSync: {
+        engineMode: 'google',
+      },
+      onSendMessage: (msg) => {
+        if ((msg as { type?: string }).type === 'GOOGLE_TEST_CONNECTION') {
+          return testResponse;
+        }
+        return { ok: false, error: 'Unhandled message' };
+      },
+    });
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
+    const testBtn = await screen.findByRole('button', { name: 'Test connection' });
+    await waitFor(() => {
+      expect((testBtn as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    fireEvent.click(testBtn);
+    await waitFor(() => {
+      expect(spies.sendMessage).toHaveBeenCalledWith({
+        type: 'GOOGLE_TEST_CONNECTION',
+      });
+    });
+    expect(
+      await screen.findByText(/Connected — Free endpoint is reachable and ready\./i),
+    ).toBeTruthy();
+
+    // Cloud API v2 error state
+    testResponse = {
+      ok: false,
+      reachable: true,
+      variant: 'cloud-v2',
+      error: 'Invalid Google Cloud API key (HTTP 403).',
+    };
+    fireEvent.click(testBtn);
+    expect(
+      await screen.findByText(/Cloud API v2: Invalid Google Cloud API key \(HTTP 403\)\./i),
+    ).toBeTruthy();
+
+    // Cloud API v2 success state
+    testResponse = {
+      ok: true,
+      reachable: true,
+      variant: 'cloud-v2',
+    };
+    fireEvent.click(testBtn);
+    expect(
+      await screen.findByText(/Connected — Cloud API v2 is reachable and ready\./i),
+    ).toBeTruthy();
   });
 });

@@ -646,29 +646,34 @@ export function App({
     });
   }, [trigger, ttsClient]);
 
-  const handleSwitchEngine = useCallback(() => {
-    const currentEngine = sessionState?.activeEngine ?? settingsRef.current.engineMode;
-    const nextEngine: EngineMode = currentEngine === 'chrome' ? 'local' : 'chrome';
-    const nextSettings: Settings = {
-      ...settingsRef.current,
-      engineMode: nextEngine,
-    };
-
-    settingsRef.current = nextSettings;
-    setSettings(nextSettings);
-
-    try {
-      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-        void saveSettings({ engineMode: nextEngine }).catch(() => undefined);
+  const handleSwitchEngine = useCallback(
+    (nextEngine: EngineMode) => {
+      const currentEngine = sessionState?.activeEngine ?? settingsRef.current.engineMode;
+      if (nextEngine === currentEngine) {
+        return;
       }
-    } catch {
-      // Ignore storage persistence errors.
-    }
+      const nextSettings: Settings = {
+        ...settingsRef.current,
+        engineMode: nextEngine,
+      };
 
-    if (currentQueryTextRef.current.trim().length > 0) {
-      void runTranslation(currentQueryTextRef.current, nextSettings);
-    }
-  }, [runTranslation, sessionState?.activeEngine]);
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+          void saveSettings({ engineMode: nextEngine }).catch(() => undefined);
+        }
+      } catch {
+        // Ignore storage persistence errors.
+      }
+
+      if (currentQueryTextRef.current.trim().length > 0) {
+        void runTranslation(currentQueryTextRef.current, nextSettings);
+      }
+    },
+    [runTranslation, sessionState?.activeEngine],
+  );
 
   const handleCopyRow = useCallback((targetLanguage: LanguageCode, text: string) => {
     if (!text) return;
