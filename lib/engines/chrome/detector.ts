@@ -68,7 +68,10 @@ export class ChromeDetector implements Detector {
       }
       throwIfAborted(options?.signal);
 
-      const monitor = createDownloadMonitor('language-detector', options?.onProgress);
+      const monitor =
+        status === 'available'
+          ? undefined
+          : createDownloadMonitor('language-detector', options?.onProgress);
       detector = await api.create({
         ...(options?.signal ? { signal: options.signal } : {}),
         ...(monitor ? { monitor } : {}),

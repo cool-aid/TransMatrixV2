@@ -135,18 +135,6 @@ export class ChromeTranslator implements Translator {
       }
 
       const expectedGeneration = this.generation;
-      const monitor = createDownloadMonitor(
-        'translator',
-        (progress) => {
-          for (const listener of [...listeners]) {
-            listener(progress);
-          }
-        },
-        {
-          source: sourceLanguage,
-          target: targetLanguage,
-        },
-      );
 
       // Do not bind shared translator creation to the first caller's AbortSignal:
       // cancelling one session must not reject or wedge subsequent callers for the same pair.
@@ -157,6 +145,22 @@ export class ChromeTranslator implements Translator {
             `${getBuiltInAiBrand().browserName} Translator unavailable for ${sourceLanguage} -> ${targetLanguage} (${status}).`,
           );
         }
+
+        const monitor =
+          status === 'available'
+            ? undefined
+            : createDownloadMonitor(
+                'translator',
+                (progress) => {
+                  for (const listener of [...listeners]) {
+                    listener(progress);
+                  }
+                },
+                {
+                  source: sourceLanguage,
+                  target: targetLanguage,
+                },
+              );
 
         const instance = await api.create({
           sourceLanguage,

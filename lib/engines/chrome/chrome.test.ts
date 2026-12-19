@@ -554,6 +554,112 @@ describe('ChromeReasoner', () => {
     ).toBeNull();
     expect(destroyMock).toHaveBeenCalledTimes(1);
   });
+
+  it('skips download monitor when models are already available', async () => {
+    const detectorCreate = vi.fn(async (options) => {
+      expect(options?.monitor).toBeUndefined();
+      return {
+        detect: vi.fn().mockResolvedValue([{ detectedLanguage: 'en', confidence: 0.99 }]),
+        destroy: vi.fn(),
+      };
+    });
+    const translatorCreate = vi.fn(async (options) => {
+      expect(options?.monitor).toBeUndefined();
+      return {
+        translate: vi.fn().mockResolvedValue('你好'),
+        destroy: vi.fn(),
+      };
+    });
+    const lmCreate = vi.fn(async (options) => {
+      expect(options?.monitor).toBeUndefined();
+      return {
+        prompt: vi.fn().mockResolvedValue(JSON.stringify({ matches: { zh: '你好' } })),
+        destroy: vi.fn(),
+      };
+    });
+
+    setChromeGlobals({
+      LanguageDetector: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: detectorCreate,
+      },
+      Translator: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: translatorCreate,
+      },
+      LanguageModel: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: lmCreate,
+      },
+    });
+
+    const progressEvents: DownloadProgress[] = [];
+    const detector = new ChromeDetector();
+    await detector.detect('Hello', { onProgress: (p) => progressEvents.push(p) });
+
+    const translator = new ChromeTranslator();
+    await translator.translate({
+      text: 'Hello',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh',
+      onProgress: (p) => progressEvents.push(p),
+    });
+
+    const reasoner = new ChromeReasoner();
+    await reasoner.matchPhrase({
+      selectedRowKey: 'source',
+      selectedLanguage: 'en',
+      selectedText: 'Hello',
+      selectedStart: 0,
+      selectedEnd: 5,
+      rows: [
+        { rowKey: 'source', language: 'en', text: 'Hello' },
+        { rowKey: 'zh', language: 'zh', text: '你好' },
+      ],
+      onProgress: (p) => progressEvents.push(p),
+    });
+
+    expect(detectorCreate).toHaveBeenCalledTimes(1);
+    expect(translatorCreate).toHaveBeenCalledTimes(1);
+    expect(lmCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ temperature: 0, topK: 1 }),
+    );
+    expect(progressEvents).toEqual([]);
+  });
+
+  it('falls back to default LanguageModel.create options if deterministic sampling params throw', async () => {
+    const promptMock = vi.fn().mockResolvedValue(JSON.stringify({ matches: { zh: '猫' } }));
+    const lmCreate = vi
+      .fn()
+      .mockRejectedValueOnce(new RangeError('Unsupported topK/temperature'))
+      .mockResolvedValueOnce({
+        prompt: promptMock,
+        destroy: vi.fn(),
+      });
+
+    setChromeGlobals({
+      LanguageModel: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: lmCreate,
+      },
+    });
+
+    const reasoner = new ChromeReasoner();
+    const matched = await reasoner.matchPhrase({
+      selectedRowKey: 'source',
+      selectedLanguage: 'en',
+      selectedText: 'cat',
+      selectedStart: 4,
+      selectedEnd: 7,
+      rows: [
+        { rowKey: 'source', language: 'en', text: 'The cat sat.' },
+        { rowKey: 'zh', language: 'zh', text: '猫坐着。' },
+      ],
+    });
+
+    expect(lmCreate).toHaveBeenCalledTimes(2);
+    expect(matched?.rows.zh?.spans[0]?.text).toBe('猫');
+  });
 });
 
 describe('getBuiltInAiBrand', () => {

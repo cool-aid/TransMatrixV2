@@ -73,12 +73,30 @@ export class ChromeReasoner implements Reasoner {
         .map((m) => m.content)
         .join('\n\n');
 
-      const monitor = createDownloadMonitor('language-model', options?.onProgress);
-      session = await api.create({
+      const monitor =
+        status === 'available'
+          ? undefined
+          : createDownloadMonitor('language-model', options?.onProgress);
+      const baseCreateOptions = {
         ...(initialPrompts.length > 0 ? { initialPrompts } : {}),
         ...(options?.signal ? { signal: options.signal } : {}),
         ...(monitor ? { monitor } : {}),
-      });
+      };
+
+      try {
+        session = await api.create({
+          ...baseCreateOptions,
+          temperature: 0,
+          topK: 1,
+        });
+      } catch (createError) {
+        if (options?.signal?.aborted) {
+          return null;
+        }
+        // Fallback when a browser's LanguageModel.create rejects explicit sampling params.
+        session = await api.create(baseCreateOptions);
+        void createError;
+      }
 
       if (options?.signal?.aborted) {
         return null;
