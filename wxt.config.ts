@@ -14,8 +14,8 @@ export default defineConfig({
   manifest: {
     name: 'TransMatrix',
     version: '2.0.0',
-    description:
-      'Translate selected text into multiple languages simultaneously using on-device AI.',
+    default_locale: 'en',
+    description: '__MSG_extDescription__',
     permissions: ['storage', 'unlimitedStorage', 'contextMenus', 'offscreen', 'tts'],
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",

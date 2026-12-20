@@ -1,0 +1,329 @@
+{
+  "extDescription": {
+    "message": "Одновременно переводите выделенный текст на несколько языков с помощью локального ИИ на устройстве."
+  },
+  "contextMenuTranslate": {
+    "message": "Перевести с помощью TransMatrix"
+  },
+  "langZh": { "message": "Китайский" },
+  "langEn": { "message": "Английский" },
+  "langFr": { "message": "Французский" },
+  "langDe": { "message": "Немецкий" },
+  "langIt": { "message": "Итальянский" },
+  "langJa": { "message": "Японский" },
+  "langKo": { "message": "Корейский" },
+  "langPt": { "message": "Португальский" },
+  "langRu": { "message": "Русский" },
+  "langEs": { "message": "Испанский" },
+  "uiLanguageLabel": { "message": "Язык интерфейса" },
+  "uiLanguageAuto": { "message": "Авто (браузер)" },
+  "tabTranslation": { "message": "Перевод" },
+  "tabEngine": { "message": "Движок" },
+  "tabAudio": { "message": "Аудио" },
+  "tabsAriaLabel": { "message": "Разделы настроек" },
+  "routeAuto": { "message": "АВТО" },
+  "saveSaving": { "message": "Сохранение…" },
+  "saveSaved": { "message": "Сохранено" },
+  "saveFailed": { "message": "Ошибка" },
+  "loadingSettings": { "message": "Загрузка настроек…" },
+  "loadSettingsFailed": { "message": "Не удалось загрузить настройки." },
+  "languagesHeading": { "message": "Языки" },
+  "targetCountAria": {
+    "message": "Выбрано $COUNT$ из $MAX$",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "targetCountActive": {
+    "message": "$COUNT$ / $MAX$ актив.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "sourceLanguage": { "message": "Исходный язык" },
+  "autoDetect": { "message": "Определять автоматически" },
+  "targetLanguages": { "message": "Языки перевода" },
+  "pickRange": {
+    "message": "Выберите 1–$MAX$",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "targetMinWarning": { "message": "Выберите хотя бы 1 язык перевода." },
+  "targetMaxWarning": {
+    "message": "Можно выбрать не более $MAX$ языков перевода.",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "engineHeading": { "message": "Движок перевода" },
+  "engineChrome": { "message": "Встроенный Chrome" },
+  "engineLocalMode": { "message": "Локальный (LM Studio)" },
+  "engineOnDevice": { "message": "На устройстве" },
+  "engineZeroConfig": { "message": "ИИ браузера без настройки" },
+  "engineChromeHint": {
+    "message": "Использует встроенные API Chrome: Translator, LanguageDetector и Prompt API."
+  },
+  "engineCapabilitiesAria": { "message": "Включённые API Chrome" },
+  "capabilityTranslator": { "message": "Параллельный перевод" },
+  "capabilityDetector": { "message": "Автоопределение" },
+  "capabilityPrompt": { "message": "Грамматика и нюансы" },
+  "grammarHeading": { "message": "Разбор грамматики" },
+  "grammarHint": { "message": "Показывать кнопку «Разобрать грамматику» для оригинала." },
+  "explanationLanguage": { "message": "Язык объяснений" },
+  "localPanelAria": { "message": "Настройки локального режима" },
+  "localServerUrl": { "message": "URL локального сервера" },
+  "localUrlError": { "message": "Адрес сервера должен использовать localhost или 127.0.0.1" },
+  "localUrlHint": { "message": "Запросы остаются на устройстве через localhost или 127.0.0.1." },
+  "loadedModel": { "message": "Загруженная модель" },
+  "refresh": { "message": "Обновить" },
+  "refreshing": { "message": "Обновление…" },
+  "modelNotLoadedOption": {
+    "message": "$MODEL$ (не загружена)",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "loadingModels": { "message": "Загрузка моделей…" },
+  "noModelsLoaded": { "message": "Нет загруженных моделей" },
+  "listModelsFailed": { "message": "Не удалось подключиться к локальному серверу для получения списка моделей." },
+  "noModelsInLmStudio": { "message": "В LM Studio нет загруженных моделей. Загрузите модель и нажмите «Обновить»." },
+  "modelsAvailable": {
+    "message": "Доступно локальных моделей: $COUNT$",
+    "placeholders": { "count": { "content": "$1", "example": "2" } }
+  },
+  "testConnection": { "message": "Проверить подключение" },
+  "testingConnection": { "message": "Проверка…" },
+  "connectedReady": {
+    "message": "Подключено — $MODEL$ загружена и готова.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "serverReachableModelNotLoaded": { "message": "Сервер доступен, но выбранная модель не загружена." },
+  "modelNotLoadedOnServer": {
+    "message": "Модель «$MODEL$» не загружена на локальном сервере.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "noModelsOnServer": { "message": "На локальном сервере сейчас нет загруженных моделей." },
+  "couldNotReachServer": { "message": "Не удалось подключиться к локальному серверу." },
+  "couldNotReachServerDetail": {
+    "message": "Не удалось подключиться к локальному серверу ($DETAIL$).",
+    "placeholders": { "detail": { "content": "$1", "example": "Failed to fetch" } }
+  },
+  "readAloudHeading": { "message": "Озвучивание" },
+  "ttsModelReady": { "message": "Модель готова" },
+  "ttsNotInstalled": { "message": "Не установлена" },
+  "ttsVoice": { "message": "Голос" },
+  "ttsReadingSpeed": { "message": "Скорость чтения" },
+  "ttsVoiceFemale": {
+    "message": "Женский $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "F1" }
+    }
+  },
+  "ttsVoiceMale": {
+    "message": "Мужской $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "M1" }
+    }
+  },
+  "ttsSpeedNormal": {
+    "message": "$SPEED$ (обычная)",
+    "placeholders": { "speed": { "content": "$1", "example": "1.0×" } }
+  },
+  "ttsVoiceModel": { "message": "Голосовая модель" },
+  "ttsPackageHint": {
+    "message": "Локальное аудио Supertonic 3 для $LANGUAGES$. Для китайского используется встроенный синтезатор Chrome.",
+    "placeholders": { "languages": { "content": "$1", "example": "English, Japanese, Korean" } }
+  },
+  "ttsStarting": { "message": "Запуск…" },
+  "ttsDownloading": { "message": "Загрузка" },
+  "ttsStageStarting": { "message": "Запуск загрузки" },
+  "ttsStageConfig": { "message": "Конфигурация и голоса" },
+  "ttsStageTokenizer": { "message": "Токенизатор" },
+  "ttsStageVoices": {
+    "message": "Пресеты голосов ($DONE$/$TOTAL$)",
+    "placeholders": {
+      "done": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "10" }
+    }
+  },
+  "ttsStageSaving": {
+    "message": "Сохранение $FILE$",
+    "placeholders": { "file": { "content": "$1", "example": "Vocoder" } }
+  },
+  "ttsStageFinalizing": { "message": "Завершение локального сохранения" },
+  "ttsDownloadAria": { "message": "Загрузка модели Supertonic 3" },
+  "cancel": { "message": "Отмена" },
+  "ttsCancelAria": { "message": "Отменить загрузку Supertonic 3" },
+  "remove": { "message": "Удалить" },
+  "removing": { "message": "Удаление…" },
+  "ttsRemoveAria": { "message": "Удалить модель Supertonic 3" },
+  "install": { "message": "Установить" },
+  "ttsInstallAria": { "message": "Установить модель Supertonic 3" },
+  "ttsInstallFailed": { "message": "Не удалось установить модель Supertonic 3." },
+  "ttsWorkerNoResponse": { "message": "Фоновый процесс не ответил. Перезагрузите расширение и попробуйте снова." },
+  "ttsStartFailed": { "message": "Не удалось начать загрузку модели." },
+  "ttsRemoveFailed": { "message": "Не удалось удалить модель Supertonic 3." },
+  "ttsSynthesisFailed": { "message": "Ошибка синтеза речи." },
+  "ttsChromeUnavailable": { "message": "Движок Chrome TTS недоступен." },
+  "ttsSupertonicUnavailable": { "message": "Аудиодвижок Supertonic 3 недоступен." },
+  "downloadingDetector": { "message": "Загрузка определителя языка…" },
+  "downloadingLanguageModel": {
+    "message": "Загрузка $MODEL$…",
+    "placeholders": { "model": { "content": "$1", "example": "Gemini Nano" } }
+  },
+  "downloadingPair": {
+    "message": "Загрузка пакета $SOURCE$ → $TARGET$…",
+    "placeholders": {
+      "source": { "content": "$1", "example": "English" },
+      "target": { "content": "$2", "example": "Japanese" }
+    }
+  },
+  "downloadingPack": { "message": "Загрузка языкового пакета…" },
+  "engineLocalWithModel": {
+    "message": "Локально · $MODEL$",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "engineLocal": { "message": "Локально" },
+  "sourceAutoLabel": {
+    "message": "$LANGUAGE$ · Авто",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "detecting": { "message": "Определение…" },
+  "listen": { "message": "Слушать" },
+  "stop": { "message": "Стоп" },
+  "loadingShort": { "message": "Загрузка…" },
+  "listenAria": {
+    "message": "Озвучить: $LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "stopReadingAria": {
+    "message": "Остановить озвучивание: $LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "loadingAudioAria": {
+    "message": "Загрузка аудио: $LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "translationFailed": { "message": "Ошибка перевода." },
+  "thinking": { "message": "Размышление…" },
+  "translating": { "message": "Перевод…" },
+  "windowAria": { "message": "Перевод TransMatrix" },
+  "switchToLocal": { "message": "Переключить на локальный режим" },
+  "switchToChrome": { "message": "Переключить на встроенный Chrome" },
+  "engineBadgeAria": {
+    "message": "Движок: $ENGINE$. Нажмите, чтобы сменить.",
+    "placeholders": { "engine": { "content": "$1", "example": "Chrome Built-in" } }
+  },
+  "closeWindowAria": { "message": "Закрыть окно перевода" },
+  "closeTitle": { "message": "Закрыть (Esc)" },
+  "reasonerUnavailable": {
+    "message": "Разбор грамматики и сопоставление фраз требуют Chrome Built-in LanguageModel (Gemini Nano) или локальный режим."
+  },
+  "audioPlaybackError": {
+    "message": "Ошибка воспроизведения аудио: $ERROR$",
+    "placeholders": { "error": { "content": "$1", "example": "Audio synthesis failed." } }
+  },
+  "downloadRetry": { "message": "Скачать и повторить" },
+  "preparingTranslation": { "message": "Подготовка перевода…" },
+  "originalTextAria": { "message": "Исходный текст" },
+  "originalBadge": { "message": "Оригинал" },
+  "matching": { "message": "Сопоставление…" },
+  "rowTranslationAria": {
+    "message": "Перевод ($LANGUAGE$)",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "copy": { "message": "Копировать" },
+  "copied": { "message": "Скопировано" },
+  "copyAria": {
+    "message": "Копировать перевод ($LANGUAGE$)",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "explainGrammar": { "message": "Разобрать грамматику" },
+  "explainGrammarAria": {
+    "message": "Разобрать грамматику ($LANGUAGE$)",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "analyzingGrammar": { "message": "Анализ грамматики…" },
+  "grammarFailed": { "message": "Не удалось разобрать грамматику." },
+  "retry": { "message": "Повторить" },
+  "grammarBreakdown": { "message": "Разбор грамматики" },
+  "showGrammar": { "message": "Показать грамматику" },
+  "hideGrammar": { "message": "Скрыть грамматику" },
+  "stopReading": { "message": "Остановить чтение" },
+  "loadingAudio": { "message": "Загрузка аудио…" },
+  "readAloud": { "message": "Озвучить" },
+  "standaloneEmpty": {
+    "message": "Выделите текст на любой странице или в PDF, щёлкните правой кнопкой мыши и выберите «$MENU$».",
+    "placeholders": { "menu": { "content": "$1", "example": "Translate with TransMatrix" } }
+  },
+  "noticeTruncated": {
+    "message": "Выделение превысило $MAX$ симв. ($LENGTH$) и было обрезано.",
+    "placeholders": {
+      "max": { "content": "$1", "example": "2000" },
+      "length": { "content": "$2", "example": "2400" }
+    }
+  },
+  "noticeAlreadyIn": {
+    "message": "Исходный текст уже на языке: $LANGUAGE$.",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "noticeDetectionUnavailable": {
+    "message": "Автоопределение языка недоступно в этом браузере. Выберите исходный язык в настройках TransMatrix."
+  },
+  "noticeDetectionFailed": {
+    "message": "Не удалось автоматически определить исходный язык. Выберите исходный язык в настройках TransMatrix."
+  },
+  "noticeDetectorActivation": {
+    "message": "Для загрузки определителя языка нужен клик. Нажмите «$BUTTON$», чтобы продолжить.",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "rowModelActivation": {
+    "message": "Для загрузки модели нужен клик. Нажмите «$BUTTON$», чтобы продолжить.",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "noticeModelActivation": {
+    "message": "Для загрузки ИИ-модели $BROWSER$ требуется клик пользователя. Нажмите «$BUTTON$», чтобы начать.",
+    "placeholders": {
+      "browser": { "content": "$1", "example": "Chrome" },
+      "button": { "content": "$2", "example": "Download & retry" }
+    }
+  },
+  "grammarUnavailable": { "message": "Разбор грамматики недоступен без модели рассуждений." },
+  "grammarGenerateFailed": { "message": "Не удалось сформировать разбор грамматики." },
+  "fallbackInvalidUrl": {
+    "message": "Недопустимый URL локального сервера «$URL$» (нужен localhost или 127.0.0.1). Переключение на $ENGINE$ AI.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://example.com" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachable": {
+    "message": "Локальный сервер по адресу $URL$ недоступен. Переключение на $ENGINE$ AI.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachableDetail": {
+    "message": "Локальный сервер по адресу $URL$ недоступен ($DETAIL$). Переключение на $ENGINE$ AI.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "detail": { "content": "$2", "example": "Failed to fetch" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackModelNotLoaded": {
+    "message": "Локальная модель «$MODEL$» не загружена на $URL$. Переключение на $ENGINE$ AI.",
+    "placeholders": {
+      "model": { "content": "$1", "example": "qwen3-4b" },
+      "url": { "content": "$2", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackNoModel": {
+    "message": "На $URL$ не загружена ни одна локальная модель. Переключение на $ENGINE$ AI.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  }
+}

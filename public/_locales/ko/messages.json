@@ -1,0 +1,329 @@
+{
+  "extDescription": {
+    "message": "기기 내 AI로 선택한 텍스트를 여러 언어로 동시에 번역합니다."
+  },
+  "contextMenuTranslate": {
+    "message": "TransMatrix로 번역"
+  },
+  "langZh": { "message": "중국어" },
+  "langEn": { "message": "영어" },
+  "langFr": { "message": "프랑스어" },
+  "langDe": { "message": "독일어" },
+  "langIt": { "message": "이탈리아어" },
+  "langJa": { "message": "일본어" },
+  "langKo": { "message": "한국어" },
+  "langPt": { "message": "포르투갈어" },
+  "langRu": { "message": "러시아어" },
+  "langEs": { "message": "스페인어" },
+  "uiLanguageLabel": { "message": "인터페이스 언어" },
+  "uiLanguageAuto": { "message": "자동(브라우저)" },
+  "tabTranslation": { "message": "번역" },
+  "tabEngine": { "message": "엔진" },
+  "tabAudio": { "message": "음성" },
+  "tabsAriaLabel": { "message": "설정 섹션" },
+  "routeAuto": { "message": "자동" },
+  "saveSaving": { "message": "저장 중…" },
+  "saveSaved": { "message": "저장됨" },
+  "saveFailed": { "message": "저장 실패" },
+  "loadingSettings": { "message": "설정 불러오는 중…" },
+  "loadSettingsFailed": { "message": "설정을 불러오지 못했습니다." },
+  "languagesHeading": { "message": "언어" },
+  "targetCountAria": {
+    "message": "$MAX$개 중 $COUNT$개 선택됨",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "targetCountActive": {
+    "message": "$COUNT$ / $MAX$ 활성",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "sourceLanguage": { "message": "원본 언어" },
+  "autoDetect": { "message": "자동 감지" },
+  "targetLanguages": { "message": "번역 언어" },
+  "pickRange": {
+    "message": "1–$MAX$개 선택",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "targetMinWarning": { "message": "번역 언어를 최소 1개 선택하세요." },
+  "targetMaxWarning": {
+    "message": "번역 언어는 최대 $MAX$개까지 선택할 수 있습니다.",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "engineHeading": { "message": "번역 엔진" },
+  "engineChrome": { "message": "Chrome 내장" },
+  "engineLocalMode": { "message": "로컬 모드 (LM Studio)" },
+  "engineOnDevice": { "message": "기기 내" },
+  "engineZeroConfig": { "message": "설정 없는 브라우저 AI" },
+  "engineChromeHint": {
+    "message": "Chrome의 기기 내 Translator, LanguageDetector 및 Prompt API를 사용합니다."
+  },
+  "engineCapabilitiesAria": { "message": "포함된 Chrome API" },
+  "capabilityTranslator": { "message": "다국어 병렬 출력" },
+  "capabilityDetector": { "message": "원본 언어 자동 감지" },
+  "capabilityPrompt": { "message": "문법 및 뉘앙스 설명" },
+  "grammarHeading": { "message": "문법 설명" },
+  "grammarHint": { "message": "원본 텍스트에 ‘문법 설명’ 버튼을 표시합니다." },
+  "explanationLanguage": { "message": "설명 언어" },
+  "localPanelAria": { "message": "로컬 모드 구성" },
+  "localServerUrl": { "message": "로컬 서버 URL" },
+  "localUrlError": { "message": "서버 주소는 localhost 또는 127.0.0.1이어야 합니다" },
+  "localUrlHint": { "message": "요청은 localhost 또는 127.0.0.1을 통해 기기 내에 유지됩니다." },
+  "loadedModel": { "message": "로드된 모델" },
+  "refresh": { "message": "새로고침" },
+  "refreshing": { "message": "새로고침 중…" },
+  "modelNotLoadedOption": {
+    "message": "$MODEL$ (로드되지 않음)",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "loadingModels": { "message": "모델 불러오는 중…" },
+  "noModelsLoaded": { "message": "로드된 모델 없음" },
+  "listModelsFailed": { "message": "로드된 모델 목록을 가져오려고 로컬 서버에 연결하지 못했습니다." },
+  "noModelsInLmStudio": { "message": "LM Studio에 로드된 모델이 없습니다. 모델을 로드하고 새로고침을 클릭하세요." },
+  "modelsAvailable": {
+    "message": "사용 가능한 로컬 모델: $COUNT$개",
+    "placeholders": { "count": { "content": "$1", "example": "2" } }
+  },
+  "testConnection": { "message": "연결 테스트" },
+  "testingConnection": { "message": "테스트 중…" },
+  "connectedReady": {
+    "message": "연결됨 — $MODEL$ 모델이 준비되었습니다.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "serverReachableModelNotLoaded": { "message": "서버에 연결되었지만 선택한 모델이 로드되지 않았습니다." },
+  "modelNotLoadedOnServer": {
+    "message": "모델 \"$MODEL$\"이(가) 로컬 서버에 로드되지 않았습니다.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "noModelsOnServer": { "message": "현재 로컬 서버에 로드된 모델이 없습니다." },
+  "couldNotReachServer": { "message": "로컬 서버에 연결할 수 없습니다." },
+  "couldNotReachServerDetail": {
+    "message": "로컬 서버에 연결할 수 없습니다($DETAIL$).",
+    "placeholders": { "detail": { "content": "$1", "example": "Failed to fetch" } }
+  },
+  "readAloudHeading": { "message": "소리 내어 읽기" },
+  "ttsModelReady": { "message": "모델 준비됨" },
+  "ttsNotInstalled": { "message": "미설치" },
+  "ttsVoice": { "message": "음성" },
+  "ttsReadingSpeed": { "message": "읽기 속도" },
+  "ttsVoiceFemale": {
+    "message": "여성 $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "F1" }
+    }
+  },
+  "ttsVoiceMale": {
+    "message": "남성 $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "M1" }
+    }
+  },
+  "ttsSpeedNormal": {
+    "message": "$SPEED$ (보통)",
+    "placeholders": { "speed": { "content": "$1", "example": "1.0×" } }
+  },
+  "ttsVoiceModel": { "message": "음성 모델" },
+  "ttsPackageHint": {
+    "message": "$LANGUAGES$용 기기 내 Supertonic 3 음성입니다. 중국어는 Chrome 내장 음성 엔진을 사용합니다.",
+    "placeholders": { "languages": { "content": "$1", "example": "English, Japanese, Korean" } }
+  },
+  "ttsStarting": { "message": "시작 중…" },
+  "ttsDownloading": { "message": "다운로드 중" },
+  "ttsStageStarting": { "message": "다운로드 시작 중" },
+  "ttsStageConfig": { "message": "구성 및 음성 프리셋" },
+  "ttsStageTokenizer": { "message": "토크나이저" },
+  "ttsStageVoices": {
+    "message": "음성 프리셋 ($DONE$/$TOTAL$)",
+    "placeholders": {
+      "done": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "10" }
+    }
+  },
+  "ttsStageSaving": {
+    "message": "$FILE$ 저장 중",
+    "placeholders": { "file": { "content": "$1", "example": "Vocoder" } }
+  },
+  "ttsStageFinalizing": { "message": "로컬 저장소 마무리 중" },
+  "ttsDownloadAria": { "message": "Supertonic 3 모델 다운로드 중" },
+  "cancel": { "message": "취소" },
+  "ttsCancelAria": { "message": "Supertonic 3 다운로드 취소" },
+  "remove": { "message": "제거" },
+  "removing": { "message": "제거 중…" },
+  "ttsRemoveAria": { "message": "Supertonic 3 모델 제거" },
+  "install": { "message": "설치" },
+  "ttsInstallAria": { "message": "Supertonic 3 모델 설치" },
+  "ttsInstallFailed": { "message": "Supertonic 3 모델을 설치하지 못했습니다." },
+  "ttsWorkerNoResponse": { "message": "백그라운드 워커가 응답하지 않습니다. 확장 프로그램을 다시 로드한 후 시도하세요." },
+  "ttsStartFailed": { "message": "모델 다운로드를 시작하지 못했습니다." },
+  "ttsRemoveFailed": { "message": "Supertonic 3 모델을 제거하지 못했습니다." },
+  "ttsSynthesisFailed": { "message": "음성 합성에 실패했습니다." },
+  "ttsChromeUnavailable": { "message": "Chrome TTS 엔진을 사용할 수 없습니다." },
+  "ttsSupertonicUnavailable": { "message": "Supertonic 3 음성 엔진을 사용할 수 없습니다." },
+  "downloadingDetector": { "message": "언어 감지기 다운로드 중…" },
+  "downloadingLanguageModel": {
+    "message": "$MODEL$ 다운로드 중…",
+    "placeholders": { "model": { "content": "$1", "example": "Gemini Nano" } }
+  },
+  "downloadingPair": {
+    "message": "$SOURCE$ → $TARGET$ 팩 다운로드 중…",
+    "placeholders": {
+      "source": { "content": "$1", "example": "English" },
+      "target": { "content": "$2", "example": "Japanese" }
+    }
+  },
+  "downloadingPack": { "message": "번역 팩 다운로드 중…" },
+  "engineLocalWithModel": {
+    "message": "로컬 · $MODEL$",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "engineLocal": { "message": "로컬" },
+  "sourceAutoLabel": {
+    "message": "$LANGUAGE$ · 자동",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "detecting": { "message": "감지 중…" },
+  "listen": { "message": "듣기" },
+  "stop": { "message": "정지" },
+  "loadingShort": { "message": "불러오는 중…" },
+  "listenAria": {
+    "message": "$LABEL$ 듣기",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "stopReadingAria": {
+    "message": "$LABEL$ 읽기 정지",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "loadingAudioAria": {
+    "message": "$LABEL$ 오디오 불러오는 중",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "translationFailed": { "message": "번역에 실패했습니다." },
+  "thinking": { "message": "생각 중…" },
+  "translating": { "message": "번역 중…" },
+  "windowAria": { "message": "TransMatrix 번역" },
+  "switchToLocal": { "message": "로컬 모드로 전환" },
+  "switchToChrome": { "message": "Chrome 내장 모드로 전환" },
+  "engineBadgeAria": {
+    "message": "엔진: $ENGINE$. 클릭하여 엔진을 전환합니다.",
+    "placeholders": { "engine": { "content": "$1", "example": "Chrome Built-in" } }
+  },
+  "closeWindowAria": { "message": "번역 창 닫기" },
+  "closeTitle": { "message": "닫기 (Esc)" },
+  "reasonerUnavailable": {
+    "message": "문법 설명과 구문 일치는 Chrome 내장 LanguageModel(Gemini Nano) 또는 로컬 모드가 필요합니다."
+  },
+  "audioPlaybackError": {
+    "message": "오디오 재생 오류: $ERROR$",
+    "placeholders": { "error": { "content": "$1", "example": "Audio synthesis failed." } }
+  },
+  "downloadRetry": { "message": "다운로드 후 다시 시도" },
+  "preparingTranslation": { "message": "번역 준비 중…" },
+  "originalTextAria": { "message": "원본 텍스트" },
+  "originalBadge": { "message": "원문" },
+  "matching": { "message": "일치 중…" },
+  "rowTranslationAria": {
+    "message": "$LANGUAGE$ 번역",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "copy": { "message": "복사" },
+  "copied": { "message": "복사됨" },
+  "copyAria": {
+    "message": "$LANGUAGE$ 번역 복사",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "explainGrammar": { "message": "문법 설명" },
+  "explainGrammarAria": {
+    "message": "$LANGUAGE$ 문법 설명",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "analyzingGrammar": { "message": "문법 분석 중…" },
+  "grammarFailed": { "message": "문법 설명에 실패했습니다." },
+  "retry": { "message": "다시 시도" },
+  "grammarBreakdown": { "message": "문법 분석" },
+  "showGrammar": { "message": "문법 보기" },
+  "hideGrammar": { "message": "문법 숨기기" },
+  "stopReading": { "message": "읽기 정지" },
+  "loadingAudio": { "message": "오디오 불러오는 중…" },
+  "readAloud": { "message": "소리 내어 읽기" },
+  "standaloneEmpty": {
+    "message": "페이지나 PDF에서 텍스트를 선택한 뒤 마우스 오른쪽 버튼을 클릭하고 “$MENU$”을 선택하세요.",
+    "placeholders": { "menu": { "content": "$1", "example": "Translate with TransMatrix" } }
+  },
+  "noticeTruncated": {
+    "message": "선택한 텍스트가 $MAX$자($LENGTH$자)를 초과하여 잘렸습니다.",
+    "placeholders": {
+      "max": { "content": "$1", "example": "2000" },
+      "length": { "content": "$2", "example": "2400" }
+    }
+  },
+  "noticeAlreadyIn": {
+    "message": "원본 텍스트가 이미 $LANGUAGE$입니다.",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "noticeDetectionUnavailable": {
+    "message": "이 브라우저에서는 자동 언어 감지를 사용할 수 없습니다. TransMatrix 설정에서 원본 언어를 직접 선택하세요."
+  },
+  "noticeDetectionFailed": {
+    "message": "원본 언어를 자동으로 감지하지 못했습니다. TransMatrix 설정에서 원본 언어를 직접 선택하세요."
+  },
+  "noticeDetectorActivation": {
+    "message": "언어 감지기 다운로드에는 클릭이 필요합니다. “$BUTTON$”를 클릭해 계속하세요.",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "rowModelActivation": {
+    "message": "모델 다운로드에는 클릭이 필요합니다. “$BUTTON$”를 클릭해 계속하세요.",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "noticeModelActivation": {
+    "message": "$BROWSER$ AI 모델 다운로드에는 사용자 클릭이 필요합니다. “$BUTTON$”를 클릭해 다운로드를 시작하세요.",
+    "placeholders": {
+      "browser": { "content": "$1", "example": "Chrome" },
+      "button": { "content": "$2", "example": "Download & retry" }
+    }
+  },
+  "grammarUnavailable": { "message": "추론 모델 없이는 문법 설명을 사용할 수 없습니다." },
+  "grammarGenerateFailed": { "message": "문법 설명을 생성하지 못했습니다." },
+  "fallbackInvalidUrl": {
+    "message": "로컬 서버 URL “$URL$”이(가) 올바르지 않습니다(localhost 또는 127.0.0.1이어야 함). $ENGINE$ AI로 전환합니다.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://example.com" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachable": {
+    "message": "로컬 서버($URL$)에 연결할 수 없습니다. $ENGINE$ AI로 전환합니다.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachableDetail": {
+    "message": "로컬 서버($URL$)에 연결할 수 없습니다($DETAIL$). $ENGINE$ AI로 전환합니다.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "detail": { "content": "$2", "example": "Failed to fetch" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackModelNotLoaded": {
+    "message": "로컬 모델 “$MODEL$”이(가) $URL$에 로드되지 않았습니다. $ENGINE$ AI로 전환합니다.",
+    "placeholders": {
+      "model": { "content": "$1", "example": "qwen3-4b" },
+      "url": { "content": "$2", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackNoModel": {
+    "message": "$URL$에 로드된 로컬 모델이 없습니다. $ENGINE$ AI로 전환합니다.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  }
+}

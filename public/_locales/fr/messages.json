@@ -1,0 +1,329 @@
+{
+  "extDescription": {
+    "message": "Traduisez simultanément le texte sélectionné dans plusieurs langues grâce à l'IA sur l'appareil."
+  },
+  "contextMenuTranslate": {
+    "message": "Traduire avec TransMatrix"
+  },
+  "langZh": { "message": "Chinois" },
+  "langEn": { "message": "Anglais" },
+  "langFr": { "message": "Français" },
+  "langDe": { "message": "Allemand" },
+  "langIt": { "message": "Italien" },
+  "langJa": { "message": "Japonais" },
+  "langKo": { "message": "Coréen" },
+  "langPt": { "message": "Portugais" },
+  "langRu": { "message": "Russe" },
+  "langEs": { "message": "Espagnol" },
+  "uiLanguageLabel": { "message": "Langue de l’interface" },
+  "uiLanguageAuto": { "message": "Auto (navigateur)" },
+  "tabTranslation": { "message": "Traduction" },
+  "tabEngine": { "message": "Moteur" },
+  "tabAudio": { "message": "Audio" },
+  "tabsAriaLabel": { "message": "Sections des paramètres" },
+  "routeAuto": { "message": "AUTO" },
+  "saveSaving": { "message": "Enregistrement…" },
+  "saveSaved": { "message": "Enregistré" },
+  "saveFailed": { "message": "Échec" },
+  "loadingSettings": { "message": "Chargement des paramètres…" },
+  "loadSettingsFailed": { "message": "Impossible de charger les paramètres." },
+  "languagesHeading": { "message": "Langues" },
+  "targetCountAria": {
+    "message": "$COUNT$ sur $MAX$ sélectionnées",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "targetCountActive": {
+    "message": "$COUNT$ / $MAX$ actives",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "sourceLanguage": { "message": "Langue source" },
+  "autoDetect": { "message": "Détection automatique" },
+  "targetLanguages": { "message": "Langues cibles" },
+  "pickRange": {
+    "message": "1 à $MAX$",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "targetMinWarning": { "message": "Sélectionnez au moins 1 langue cible." },
+  "targetMaxWarning": {
+    "message": "Vous pouvez sélectionner jusqu’à $MAX$ langues cibles.",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "engineHeading": { "message": "Moteur de traduction" },
+  "engineChrome": { "message": "Intégré à Chrome" },
+  "engineLocalMode": { "message": "Mode local (LM Studio)" },
+  "engineOnDevice": { "message": "Sur l’appareil" },
+  "engineZeroConfig": { "message": "IA du navigateur sans configuration" },
+  "engineChromeHint": {
+    "message": "Utilise les API intégrées de Chrome : Translator, LanguageDetector et Prompt API."
+  },
+  "engineCapabilitiesAria": { "message": "API Chrome incluses" },
+  "capabilityTranslator": { "message": "Sortie multilingue parallèle" },
+  "capabilityDetector": { "message": "Détection automatique" },
+  "capabilityPrompt": { "message": "Grammaire et nuances" },
+  "grammarHeading": { "message": "Explications grammaticales" },
+  "grammarHint": { "message": "Afficher un bouton « Expliquer la grammaire » pour le texte original." },
+  "explanationLanguage": { "message": "Langue d’explication" },
+  "localPanelAria": { "message": "Configuration du mode local" },
+  "localServerUrl": { "message": "URL du serveur local" },
+  "localUrlError": { "message": "L’adresse doit utiliser localhost ou 127.0.0.1" },
+  "localUrlHint": { "message": "Les requêtes restent sur votre appareil via localhost ou 127.0.0.1." },
+  "loadedModel": { "message": "Modèle chargé" },
+  "refresh": { "message": "Actualiser" },
+  "refreshing": { "message": "Actualisation…" },
+  "modelNotLoadedOption": {
+    "message": "$MODEL$ (non chargé)",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "loadingModels": { "message": "Chargement des modèles…" },
+  "noModelsLoaded": { "message": "Aucun modèle chargé" },
+  "listModelsFailed": { "message": "Impossible de joindre le serveur local pour lister les modèles." },
+  "noModelsInLmStudio": { "message": "Aucun modèle chargé dans LM Studio. Chargez-en un puis cliquez sur Actualiser." },
+  "modelsAvailable": {
+    "message": "Modèles locaux disponibles : $COUNT$",
+    "placeholders": { "count": { "content": "$1", "example": "2" } }
+  },
+  "testConnection": { "message": "Tester la connexion" },
+  "testingConnection": { "message": "Test en cours…" },
+  "connectedReady": {
+    "message": "Connecté — $MODEL$ est chargé et prêt.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "serverReachableModelNotLoaded": { "message": "Serveur joignable, mais le modèle sélectionné n’est pas chargé." },
+  "modelNotLoadedOnServer": {
+    "message": "Le modèle « $MODEL$ » n’est pas chargé sur le serveur local.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "noModelsOnServer": { "message": "Aucun modèle n’est actuellement chargé sur le serveur local." },
+  "couldNotReachServer": { "message": "Impossible de joindre le serveur local." },
+  "couldNotReachServerDetail": {
+    "message": "Impossible de joindre le serveur local ($DETAIL$).",
+    "placeholders": { "detail": { "content": "$1", "example": "Failed to fetch" } }
+  },
+  "readAloudHeading": { "message": "Lecture audio" },
+  "ttsModelReady": { "message": "Modèle prêt" },
+  "ttsNotInstalled": { "message": "Non installé" },
+  "ttsVoice": { "message": "Voix" },
+  "ttsReadingSpeed": { "message": "Vitesse de lecture" },
+  "ttsVoiceFemale": {
+    "message": "Féminine $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "F1" }
+    }
+  },
+  "ttsVoiceMale": {
+    "message": "Masculine $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "M1" }
+    }
+  },
+  "ttsSpeedNormal": {
+    "message": "$SPEED$ (Normale)",
+    "placeholders": { "speed": { "content": "$1", "example": "1.0×" } }
+  },
+  "ttsVoiceModel": { "message": "Modèle vocal" },
+  "ttsPackageHint": {
+    "message": "Audio local Supertonic 3 pour $LANGUAGES$. Le chinois utilise le moteur vocal intégré de Chrome.",
+    "placeholders": { "languages": { "content": "$1", "example": "English, Japanese, Korean" } }
+  },
+  "ttsStarting": { "message": "Démarrage…" },
+  "ttsDownloading": { "message": "Téléchargement" },
+  "ttsStageStarting": { "message": "Démarrage du téléchargement" },
+  "ttsStageConfig": { "message": "Configuration et voix" },
+  "ttsStageTokenizer": { "message": "Tokeniseur" },
+  "ttsStageVoices": {
+    "message": "Voix prédéfinies ($DONE$/$TOTAL$)",
+    "placeholders": {
+      "done": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "10" }
+    }
+  },
+  "ttsStageSaving": {
+    "message": "Enregistrement de $FILE$",
+    "placeholders": { "file": { "content": "$1", "example": "Vocoder" } }
+  },
+  "ttsStageFinalizing": { "message": "Finalisation du stockage local" },
+  "ttsDownloadAria": { "message": "Téléchargement du modèle Supertonic 3" },
+  "cancel": { "message": "Annuler" },
+  "ttsCancelAria": { "message": "Annuler le téléchargement de Supertonic 3" },
+  "remove": { "message": "Supprimer" },
+  "removing": { "message": "Suppression…" },
+  "ttsRemoveAria": { "message": "Supprimer le modèle Supertonic 3" },
+  "install": { "message": "Installer" },
+  "ttsInstallAria": { "message": "Installer le modèle Supertonic 3" },
+  "ttsInstallFailed": { "message": "Échec de l’installation du modèle Supertonic 3." },
+  "ttsWorkerNoResponse": { "message": "Le service d’arrière-plan n’a pas répondu. Rechargez l’extension et réessayez." },
+  "ttsStartFailed": { "message": "Impossible de démarrer le téléchargement du modèle." },
+  "ttsRemoveFailed": { "message": "Échec de la suppression du modèle Supertonic 3." },
+  "ttsSynthesisFailed": { "message": "Échec de la synthèse vocale." },
+  "ttsChromeUnavailable": { "message": "Le moteur TTS de Chrome n’est pas disponible." },
+  "ttsSupertonicUnavailable": { "message": "Le moteur audio Supertonic 3 n’est pas disponible." },
+  "downloadingDetector": { "message": "Téléchargement du détecteur de langue…" },
+  "downloadingLanguageModel": {
+    "message": "Téléchargement de $MODEL$…",
+    "placeholders": { "model": { "content": "$1", "example": "Gemini Nano" } }
+  },
+  "downloadingPair": {
+    "message": "Téléchargement du pack $SOURCE$ → $TARGET$…",
+    "placeholders": {
+      "source": { "content": "$1", "example": "English" },
+      "target": { "content": "$2", "example": "Japanese" }
+    }
+  },
+  "downloadingPack": { "message": "Téléchargement du pack de traduction…" },
+  "engineLocalWithModel": {
+    "message": "Local · $MODEL$",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "engineLocal": { "message": "Local" },
+  "sourceAutoLabel": {
+    "message": "$LANGUAGE$ · Auto",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "detecting": { "message": "Détection…" },
+  "listen": { "message": "Écouter" },
+  "stop": { "message": "Arrêter" },
+  "loadingShort": { "message": "Chargement…" },
+  "listenAria": {
+    "message": "Écouter $LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "stopReadingAria": {
+    "message": "Arrêter la lecture de $LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "loadingAudioAria": {
+    "message": "Chargement audio de $LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "translationFailed": { "message": "La traduction a échoué." },
+  "thinking": { "message": "Réflexion…" },
+  "translating": { "message": "Traduction…" },
+  "windowAria": { "message": "Traduction TransMatrix" },
+  "switchToLocal": { "message": "Passer en mode local" },
+  "switchToChrome": { "message": "Passer au mode intégré à Chrome" },
+  "engineBadgeAria": {
+    "message": "Moteur : $ENGINE$. Cliquez pour changer.",
+    "placeholders": { "engine": { "content": "$1", "example": "Chrome Built-in" } }
+  },
+  "closeWindowAria": { "message": "Fermer la fenêtre de traduction" },
+  "closeTitle": { "message": "Fermer (Échap)" },
+  "reasonerUnavailable": {
+    "message": "Les explications grammaticales et la correspondance d’expressions nécessitent Chrome Built-in LanguageModel (Gemini Nano) ou le mode local."
+  },
+  "audioPlaybackError": {
+    "message": "Erreur de lecture audio : $ERROR$",
+    "placeholders": { "error": { "content": "$1", "example": "Audio synthesis failed." } }
+  },
+  "downloadRetry": { "message": "Télécharger et réessayer" },
+  "preparingTranslation": { "message": "Préparation de la traduction…" },
+  "originalTextAria": { "message": "Texte original" },
+  "originalBadge": { "message": "Original" },
+  "matching": { "message": "Alignement…" },
+  "rowTranslationAria": {
+    "message": "Traduction ($LANGUAGE$)",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "copy": { "message": "Copier" },
+  "copied": { "message": "Copié" },
+  "copyAria": {
+    "message": "Copier la traduction ($LANGUAGE$)",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "explainGrammar": { "message": "Expliquer la grammaire" },
+  "explainGrammarAria": {
+    "message": "Expliquer la grammaire ($LANGUAGE$)",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "analyzingGrammar": { "message": "Analyse grammaticale…" },
+  "grammarFailed": { "message": "Impossible d’expliquer la grammaire." },
+  "retry": { "message": "Réessayer" },
+  "grammarBreakdown": { "message": "Analyse grammaticale" },
+  "showGrammar": { "message": "Afficher la grammaire" },
+  "hideGrammar": { "message": "Masquer la grammaire" },
+  "stopReading": { "message": "Arrêter la lecture" },
+  "loadingAudio": { "message": "Chargement audio…" },
+  "readAloud": { "message": "Lire à voix haute" },
+  "standaloneEmpty": {
+    "message": "Sélectionnez du texte sur n’importe quelle page ou PDF, faites un clic droit et choisissez « $MENU$ ».",
+    "placeholders": { "menu": { "content": "$1", "example": "Translate with TransMatrix" } }
+  },
+  "noticeTruncated": {
+    "message": "La sélection dépassait $MAX$ caractères ($LENGTH$) et a été tronquée.",
+    "placeholders": {
+      "max": { "content": "$1", "example": "2000" },
+      "length": { "content": "$2", "example": "2400" }
+    }
+  },
+  "noticeAlreadyIn": {
+    "message": "Le texte original est déjà en $LANGUAGE$.",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "noticeDetectionUnavailable": {
+    "message": "La détection automatique de la langue n’est pas disponible sur ce navigateur. Choisissez une langue source dans les paramètres TransMatrix."
+  },
+  "noticeDetectionFailed": {
+    "message": "Impossible de détecter automatiquement la langue source. Choisissez une langue source dans les paramètres TransMatrix."
+  },
+  "noticeDetectorActivation": {
+    "message": "Le téléchargement du détecteur de langue nécessite un clic. Cliquez sur « $BUTTON$ » pour continuer.",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "rowModelActivation": {
+    "message": "Le téléchargement du modèle nécessite un clic. Cliquez sur « $BUTTON$ » pour continuer.",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "noticeModelActivation": {
+    "message": "Le téléchargement du modèle d’IA $BROWSER$ nécessite un clic. Cliquez sur « $BUTTON$ » pour démarrer.",
+    "placeholders": {
+      "browser": { "content": "$1", "example": "Chrome" },
+      "button": { "content": "$2", "example": "Download & retry" }
+    }
+  },
+  "grammarUnavailable": { "message": "Les explications grammaticales ne sont pas disponibles sans modèle de raisonnement." },
+  "grammarGenerateFailed": { "message": "Impossible de générer l’explication grammaticale." },
+  "fallbackInvalidUrl": {
+    "message": "L’URL du serveur local « $URL$ » est invalide (localhost ou 127.0.0.1 requis). Bascule vers $ENGINE$ AI.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://example.com" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachable": {
+    "message": "Le serveur local à $URL$ est inaccessible. Bascule vers $ENGINE$ AI.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachableDetail": {
+    "message": "Le serveur local à $URL$ est inaccessible ($DETAIL$). Bascule vers $ENGINE$ AI.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "detail": { "content": "$2", "example": "Failed to fetch" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackModelNotLoaded": {
+    "message": "Le modèle local « $MODEL$ » n’est pas chargé sur $URL$. Bascule vers $ENGINE$ AI.",
+    "placeholders": {
+      "model": { "content": "$1", "example": "qwen3-4b" },
+      "url": { "content": "$2", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackNoModel": {
+    "message": "Aucun modèle local n’est chargé sur $URL$. Bascule vers $ENGINE$ AI.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  }
+}

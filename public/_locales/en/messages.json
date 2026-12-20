@@ -1,0 +1,379 @@
+{
+  "extDescription": {
+    "message": "Translate selected text into multiple languages simultaneously using on-device AI.",
+    "description": "Chrome Web Store / extensions page description."
+  },
+  "contextMenuTranslate": {
+    "message": "Translate with TransMatrix",
+    "description": "Right-click context menu item and floating trigger tooltip. Keep the brand name TransMatrix."
+  },
+  "langZh": { "message": "Chinese", "description": "Language name." },
+  "langEn": { "message": "English", "description": "Language name." },
+  "langFr": { "message": "French", "description": "Language name." },
+  "langDe": { "message": "German", "description": "Language name." },
+  "langIt": { "message": "Italian", "description": "Language name." },
+  "langJa": { "message": "Japanese", "description": "Language name." },
+  "langKo": { "message": "Korean", "description": "Language name." },
+  "langPt": { "message": "Portuguese", "description": "Language name." },
+  "langRu": { "message": "Russian", "description": "Language name." },
+  "langEs": { "message": "Spanish", "description": "Language name." },
+  "uiLanguageLabel": {
+    "message": "Interface language",
+    "description": "Label for the extension UI language switcher."
+  },
+  "uiLanguageAuto": {
+    "message": "Auto (Browser)",
+    "description": "UI language switcher option that follows the browser language."
+  },
+  "tabTranslation": { "message": "Translation", "description": "Popup tab." },
+  "tabEngine": { "message": "Engine", "description": "Popup tab." },
+  "tabAudio": { "message": "Audio", "description": "Popup tab." },
+  "tabsAriaLabel": { "message": "Settings sections", "description": "Accessible label of the popup tab list." },
+  "routeAuto": { "message": "AUTO", "description": "Short uppercase badge for automatic source language in the header route pill." },
+  "saveSaving": { "message": "Saving…", "description": "Settings save status." },
+  "saveSaved": { "message": "Saved", "description": "Settings save status." },
+  "saveFailed": { "message": "Save failed", "description": "Settings save status." },
+  "loadingSettings": { "message": "Loading settings…", "description": "Popup loading state." },
+  "loadSettingsFailed": { "message": "Failed to load settings.", "description": "Popup load error." },
+  "languagesHeading": { "message": "Languages", "description": "Popup section heading." },
+  "targetCountAria": {
+    "message": "$COUNT$ of $MAX$ selected",
+    "description": "Accessible label of the selected target language counter.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "targetCountActive": {
+    "message": "$COUNT$ / $MAX$ active",
+    "description": "Compact selected target language counter.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "sourceLanguage": { "message": "Source language", "description": "Field label." },
+  "autoDetect": { "message": "Auto Detect", "description": "Source language option for automatic detection." },
+  "targetLanguages": { "message": "Target languages", "description": "Field label." },
+  "pickRange": {
+    "message": "Pick 1–$MAX$",
+    "description": "Hint for how many target languages can be picked.",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "targetMinWarning": { "message": "Select at least 1 target language.", "description": "Validation message." },
+  "targetMaxWarning": {
+    "message": "You can select up to $MAX$ target languages.",
+    "description": "Validation message.",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "engineHeading": { "message": "Translation engine", "description": "Popup section heading." },
+  "engineChrome": { "message": "Chrome Built-in", "description": "Engine option: Chrome's built-in on-device AI." },
+  "engineLocalMode": { "message": "Local Mode (LM Studio)", "description": "Engine option: local LM Studio server." },
+  "engineOnDevice": { "message": "On-device", "description": "Badge." },
+  "engineZeroConfig": { "message": "Zero-config browser AI", "description": "Engine card title." },
+  "engineChromeHint": {
+    "message": "Uses Chrome's on-device Translator, LanguageDetector, and Prompt APIs.",
+    "description": "Engine card description. Keep API names in English."
+  },
+  "engineCapabilitiesAria": { "message": "Included Chrome APIs", "description": "Accessible label of the API list." },
+  "capabilityTranslator": { "message": "Parallel multi-language output", "description": "Role of the Translator API." },
+  "capabilityDetector": { "message": "Automatic source detection", "description": "Role of the LanguageDetector API." },
+  "capabilityPrompt": { "message": "Grammar & nuance explanations", "description": "Role of the Prompt API." },
+  "grammarHeading": { "message": "Grammar explanations", "description": "Toggle label." },
+  "grammarHint": { "message": "Show an Explain grammar button for the original text.", "description": "Toggle hint." },
+  "explanationLanguage": { "message": "Explanation language", "description": "Field label for grammar explanation language." },
+  "localPanelAria": { "message": "Local mode configuration", "description": "Accessible label." },
+  "localServerUrl": { "message": "Local Server URL", "description": "Field label." },
+  "localUrlError": { "message": "Server address must use localhost or 127.0.0.1", "description": "Validation message." },
+  "localUrlHint": { "message": "Requests stay on-device via localhost or 127.0.0.1.", "description": "Field hint." },
+  "loadedModel": { "message": "Loaded Model", "description": "Field label for the local model selector." },
+  "refresh": { "message": "Refresh", "description": "Button." },
+  "refreshing": { "message": "Refreshing…", "description": "Button busy state." },
+  "modelNotLoadedOption": {
+    "message": "$MODEL$ (not loaded)",
+    "description": "Model selector option for a saved model that is not currently loaded.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "loadingModels": { "message": "Loading models…", "description": "Model selector placeholder." },
+  "noModelsLoaded": { "message": "No models loaded", "description": "Model selector placeholder." },
+  "listModelsFailed": { "message": "Could not reach local server to list loaded models.", "description": "Error message." },
+  "noModelsInLmStudio": { "message": "No models loaded in LM Studio. Load a model and click Refresh.", "description": "Warning message." },
+  "modelsAvailable": {
+    "message": "Local models available: $COUNT$",
+    "description": "Screen-reader status.",
+    "placeholders": { "count": { "content": "$1", "example": "2" } }
+  },
+  "testConnection": { "message": "Test connection", "description": "Button." },
+  "testingConnection": { "message": "Testing…", "description": "Button busy state." },
+  "connectedReady": {
+    "message": "Connected — $MODEL$ is loaded and ready.",
+    "description": "Connection test success.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "serverReachableModelNotLoaded": { "message": "Server reachable, but the selected model is not loaded.", "description": "Connection test warning." },
+  "modelNotLoadedOnServer": {
+    "message": "Model \"$MODEL$\" is not loaded on the local server.",
+    "description": "Connection test warning.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "noModelsOnServer": { "message": "No models are currently loaded on the local server.", "description": "Connection test warning." },
+  "couldNotReachServer": { "message": "Could not reach local server.", "description": "Connection test error." },
+  "couldNotReachServerDetail": {
+    "message": "Could not reach local server ($DETAIL$).",
+    "description": "Connection test error with technical detail (kept in English).",
+    "placeholders": { "detail": { "content": "$1", "example": "Failed to fetch" } }
+  },
+  "readAloudHeading": { "message": "Read aloud", "description": "Popup section heading for text-to-speech." },
+  "ttsModelReady": { "message": "Model ready", "description": "Status pill." },
+  "ttsNotInstalled": { "message": "Not installed", "description": "Status pill." },
+  "ttsVoice": { "message": "Voice", "description": "Field label." },
+  "ttsReadingSpeed": { "message": "Reading speed", "description": "Field label." },
+  "ttsVoiceFemale": {
+    "message": "Female $NUMBER$ ($ID$)",
+    "description": "Voice option.",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "F1" }
+    }
+  },
+  "ttsVoiceMale": {
+    "message": "Male $NUMBER$ ($ID$)",
+    "description": "Voice option.",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "M1" }
+    }
+  },
+  "ttsSpeedNormal": {
+    "message": "$SPEED$ (Normal)",
+    "description": "Default reading speed option.",
+    "placeholders": { "speed": { "content": "$1", "example": "1.0×" } }
+  },
+  "ttsVoiceModel": { "message": "Voice model", "description": "Field label." },
+  "ttsPackageHint": {
+    "message": "On-device Supertonic 3 audio for $LANGUAGES$. Chinese uses Chrome's built-in speech engine.",
+    "description": "Voice model description. Keep Supertonic 3 and Chrome untranslated.",
+    "placeholders": { "languages": { "content": "$1", "example": "English, Japanese, Korean" } }
+  },
+  "ttsStarting": { "message": "Starting…", "description": "Download progress label." },
+  "ttsDownloading": { "message": "Downloading", "description": "Download progress detail." },
+  "ttsStageStarting": { "message": "Starting download", "description": "Download stage." },
+  "ttsStageConfig": { "message": "Config & voice presets", "description": "Download stage." },
+  "ttsStageTokenizer": { "message": "Tokenizer", "description": "Download stage." },
+  "ttsStageVoices": {
+    "message": "Voice presets ($DONE$/$TOTAL$)",
+    "description": "Download stage.",
+    "placeholders": {
+      "done": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "10" }
+    }
+  },
+  "ttsStageSaving": {
+    "message": "Saving $FILE$",
+    "description": "Download stage.",
+    "placeholders": { "file": { "content": "$1", "example": "Vocoder" } }
+  },
+  "ttsStageFinalizing": { "message": "Finalizing local storage", "description": "Download stage." },
+  "ttsDownloadAria": { "message": "Downloading Supertonic 3 model", "description": "Accessible progress label." },
+  "cancel": { "message": "Cancel", "description": "Button." },
+  "ttsCancelAria": { "message": "Cancel Supertonic 3 download", "description": "Accessible button label." },
+  "remove": { "message": "Remove", "description": "Button." },
+  "removing": { "message": "Removing…", "description": "Button busy state." },
+  "ttsRemoveAria": { "message": "Remove Supertonic 3 model", "description": "Accessible button label." },
+  "install": { "message": "Install", "description": "Button." },
+  "ttsInstallAria": { "message": "Install Supertonic 3 model", "description": "Accessible button label." },
+  "ttsInstallFailed": { "message": "Failed to install Supertonic 3 model.", "description": "Error message." },
+  "ttsWorkerNoResponse": { "message": "Background worker did not respond. Reload the extension and try again.", "description": "Error message." },
+  "ttsStartFailed": { "message": "Failed to start model download.", "description": "Error message." },
+  "ttsRemoveFailed": { "message": "Failed to remove Supertonic 3 model.", "description": "Error message." },
+  "ttsSynthesisFailed": { "message": "Audio synthesis failed.", "description": "Error message." },
+  "ttsChromeUnavailable": { "message": "Chrome TTS engine is unavailable.", "description": "Error message." },
+  "ttsSupertonicUnavailable": { "message": "Supertonic 3 audio engine is unavailable.", "description": "Error message." },
+  "downloadingDetector": { "message": "Downloading language detector…", "description": "Download banner." },
+  "downloadingLanguageModel": {
+    "message": "Downloading $MODEL$…",
+    "description": "Download banner for the built-in language model.",
+    "placeholders": { "model": { "content": "$1", "example": "Gemini Nano" } }
+  },
+  "downloadingPair": {
+    "message": "Downloading $SOURCE$ → $TARGET$ pack…",
+    "description": "Download banner for a translation language pack.",
+    "placeholders": {
+      "source": { "content": "$1", "example": "English" },
+      "target": { "content": "$2", "example": "Japanese" }
+    }
+  },
+  "downloadingPack": { "message": "Downloading translation pack…", "description": "Download banner." },
+  "engineLocalWithModel": {
+    "message": "Local · $MODEL$",
+    "description": "Engine badge in the translation window.",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "engineLocal": { "message": "Local", "description": "Engine badge in the translation window." },
+  "sourceAutoLabel": {
+    "message": "$LANGUAGE$ · Auto",
+    "description": "Detected source language label.",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "detecting": { "message": "Detecting…", "description": "Source language detection in progress." },
+  "listen": { "message": "Listen", "description": "Read-aloud button." },
+  "stop": { "message": "Stop", "description": "Stop read-aloud button." },
+  "loadingShort": { "message": "Loading…", "description": "Busy button label." },
+  "listenAria": {
+    "message": "Listen to $LABEL$",
+    "description": "Accessible read-aloud label.",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "stopReadingAria": {
+    "message": "Stop reading $LABEL$",
+    "description": "Accessible stop label.",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "loadingAudioAria": {
+    "message": "Loading $LABEL$ audio",
+    "description": "Accessible loading label.",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "translationFailed": { "message": "Translation failed.", "description": "Row error." },
+  "thinking": { "message": "Thinking…", "description": "Reasoning model status." },
+  "translating": { "message": "Translating…", "description": "Row loading status." },
+  "windowAria": { "message": "TransMatrix translation", "description": "Accessible dialog label. Keep TransMatrix." },
+  "switchToLocal": { "message": "Switch to Local mode", "description": "Engine badge tooltip." },
+  "switchToChrome": { "message": "Switch to Chrome Built-in mode", "description": "Engine badge tooltip." },
+  "engineBadgeAria": {
+    "message": "Engine: $ENGINE$. Click to switch engine.",
+    "description": "Accessible engine badge label.",
+    "placeholders": { "engine": { "content": "$1", "example": "Chrome Built-in" } }
+  },
+  "closeWindowAria": { "message": "Close translation window", "description": "Accessible close button label." },
+  "closeTitle": { "message": "Close (Esc)", "description": "Close button tooltip." },
+  "reasonerUnavailable": {
+    "message": "Grammar explanations and phrase matching require Chrome Built-in LanguageModel (Gemini Nano) or Local Mode.",
+    "description": "Notice. Keep LanguageModel and Gemini Nano in English."
+  },
+  "audioPlaybackError": {
+    "message": "Audio playback error: $ERROR$",
+    "description": "Notice.",
+    "placeholders": { "error": { "content": "$1", "example": "Audio synthesis failed." } }
+  },
+  "downloadRetry": { "message": "Download & retry", "description": "Button that starts a model download after a user click." },
+  "preparingTranslation": { "message": "Preparing translation…", "description": "Window loading state." },
+  "originalTextAria": { "message": "Original text", "description": "Accessible label of the source row." },
+  "originalBadge": { "message": "Original", "description": "Source row badge." },
+  "matching": { "message": "Matching…", "description": "Phrase alignment in progress." },
+  "rowTranslationAria": {
+    "message": "$LANGUAGE$ translation",
+    "description": "Accessible label of a translation row.",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "copy": { "message": "Copy", "description": "Button." },
+  "copied": { "message": "Copied", "description": "Button confirmation." },
+  "copyAria": {
+    "message": "Copy $LANGUAGE$ translation",
+    "description": "Accessible copy button label.",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "explainGrammar": { "message": "Explain grammar", "description": "Button." },
+  "explainGrammarAria": {
+    "message": "Explain grammar for $LANGUAGE$",
+    "description": "Accessible button label.",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "analyzingGrammar": { "message": "Analyzing grammar…", "description": "Busy state." },
+  "grammarFailed": { "message": "Failed to explain grammar.", "description": "Error message." },
+  "retry": { "message": "Retry", "description": "Button." },
+  "grammarBreakdown": { "message": "Grammar breakdown", "description": "Grammar panel heading." },
+  "showGrammar": { "message": "Show grammar", "description": "Toggle button." },
+  "hideGrammar": { "message": "Hide grammar", "description": "Toggle button." },
+  "stopReading": { "message": "Stop reading", "description": "Floating read-aloud button label." },
+  "loadingAudio": { "message": "Loading audio…", "description": "Floating read-aloud button label." },
+  "readAloud": { "message": "Read aloud", "description": "Floating read-aloud button label." },
+  "standaloneEmpty": {
+    "message": "Select text on any page or PDF, then right-click and choose “$MENU$”.",
+    "description": "Empty state of the standalone translator window.",
+    "placeholders": { "menu": { "content": "$1", "example": "Translate with TransMatrix" } }
+  },
+  "noticeTruncated": {
+    "message": "Selection exceeded $MAX$ characters ($LENGTH$ chars) and was truncated.",
+    "description": "Notice.",
+    "placeholders": {
+      "max": { "content": "$1", "example": "2000" },
+      "length": { "content": "$2", "example": "2400" }
+    }
+  },
+  "noticeAlreadyIn": {
+    "message": "Original text is already in $LANGUAGE$.",
+    "description": "Notice when all targets equal the source language.",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "noticeDetectionUnavailable": {
+    "message": "Automatic language detection is unavailable on this browser. Select an explicit source language in TransMatrix settings.",
+    "description": "Notice."
+  },
+  "noticeDetectionFailed": {
+    "message": "Could not detect source language automatically. Select an explicit source language in TransMatrix settings.",
+    "description": "Notice."
+  },
+  "noticeDetectorActivation": {
+    "message": "Language detector download requires a click. Click “$BUTTON$” to continue.",
+    "description": "Notice.",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "rowModelActivation": {
+    "message": "Model download requires a click. Click “$BUTTON$” to continue.",
+    "description": "Row error.",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "noticeModelActivation": {
+    "message": "$BROWSER$ AI model download requires a user click. Click “$BUTTON$” to start the download.",
+    "description": "Notice.",
+    "placeholders": {
+      "browser": { "content": "$1", "example": "Chrome" },
+      "button": { "content": "$2", "example": "Download & retry" }
+    }
+  },
+  "grammarUnavailable": { "message": "Grammar explanation is unavailable without a reasoning model.", "description": "Error message." },
+  "grammarGenerateFailed": { "message": "Failed to generate grammar explanation.", "description": "Error message." },
+  "fallbackInvalidUrl": {
+    "message": "Local server URL “$URL$” is invalid (must be localhost or 127.0.0.1). Falling back to $ENGINE$ AI.",
+    "description": "Notice.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://example.com" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachable": {
+    "message": "Local server at $URL$ is unreachable. Falling back to $ENGINE$ AI.",
+    "description": "Notice.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachableDetail": {
+    "message": "Local server at $URL$ is unreachable ($DETAIL$). Falling back to $ENGINE$ AI.",
+    "description": "Notice with technical detail (kept in English).",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "detail": { "content": "$2", "example": "Failed to fetch" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackModelNotLoaded": {
+    "message": "Local model “$MODEL$” is not loaded on $URL$. Falling back to $ENGINE$ AI.",
+    "description": "Notice.",
+    "placeholders": {
+      "model": { "content": "$1", "example": "qwen3-4b" },
+      "url": { "content": "$2", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackNoModel": {
+    "message": "No local model is loaded on $URL$. Falling back to $ENGINE$ AI.",
+    "description": "Notice.",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  }
+}
