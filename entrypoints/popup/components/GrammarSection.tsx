@@ -1,7 +1,9 @@
 import { SUPPORTED_LANGUAGES } from '@/lib/constants';
+import { type Locale, getLanguageDisplayName, translate } from '@/lib/i18n';
 import type { LanguageCode } from '@/lib/types';
 
 export interface GrammarSectionProps {
+  locale: Locale;
   grammarEnabled: boolean;
   grammarLanguage: LanguageCode;
   onToggleGrammar: (enabled: boolean) => void;
@@ -12,6 +14,7 @@ export interface GrammarSectionProps {
  * Renders the Grammar explanations toggle switch and conditional explanation language selector.
  */
 export function GrammarSection({
+  locale,
   grammarEnabled,
   grammarLanguage,
   onToggleGrammar,
@@ -33,10 +36,10 @@ export function GrammarSection({
         <div class="toggle-row">
           <div class="toggle-copy">
             <label id="grammar-heading" htmlFor="grammar-enabled" class="section-title is-inline">
-              Grammar explanations
+              {translate(locale, 'grammarHeading')}
             </label>
             <p class="field-hint">
-              Show an Explain grammar button for the original text.
+              {translate(locale, 'grammarHint')}
             </p>
           </div>
 
@@ -60,7 +63,7 @@ export function GrammarSection({
             <div class="card-divider" />
             <div class="field-group">
               <label class="field-label" htmlFor="grammar-language">
-                Explanation language
+                {translate(locale, 'explanationLanguage')}
               </label>
               <div class="select-wrap">
                 <select
@@ -71,7 +74,7 @@ export function GrammarSection({
                 >
                   {SUPPORTED_LANGUAGES.map((lang) => (
                     <option key={lang.code} value={lang.code}>
-                      {lang.name}
+                      {getLanguageDisplayName(lang.code, locale)}
                     </option>
                   ))}
                 </select>

@@ -1,8 +1,10 @@
 import { useState } from 'preact/hooks';
 import { MAX_TARGET_LANGUAGES, SUPPORTED_LANGUAGES } from '@/lib/constants';
+import { type Locale, getLanguageDisplayName, translate } from '@/lib/i18n';
 import type { LanguageCode, SourceLanguage } from '@/lib/types';
 
 export interface LanguageSectionProps {
+  locale: Locale;
   sourceLanguage: SourceLanguage;
   targetLanguages: LanguageCode[];
   onChangeSourceLanguage: (sourceLanguage: SourceLanguage) => void;
@@ -13,12 +15,13 @@ export interface LanguageSectionProps {
  * Renders source language selector and 1–3 interactive target language toggle pills.
  */
 export function LanguageSection({
+  locale,
   sourceLanguage,
   targetLanguages,
   onChangeSourceLanguage,
   onChangeTargetLanguages,
 }: LanguageSectionProps) {
-  const [targetFeedback, setTargetFeedback] = useState<string | null>(null);
+  const [targetFeedback, setTargetFeedback] = useState<'min' | 'max' | null>(null);
 
   const handleSourceChange = (event: Event) => {
     const value = (event.currentTarget as HTMLSelectElement).value as SourceLanguage;
@@ -30,7 +33,7 @@ export function LanguageSection({
 
     if (isSelected) {
       if (targetLanguages.length <= 1) {
-        setTargetFeedback('Select at least 1 target language.');
+        setTargetFeedback('min');
         return;
       }
       setTargetFeedback(null);
@@ -39,7 +42,7 @@ export function LanguageSection({
     }
 
     if (targetLanguages.length >= MAX_TARGET_LANGUAGES) {
-      setTargetFeedback(`You can select up to ${MAX_TARGET_LANGUAGES} target languages.`);
+      setTargetFeedback('max');
       return;
     }
 
@@ -48,25 +51,31 @@ export function LanguageSection({
   };
 
   const atMax = targetLanguages.length >= MAX_TARGET_LANGUAGES;
+  const feedbackText =
+    targetFeedback === 'min'
+      ? translate(locale, 'targetMinWarning')
+      : targetFeedback === 'max'
+        ? translate(locale, 'targetMaxWarning', MAX_TARGET_LANGUAGES)
+        : null;
 
   return (
     <section class="settings-section" aria-labelledby="languages-heading">
       <div class="section-header">
         <h2 id="languages-heading" class="section-title">
-          Languages
+          {translate(locale, 'languagesHeading')}
         </h2>
         <span
           class={`count-pill${atMax ? ' is-full' : ''}`}
-          aria-label={`${targetLanguages.length} of ${MAX_TARGET_LANGUAGES} selected`}
+          aria-label={translate(locale, 'targetCountAria', targetLanguages.length, MAX_TARGET_LANGUAGES)}
         >
-          {targetLanguages.length} / {MAX_TARGET_LANGUAGES} active
+          {translate(locale, 'targetCountActive', targetLanguages.length, MAX_TARGET_LANGUAGES)}
         </span>
       </div>
 
       <div class="tm-card">
         <div class="field-group">
           <label class="field-label" htmlFor="source-language">
-            Source language
+            {translate(locale, 'sourceLanguage')}
           </label>
           <div class="select-wrap">
             <select
@@ -75,10 +84,10 @@ export function LanguageSection({
               value={sourceLanguage}
               onChange={handleSourceChange}
             >
-              <option value="auto">Auto Detect</option>
+              <option value="auto">{translate(locale, 'autoDetect')}</option>
               {SUPPORTED_LANGUAGES.map((lang) => (
                 <option key={lang.code} value={lang.code}>
-                  {lang.name}
+                  {getLanguageDisplayName(lang.code, locale)}
                 </option>
               ))}
             </select>
@@ -99,16 +108,16 @@ export function LanguageSection({
         <div class="field-group">
           <div class="field-header">
             <span id="target-languages-label" class="field-label">
-              Target languages
+              {translate(locale, 'targetLanguages')}
             </span>
-            <span class="field-submeta">Pick 1–{MAX_TARGET_LANGUAGES}</span>
+            <span class="field-submeta">{translate(locale, 'pickRange', MAX_TARGET_LANGUAGES)}</span>
           </div>
 
           <div
             class="lang-grid"
             role="group"
             aria-labelledby="target-languages-label"
-            aria-describedby={targetFeedback ? 'target-languages-feedback' : undefined}
+            aria-describedby={feedbackText ? 'target-languages-feedback' : undefined}
           >
             {SUPPORTED_LANGUAGES.map((lang) => {
               const selected = targetLanguages.includes(lang.code);
@@ -126,7 +135,7 @@ export function LanguageSection({
                     <span class="lang-code-badge" aria-hidden="true">
                       {lang.code.toUpperCase()}
                     </span>
-                    <span class="lang-tile-name">{lang.name}</span>
+                    <span class="lang-tile-name">{getLanguageDisplayName(lang.code, locale)}</span>
                   </span>
                   <span class="lang-tile-mark" aria-hidden="true">
                     {selected && (
@@ -146,9 +155,9 @@ export function LanguageSection({
             })}
           </div>
 
-          {targetFeedback && (
+          {feedbackText && (
             <p id="target-languages-feedback" class="inline-feedback is-warning" role="status">
-              {targetFeedback}
+              {feedbackText}
             </p>
           )}
         </div>

@@ -1,35 +1,57 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { listModelsViaBackground, selectDefaultModel, testConnectionViaBackground } from '@/lib/engines/local';
+import { type Locale, translate } from '@/lib/i18n';
 import { isValidLocalServerUrl, normalizeLocalServerUrl } from '@/lib/settings';
 import type { ConnectionTestResult, LocalModelInfo } from '@/lib/types';
 
 export interface LocalModePanelProps {
+  locale: Locale;
   serverUrl: string;
   localModel: string;
   onSaveServerUrl: (serverUrl: string) => void;
   onSelectModel: (model: string) => void;
 }
 
-const LOCALHOST_ERROR_MESSAGE = 'Server address must use localhost or 127.0.0.1';
+function formatConnectionMessage(locale: Locale, result: ConnectionTestResult): string {
+  if (result.ok && result.modelLoaded) {
+    return translate(locale, 'connectedReady', result.selectedModel ?? '');
+  }
+  if (result.reachable) {
+    const notLoadedMatch = result.error?.match(/^Model "(.+)" is not loaded on the local server\.$/);
+    if (notLoadedMatch?.[1]) {
+      return translate(locale, 'modelNotLoadedOnServer', notLoadedMatch[1]);
+    }
+    if (result.error === 'No models are currently loaded on the local server.') {
+      return translate(locale, 'noModelsOnServer');
+    }
+    return result.error ?? translate(locale, 'serverReachableModelNotLoaded');
+  }
+  return result.error
+    ? translate(locale, 'couldNotReachServerDetail', result.error)
+    : translate(locale, 'couldNotReachServer');
+}
 
 /**
  * Renders LM Studio / OpenAI-compatible local server configuration controls:
  * URL validation, model discovery & selection, and connection test.
  */
 export function LocalModePanel({
+  locale,
   serverUrl,
   localModel,
   onSaveServerUrl,
   onSelectModel,
 }: LocalModePanelProps) {
   const [urlInput, setUrlInput] = useState(serverUrl);
-  const [urlError, setUrlError] = useState<string | null>(null);
+  const [hasUrlError, setHasUrlError] = useState(false);
   const [models, setModels] = useState<LocalModelInfo[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [hasFetchedModels, setHasFetchedModels] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
   const [connectionResult, setConnectionResult] = useState<ConnectionTestResult | null>(null);
+
+  const urlError = hasUrlError ? translate(locale, 'localUrlError') : null;
 
   const localModelRef = useRef(localModel);
   localModelRef.current = localModel;
@@ -54,7 +76,7 @@ export function LocalModePanel({
       const normalizedDraft = normalizeLocalServerUrl(urlInputRef.current);
       if (normalizedDraft !== serverUrl) {
         setUrlInput(serverUrl);
-        setUrlError(null);
+        setHasUrlError(false);
       }
     }
   }, [serverUrl]);
@@ -93,11 +115,11 @@ export function LocalModePanel({
         setModelsError(
           err instanceof Error && err.message
             ? err.message
-            : 'Could not reach local server to list loaded models.',
+            : translate(locale, 'listModelsFailed'),
         );
       }
     },
-    [onSelectModel],
+    [locale, onSelectModel],
   );
 
   useEffect(() => {
@@ -120,11 +142,11 @@ export function LocalModePanel({
     setConnectionResult(null);
 
     if (!isValidLocalServerUrl(nextValue)) {
-      setUrlError(LOCALHOST_ERROR_MESSAGE);
+      setHasUrlError(true);
       return;
     }
 
-    setUrlError(null);
+    setHasUrlError(false);
     const normalized = normalizeLocalServerUrl(nextValue);
 
     if (normalized !== serverUrl) {
@@ -136,10 +158,10 @@ export function LocalModePanel({
 
   const handleRefreshModels = () => {
     if (!isValidLocalServerUrl(urlInput)) {
-      setUrlError(LOCALHOST_ERROR_MESSAGE);
+      setHasUrlError(true);
       return;
     }
-    setUrlError(null);
+    setHasUrlError(false);
     setConnectionResult(null);
     const normalized = normalizeLocalServerUrl(urlInput);
     void fetchModels(normalized);
@@ -153,12 +175,12 @@ export function LocalModePanel({
 
   const handleTestConnection = async () => {
     if (!isValidLocalServerUrl(urlInput)) {
-      setUrlError(LOCALHOST_ERROR_MESSAGE);
+      setHasUrlError(true);
       setConnectionResult(null);
       return;
     }
 
-    setUrlError(null);
+    setHasUrlError(false);
     const normalized = normalizeLocalServerUrl(urlInput);
     setTestingConnection(true);
 
@@ -189,10 +211,10 @@ export function LocalModePanel({
     localModel.length > 0 && !models.some((model) => model.id === localModel);
 
   return (
-    <div class="tm-card local-panel" aria-label="Local mode configuration">
+    <div class="tm-card local-panel" aria-label={translate(locale, 'localPanelAria')}>
       <div class="field-group">
         <label class="field-label" htmlFor="local-server-url">
-          Local Server URL
+          {translate(locale, 'localServerUrl')}
         </label>
         <input
           id="local-server-url"
@@ -212,7 +234,7 @@ export function LocalModePanel({
           </p>
         ) : (
           <p id="local-url-hint" class="field-hint">
-            Requests stay on-device via localhost or 127.0.0.1.
+            {translate(locale, 'localUrlHint')}
           </p>
         )}
       </div>
@@ -222,7 +244,7 @@ export function LocalModePanel({
       <div class="field-group">
         <div class="field-header">
           <label class="field-label" htmlFor="local-model-select">
-            Loaded Model
+            {translate(locale, 'loadedModel')}
           </label>
           <button
             type="button"
@@ -230,7 +252,7 @@ export function LocalModePanel({
             onClick={handleRefreshModels}
             disabled={!urlValid || modelsLoading}
           >
-            {modelsLoading ? 'Refreshing…' : 'Refresh'}
+            {modelsLoading ? translate(locale, 'refreshing') : translate(locale, 'refresh')}
           </button>
         </div>
 
@@ -245,16 +267,16 @@ export function LocalModePanel({
           >
             {models.length === 0 ? (
               localModel ? (
-                <option value={localModel}>{localModel} (not loaded)</option>
+                <option value={localModel}>{translate(locale, 'modelNotLoadedOption', localModel)}</option>
               ) : (
                 <option value="">
-                  {modelsLoading ? 'Loading models…' : 'No models loaded'}
+                  {modelsLoading ? translate(locale, 'loadingModels') : translate(locale, 'noModelsLoaded')}
                 </option>
               )
             ) : (
               <>
                 {savedModelMissingFromList && (
-                  <option value={localModel}>{localModel} (not loaded)</option>
+                  <option value={localModel}>{translate(locale, 'modelNotLoadedOption', localModel)}</option>
                 )}
                 {models.map((model) => (
                   <option key={model.id} value={model.id}>
@@ -281,11 +303,11 @@ export function LocalModePanel({
           </p>
         ) : hasFetchedModels && !modelsLoading && models.length === 0 ? (
           <p id="local-model-status" class="inline-feedback is-warning" role="status">
-            No models loaded in LM Studio. Load a model and click Refresh.
+            {translate(locale, 'noModelsInLmStudio')}
           </p>
         ) : (
           <span id="local-model-status" class="sr-only">
-            {models.length} local model{models.length === 1 ? '' : 's'} available.
+            {translate(locale, 'modelsAvailable', models.length)}
           </span>
         )}
       </div>
@@ -297,7 +319,7 @@ export function LocalModePanel({
           onClick={handleTestConnection}
           disabled={testingConnection}
         >
-          {testingConnection ? 'Testing…' : 'Test connection'}
+          {testingConnection ? translate(locale, 'testingConnection') : translate(locale, 'testConnection')}
         </button>
       </div>
 
@@ -312,12 +334,7 @@ export function LocalModePanel({
           }`}
           role="status"
         >
-          {connectionResult.ok && connectionResult.modelLoaded
-            ? `Connected — ${connectionResult.selectedModel} is loaded and ready.`
-            : connectionResult.reachable
-              ? (connectionResult.error ??
-                'Server reachable, but the selected model is not loaded.')
-              : (connectionResult.error ?? 'Could not reach local server.')}
+          {formatConnectionMessage(locale, connectionResult)}
         </p>
       )}
     </div>

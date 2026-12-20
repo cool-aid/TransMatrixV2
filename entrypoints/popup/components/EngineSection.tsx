@@ -1,7 +1,9 @@
+import { type Locale, type MessageKey, translate } from '@/lib/i18n';
 import type { EngineMode } from '@/lib/types';
 import { LocalModePanel } from './LocalModePanel';
 
 export interface EngineSectionProps {
+  locale: Locale;
   engineMode: EngineMode;
   localServerUrl: string;
   localModel: string;
@@ -10,15 +12,16 @@ export interface EngineSectionProps {
   onSelectModel: (model: string) => void;
 }
 
-const ENGINE_OPTIONS: ReadonlyArray<{ value: EngineMode; label: string }> = [
-  { value: 'chrome', label: 'Chrome Built-in' },
-  { value: 'local', label: 'Local Mode (LM Studio)' },
+const ENGINE_OPTIONS: ReadonlyArray<{ value: EngineMode; labelKey: MessageKey }> = [
+  { value: 'chrome', labelKey: 'engineChrome' },
+  { value: 'local', labelKey: 'engineLocalMode' },
 ];
 
 /**
  * Renders the engine segmented selector and conditionally expands Local Mode settings.
  */
 export function EngineSection({
+  locale,
   engineMode,
   localServerUrl,
   localModel,
@@ -30,7 +33,7 @@ export function EngineSection({
     <section class="settings-section" aria-labelledby="engine-heading">
       <div class="section-header">
         <h2 id="engine-heading" class="section-title">
-          Translation engine
+          {translate(locale, 'engineHeading')}
         </h2>
       </div>
 
@@ -46,7 +49,7 @@ export function EngineSection({
               class={`segmented-btn${active ? ' is-active' : ''}`}
               onClick={() => onSelectEngineMode(option.value)}
             >
-              {option.label}
+              {translate(locale, option.labelKey)}
             </button>
           );
         })}
@@ -55,29 +58,30 @@ export function EngineSection({
       {engineMode === 'chrome' ? (
         <div class="tm-card engine-info-card">
           <div class="engine-info-header">
-            <span class="engine-badge">On-device</span>
-            <span class="engine-info-title">Zero-config browser AI</span>
+            <span class="engine-badge">{translate(locale, 'engineOnDevice')}</span>
+            <span class="engine-info-title">{translate(locale, 'engineZeroConfig')}</span>
           </div>
           <p class="field-hint">
-            Uses Chrome&apos;s on-device Translator, LanguageDetector, and Prompt APIs.
+            {translate(locale, 'engineChromeHint')}
           </p>
-          <ul class="capability-list" aria-label="Included Chrome APIs">
+          <ul class="capability-list" aria-label={translate(locale, 'engineCapabilitiesAria')}>
             <li class="capability-item">
               <span class="capability-name">Translator API</span>
-              <span class="capability-role">Parallel multi-language output</span>
+              <span class="capability-role">{translate(locale, 'capabilityTranslator')}</span>
             </li>
             <li class="capability-item">
               <span class="capability-name">LanguageDetector</span>
-              <span class="capability-role">Automatic source detection</span>
+              <span class="capability-role">{translate(locale, 'capabilityDetector')}</span>
             </li>
             <li class="capability-item">
               <span class="capability-name">Prompt API</span>
-              <span class="capability-role">Grammar &amp; nuance explanations</span>
+              <span class="capability-role">{translate(locale, 'capabilityPrompt')}</span>
             </li>
           </ul>
         </div>
       ) : (
         <LocalModePanel
+          locale={locale}
           serverUrl={localServerUrl}
           localModel={localModel}
           onSaveServerUrl={onSaveServerUrl}

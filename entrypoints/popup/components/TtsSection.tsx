@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { type Locale, getLanguageDisplayName, translate } from '@/lib/i18n';
 import type {
   RuntimeMessage,
   TtsModelActionResponse,
@@ -17,24 +18,57 @@ import {
 } from '@/lib/tts';
 
 export interface TtsSectionProps {
+  locale: Locale;
   ttsSpeed: number;
   ttsVoice: SupertonicVoiceId;
   onChangeSpeed: (speed: number) => void;
   onChangeVoice: (voice: SupertonicVoiceId) => void;
 }
 
-const SUPPORTED_LANGUAGE_NAMES = SUPERTONIC_LANGUAGES.map((l) => l.name).join(', ');
+function formatVoiceLabel(locale: Locale, voiceId: SupertonicVoiceId, fallback: string): string {
+  const match = voiceId.match(/^([FM])(\d+)$/);
+  if (!match?.[1] || !match[2]) return fallback;
+  return translate(locale, match[1] === 'F' ? 'ttsVoiceFemale' : 'ttsVoiceMale', match[2], voiceId);
+}
+
+function formatSpeedLabel(locale: Locale, value: number, fallback: string): string {
+  if (value === 1.0) {
+    return translate(locale, 'ttsSpeedNormal', '1.0×');
+  }
+  return fallback;
+}
+
+function formatStageLabel(locale: Locale, currentFile?: string): string {
+  if (!currentFile) return translate(locale, 'ttsDownloading');
+  if (currentFile === 'Starting download') return translate(locale, 'ttsStageStarting');
+  if (currentFile === 'Config & voice presets') return translate(locale, 'ttsStageConfig');
+  if (currentFile === 'Tokenizer') return translate(locale, 'ttsStageTokenizer');
+  if (currentFile === 'Finalizing local storage') return translate(locale, 'ttsStageFinalizing');
+  const voicesMatch = currentFile.match(/^Voice presets \((\d+)\/(\d+)\)$/);
+  if (voicesMatch?.[1] && voicesMatch[2]) {
+    return translate(locale, 'ttsStageVoices', voicesMatch[1], voicesMatch[2]);
+  }
+  const savingMatch = currentFile.match(/^Saving (.+)$/);
+  if (savingMatch?.[1]) {
+    return translate(locale, 'ttsStageSaving', savingMatch[1]);
+  }
+  return currentFile;
+}
 
 /**
  * Renders the Supertonic 3 audio settings and unified multilingual model manager.
  * Audio controls appear on supported languages only when the Supertonic 3 model is installed.
  */
 export function TtsSection({
+  locale,
   ttsSpeed,
   ttsVoice,
   onChangeSpeed,
   onChangeVoice,
 }: TtsSectionProps) {
+  const supportedLanguageNames = SUPERTONIC_LANGUAGES.map((l) =>
+    getLanguageDisplayName(l.code, locale),
+  ).join(locale === 'zh_CN' || locale === 'ja' ? '、' : ', ');
   const [installed, setInstalled] = useState(false);
   const [download, setDownload] = useState<TtsModelDownloadProgress | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -91,7 +125,7 @@ export function TtsSection({
         setDownload(null);
       } else if (prog.phase === 'error') {
         setDownload(null);
-        setErrorMessage(prog.error ?? 'Failed to install Supertonic 3 model.');
+        setErrorMessage(prog.error ?? translate(locale, 'ttsInstallFailed'));
       } else {
         setDownload(prog);
       }
@@ -141,16 +175,16 @@ export function TtsSection({
         setErrorMessage(
           resp && !resp.ok
             ? resp.error
-            : 'Background worker did not respond. Reload the extension and try again.',
+            : translate(locale, 'ttsWorkerNoResponse'),
         );
       }
     } catch (err) {
       if (mountedRef.current) {
         setDownload(null);
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to start model download.');
+        setErrorMessage(err instanceof Error ? err.message : translate(locale, 'ttsStartFailed'));
       }
     }
-  }, []);
+  }, [locale]);
 
   const handleCancel = useCallback(async () => {
     setDownload(null);
@@ -178,14 +212,14 @@ export function TtsSection({
       }
     } catch (err) {
       if (mountedRef.current) {
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to remove Supertonic 3 model.');
+        setErrorMessage(err instanceof Error ? err.message : translate(locale, 'ttsRemoveFailed'));
       }
     } finally {
       if (mountedRef.current) {
         setRemoving(false);
       }
     }
-  }, []);
+  }, [locale]);
 
   const pct = download
     ? Math.max(0, Math.min(100, Math.round(download.ratio * 100)))
@@ -208,11 +242,11 @@ export function TtsSection({
     <section class="settings-section" aria-labelledby="tts-heading">
       <div class="section-header">
         <h2 id="tts-heading" class="section-title">
-          Read aloud
+          {translate(locale, 'readAloudHeading')}
         </h2>
         <span class={`section-status-pill${installed ? ' is-installed' : ''}`}>
           <span class="status-dot" aria-hidden="true" />
-          {installed ? 'Model ready' : 'Not installed'}
+          {installed ? translate(locale, 'ttsModelReady') : translate(locale, 'ttsNotInstalled')}
         </span>
       </div>
 
@@ -226,7 +260,7 @@ export function TtsSection({
         <div class="field-row-2">
           <div class="field-group">
             <label class="field-label" htmlFor="tts-voice">
-              Voice
+              {translate(locale, 'ttsVoice')}
             </label>
             <div class="select-wrap">
               <select
@@ -237,7 +271,7 @@ export function TtsSection({
               >
                 {SUPERTONIC_VOICES.map((voice) => (
                   <option key={voice.id} value={voice.id}>
-                    {voice.label}
+                    {formatVoiceLabel(locale, voice.id, voice.label)}
                   </option>
                 ))}
               </select>
@@ -255,7 +289,7 @@ export function TtsSection({
 
           <div class="field-group">
             <label class="field-label" htmlFor="tts-speed">
-              Reading speed
+              {translate(locale, 'ttsReadingSpeed')}
             </label>
             <div class="select-wrap">
               <select
@@ -266,7 +300,7 @@ export function TtsSection({
               >
                 {TTS_SPEED_OPTIONS.map((opt) => (
                   <option key={opt.value} value={String(opt.value)}>
-                    {opt.label}
+                    {formatSpeedLabel(locale, opt.value, opt.label)}
                   </option>
                 ))}
               </select>
@@ -287,7 +321,7 @@ export function TtsSection({
       <div class="tm-card">
         <div class="field-group">
           <div class="field-header">
-            <span class="field-label">Voice model</span>
+            <span class="field-label">{translate(locale, 'ttsVoiceModel')}</span>
             <span class="tts-pkg-size">~{SUPERTONIC_APPROX_SIZE_MB} MB</span>
           </div>
 
@@ -297,8 +331,7 @@ export function TtsSection({
                 <span class="tts-pkg-name">Supertonic 3 Multilingual</span>
               </div>
               <p class="field-hint">
-                On-device Supertonic 3 audio for {SUPPORTED_LANGUAGE_NAMES}. Chinese uses Chrome&apos;s
-                built-in speech engine.
+                {translate(locale, 'ttsPackageHint', supportedLanguageNames)}
               </p>
 
               {download && (
@@ -310,7 +343,7 @@ export function TtsSection({
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={pct}
-                      aria-label="Downloading Supertonic 3 model"
+                      aria-label={translate(locale, 'ttsDownloadAria')}
                     >
                       <div
                         class={`tts-pkg-progress-fill${isIndeterminate ? ' is-indeterminate' : ''}`}
@@ -319,15 +352,15 @@ export function TtsSection({
                     </div>
                     <span class="tts-pkg-progress-label">
                       {download.phase === 'saving'
-                        ? 'Saving…'
+                        ? translate(locale, 'saveSaving')
                         : download.loaded === 0
-                          ? 'Starting…'
+                          ? translate(locale, 'ttsStarting')
                           : `${pct}%`}
                     </span>
                   </div>
                   {(download.currentFile || loadedMb) && (
                     <span class="tts-pkg-progress-detail">
-                      {download.currentFile ?? 'Downloading'}
+                      {formatStageLabel(locale, download.currentFile)}
                       {loadedMb && download.phase === 'downloading'
                         ? ` · ${loadedMb} / ${totalMb} MB`
                         : ''}
@@ -343,9 +376,9 @@ export function TtsSection({
                   type="button"
                   class="secondary-btn is-compact"
                   onClick={() => void handleCancel()}
-                  aria-label="Cancel Supertonic 3 download"
+                  aria-label={translate(locale, 'ttsCancelAria')}
                 >
-                  Cancel
+                  {translate(locale, 'cancel')}
                 </button>
               ) : installed ? (
                 <button
@@ -353,18 +386,18 @@ export function TtsSection({
                   class="secondary-btn is-compact tts-pkg-remove"
                   disabled={removing}
                   onClick={() => void handleRemove()}
-                  aria-label="Remove Supertonic 3 model"
+                  aria-label={translate(locale, 'ttsRemoveAria')}
                 >
-                  {removing ? 'Removing…' : 'Remove'}
+                  {removing ? translate(locale, 'removing') : translate(locale, 'remove')}
                 </button>
               ) : (
                 <button
                   type="button"
                   class="primary-btn is-compact"
                   onClick={() => void handleInstall()}
-                  aria-label="Install Supertonic 3 model"
+                  aria-label={translate(locale, 'ttsInstallAria')}
                 >
-                  Install
+                  {translate(locale, 'install')}
                 </button>
               )}
             </div>

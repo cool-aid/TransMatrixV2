@@ -377,7 +377,9 @@ describe('TransMatrix popup UI', () => {
       error: 'Failed to fetch: connection refused',
     };
     fireEvent.click(testBtn);
-    expect(await screen.findByText('Failed to fetch: connection refused')).toBeTruthy();
+    expect(
+      await screen.findByText('Could not reach local server (Failed to fetch: connection refused).'),
+    ).toBeTruthy();
   });
 
   it('shows fallback message when local server fails to list models or has none loaded', async () => {
@@ -432,9 +434,9 @@ describe('TransMatrix popup UI', () => {
 
     render(<App />);
 
-    const grammarSwitch = await screen.findByRole('switch', { name: /Grammar explanations/i });
+    const grammarSwitch = await screen.findByRole('switch', { name: /文法解説/i });
     expect(grammarSwitch.getAttribute('aria-checked')).toBe('false');
-    expect(screen.queryByLabelText('Explanation language')).toBeNull();
+    expect(screen.queryByLabelText('解説の言語')).toBeNull();
 
     // Enable grammar explanations -> Explanation language appears defaulted to 'ja'
     fireEvent.click(grammarSwitch);
@@ -444,7 +446,7 @@ describe('TransMatrix popup UI', () => {
     expect(syncStore.grammarEnabled).toBe(true);
 
     const explanationSelect = (await screen.findByLabelText(
-      'Explanation language',
+      '解説の言語',
     )) as HTMLSelectElement;
     expect(explanationSelect.value).toBe('ja');
 
@@ -557,5 +559,30 @@ describe('TransMatrix popup UI', () => {
       expect(spies.set).toHaveBeenCalledWith({ ttsSpeed: 1.25 });
     });
     expect(syncStore.ttsSpeed).toBe(1.25);
+  });
+
+  it('switches UI language live in popup header, persists uiLanguage, and updates document lang', async () => {
+    const { syncStore, spies } = setupChromeMock({
+      initialSync: { uiLanguage: 'en' },
+      uiLanguage: 'en-US',
+    });
+
+    render(<App />);
+
+    const uiSelect = (await screen.findByLabelText('Interface language')) as HTMLSelectElement;
+    expect(uiSelect.value).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+    expect(await screen.findByRole('tab', { name: 'Translation' })).toBeTruthy();
+
+    fireEvent.change(uiSelect, { target: { value: 'zh_CN' } });
+
+    await waitFor(() => {
+      expect(spies.set).toHaveBeenCalledWith({ uiLanguage: 'zh_CN' });
+    });
+    expect(syncStore.uiLanguage).toBe('zh_CN');
+    expect(document.documentElement.lang).toBe('zh-CN');
+    expect(await screen.findByRole('tab', { name: '翻译' })).toBeTruthy();
+    expect(await screen.findByLabelText('界面语言')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /日语/ })).toBeTruthy();
   });
 });

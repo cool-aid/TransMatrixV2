@@ -1,4 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import {
+  type Locale,
+  type MessageKey,
+  UI_LANGUAGES,
+  type UiLanguage,
+  getUiLanguageOptionLabel,
+  localeToLangTag,
+  resolveLocale,
+  setActiveUiLanguage,
+  translate,
+} from '@/lib/i18n';
 import { loadSettings, saveSettings, subscribeSettings } from '@/lib/settings';
 import type { Settings } from '@/lib/types';
 import { EngineSection } from './components/EngineSection';
@@ -9,11 +20,24 @@ import { TtsSection } from './components/TtsSection';
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 type PopupTab = 'translation' | 'engine' | 'audio';
 
-const POPUP_TABS: ReadonlyArray<{ id: PopupTab; label: string }> = [
-  { id: 'translation', label: 'Translation' },
-  { id: 'engine', label: 'Engine' },
-  { id: 'audio', label: 'Audio' },
+const POPUP_TABS: ReadonlyArray<{ id: PopupTab; labelKey: MessageKey }> = [
+  { id: 'translation', labelKey: 'tabTranslation' },
+  { id: 'engine', labelKey: 'tabEngine' },
+  { id: 'audio', labelKey: 'tabAudio' },
 ];
+
+function GlobeIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4" />
+      <path
+        d="M2 8h12M8 2c1.65 1.75 2.5 3.75 2.5 6S9.65 12.25 8 14C6.35 12.25 5.5 10.25 5.5 8S6.35 3.75 8 2Z"
+        stroke="currentColor"
+        stroke-width="1.3"
+      />
+    </svg>
+  );
+}
 
 function TabIcon({ id }: { id: PopupTab }) {
   if (id === 'translation') {
@@ -91,6 +115,14 @@ export function App() {
   const saveSeqRef = useRef(0);
   const inFlightSavesRef = useRef(0);
   const lastSavedSettingsRef = useRef<Settings | null>(null);
+  const locale: Locale = resolveLocale(settings?.uiLanguage ?? 'auto');
+
+  useEffect(() => {
+    setActiveUiLanguage(settings?.uiLanguage ?? 'auto');
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.lang = localeToLangTag(locale);
+    }
+  }, [settings?.uiLanguage, locale]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -104,7 +136,11 @@ export function App() {
       })
       .catch((err) => {
         if (mountedRef.current) {
-          setLoadError(err instanceof Error ? err.message : 'Failed to load settings.');
+          setLoadError(
+            err instanceof Error && err.message
+              ? err.message
+              : translate(resolveLocale('auto'), 'loadSettingsFailed'),
+          );
         }
       });
 
@@ -217,32 +253,60 @@ export function App() {
           </div>
 
           <div class="header-meta">
-            {saveStatus === 'idle' && settings && (
-              <span class="route-pill" aria-hidden="true">
-                {settings.sourceLanguage === 'auto'
-                  ? 'AUTO'
-                  : settings.sourceLanguage.toUpperCase()}
-                {' → '}
-                {settings.targetLanguages.map((code) => code.toUpperCase()).join(' · ')}
+            {saveStatus !== 'idle' && (
+              <span
+                class={`save-indicator is-${saveStatus}`}
+                role="status"
+                aria-live="polite"
+              >
+                {saveStatus === 'saving'
+                  ? translate(locale, 'saveSaving')
+                  : saveStatus === 'saved'
+                    ? translate(locale, 'saveSaved')
+                    : translate(locale, 'saveFailed')}
               </span>
             )}
-            <span
-              class={`save-indicator${saveStatus !== 'idle' ? ` is-${saveStatus}` : ''}`}
-              role="status"
-              aria-live="polite"
-            >
-              {saveStatus === 'saving'
-                ? 'Saving…'
-                : saveStatus === 'saved'
-                  ? 'Saved'
-                  : saveStatus === 'error'
-                    ? 'Save failed'
-                    : ''}
-            </span>
+            {settings && (
+              <div class="header-lang-picker" title={translate(locale, 'uiLanguageLabel')}>
+                <GlobeIcon />
+                <select
+                  id="ui-language-select"
+                  class="header-lang-select"
+                  aria-label={translate(locale, 'uiLanguageLabel')}
+                  value={settings.uiLanguage}
+                  onChange={(e) => {
+                    const value = (e.currentTarget as HTMLSelectElement).value as UiLanguage;
+                    persistPatch({ uiLanguage: value });
+                  }}
+                >
+                  {UI_LANGUAGES.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {getUiLanguageOptionLabel(opt, locale)}
+                    </option>
+                  ))}
+                </select>
+                <svg
+                  class="header-lang-chevron"
+                  width="11"
+                  height="11"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4.5 6.25L8 9.75l3.5-3.5"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+            )}
           </div>
         </header>
 
-        <nav class="tab-bar" role="tablist" aria-label="Settings sections">
+        <nav class="tab-bar" role="tablist" aria-label={translate(locale, 'tabsAriaLabel')}>
           {POPUP_TABS.map((tab, index) => {
             const selected = activeTab === tab.id;
             return (
@@ -259,7 +323,7 @@ export function App() {
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
               >
                 <TabIcon id={tab.id} />
-                <span>{tab.label}</span>
+                <span>{translate(locale, tab.labelKey)}</span>
               </button>
             );
           })}
@@ -274,7 +338,7 @@ export function App() {
         </div>
       ) : !settings ? (
         <div class="loading-state" role="status">
-          Loading settings…
+          {translate(locale, 'loadingSettings')}
         </div>
       ) : (
         <div class="tab-content">
@@ -286,6 +350,7 @@ export function App() {
               class="tab-panel"
             >
               <LanguageSection
+                locale={locale}
                 sourceLanguage={settings.sourceLanguage}
                 targetLanguages={settings.targetLanguages}
                 onChangeSourceLanguage={(sourceLanguage) => persistPatch({ sourceLanguage })}
@@ -293,6 +358,7 @@ export function App() {
               />
 
               <GrammarSection
+                locale={locale}
                 grammarEnabled={settings.grammarEnabled}
                 grammarLanguage={settings.grammarLanguage}
                 onToggleGrammar={(grammarEnabled) => persistPatch({ grammarEnabled })}
@@ -309,6 +375,7 @@ export function App() {
               class="tab-panel"
             >
               <EngineSection
+                locale={locale}
                 engineMode={settings.engineMode}
                 localServerUrl={settings.localServerUrl}
                 localModel={settings.localModel}
@@ -327,6 +394,7 @@ export function App() {
               class="tab-panel"
             >
               <TtsSection
+                locale={locale}
                 ttsSpeed={settings.ttsSpeed}
                 ttsVoice={settings.ttsVoice}
                 onChangeSpeed={(ttsSpeed) => persistPatch({ ttsSpeed })}
