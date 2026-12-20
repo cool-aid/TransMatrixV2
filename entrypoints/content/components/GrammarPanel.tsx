@@ -1,6 +1,8 @@
+import { type Locale, resolveLocale, translate } from '@/lib/i18n';
 import type { RowGrammarState } from '@/lib/types';
 
 export interface GrammarPanelProps {
+  locale?: Locale;
   languageName: string;
   grammar: RowGrammarState;
   collapsed: boolean;
@@ -13,12 +15,15 @@ export interface GrammarPanelProps {
  * collapsible grammar points with examples, and retry support for the original text.
  */
 export function GrammarPanel({
+  locale,
   languageName,
   grammar,
   collapsed,
   onExplain,
   onToggleCollapse,
 }: GrammarPanelProps) {
+  const activeLocale = locale ?? resolveLocale('auto');
+
   if (grammar.status === 'idle') {
     return (
       <div class="tm-grammar-actions">
@@ -26,9 +31,9 @@ export function GrammarPanel({
           type="button"
           class="tm-grammar-btn"
           onClick={onExplain}
-          aria-label={`Explain grammar for ${languageName}`}
+          aria-label={translate(activeLocale, 'explainGrammarAria', languageName)}
         >
-          Explain grammar
+          {translate(activeLocale, 'explainGrammar')}
         </button>
       </div>
     );
@@ -39,7 +44,9 @@ export function GrammarPanel({
       <div class="tm-grammar-panel" role="status" aria-live="polite">
         <span class="tm-status-indicator">
           <span class="tm-pulse-dot" aria-hidden="true" />
-          {grammar.status === 'thinking' ? 'Thinking…' : 'Analyzing grammar…'}
+          {grammar.status === 'thinking'
+            ? translate(activeLocale, 'thinking')
+            : translate(activeLocale, 'analyzingGrammar')}
         </span>
       </div>
     );
@@ -49,10 +56,10 @@ export function GrammarPanel({
     return (
       <div class="tm-grammar-panel is-error" role="alert">
         <span class="tm-grammar-error-text">
-          {grammar.error ?? 'Failed to explain grammar.'}
+          {grammar.error ?? translate(activeLocale, 'grammarFailed')}
         </span>
         <button type="button" class="tm-grammar-retry-btn" onClick={onExplain}>
-          Retry
+          {translate(activeLocale, 'retry')}
         </button>
       </div>
     );
@@ -63,14 +70,16 @@ export function GrammarPanel({
   return (
     <div class="tm-grammar-panel">
       <div class="tm-grammar-header">
-        <span class="tm-grammar-heading">Grammar breakdown</span>
+        <span class="tm-grammar-heading">{translate(activeLocale, 'grammarBreakdown')}</span>
         <button
           type="button"
           class="tm-grammar-toggle-btn"
           onClick={onToggleCollapse}
           aria-expanded={!collapsed}
         >
-          {collapsed ? 'Show grammar' : 'Hide grammar'}
+          {collapsed
+            ? translate(activeLocale, 'showGrammar')
+            : translate(activeLocale, 'hideGrammar')}
         </button>
       </div>
 

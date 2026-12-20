@@ -1337,7 +1337,7 @@ describe('TransMatrix content UI', () => {
       fireEvent.click(translateBtn);
     });
 
-    const listenSourceBtn = await screen.findByRole('button', { name: 'Listen to original text' });
+    const listenSourceBtn = await screen.findByRole('button', { name: 'Listen to Original text' });
     const listenJaBtn = await screen.findByRole('button', {
       name: 'Listen to Japanese translation',
     });

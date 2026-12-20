@@ -1,6 +1,12 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { SUPPORTED_LANGUAGES } from '@/lib/constants';
+import {
+  type Locale,
+  getLanguageDisplayName,
+  localeToLangTag,
+  resolveLocale,
+  translate,
+} from '@/lib/i18n';
 import {
   type TtsPlaybackStatus,
   type TtsState,
@@ -19,27 +25,23 @@ import type { ViewportPoint } from '../positioning';
 import { AlignedText } from './AlignedText';
 import { GrammarPanel } from './GrammarPanel';
 
-const LANGUAGE_NAME_MAP: ReadonlyMap<LanguageCode, string> = new Map(
-  SUPPORTED_LANGUAGES.map((lang) => [lang.code, lang.name]),
-);
-
-export function getLanguageName(code: LanguageCode): string {
-  return LANGUAGE_NAME_MAP.get(code) ?? code.toUpperCase();
+export function getLanguageName(code: LanguageCode, locale?: Locale): string {
+  return getLanguageDisplayName(code, locale ?? resolveLocale('auto'));
 }
 
-function formatDownloadLabel(progress: DownloadProgress): string {
+function formatDownloadLabel(progress: DownloadProgress, locale: Locale): string {
   if (progress.kind === 'language-detector') {
-    return 'Downloading language detector…';
+    return translate(locale, 'downloadingDetector');
   }
   if (progress.kind === 'language-model') {
-    return 'Downloading Gemini Nano…';
+    return translate(locale, 'downloadingLanguageModel', 'Gemini Nano');
   }
   if (progress.languagePair) {
-    const src = getLanguageName(progress.languagePair.source);
-    const tgt = getLanguageName(progress.languagePair.target);
-    return `Downloading ${src} → ${tgt} pack…`;
+    const src = getLanguageName(progress.languagePair.source, locale);
+    const tgt = getLanguageName(progress.languagePair.target, locale);
+    return translate(locale, 'downloadingPair', src, tgt);
   }
-  return 'Downloading translation pack…';
+  return translate(locale, 'downloadingPack');
 }
 
 export interface TranslationWindowProps {
@@ -132,14 +134,15 @@ export function TranslationWindow({
     onStartDragMouse(event);
   };
 
+  const locale: Locale = resolveLocale(settings.uiLanguage);
   const activeEngine = sessionState?.activeEngine ?? settings.engineMode;
   const displayModel = sessionState?.modelName || settings.localModel.trim();
   const engineBadgeText =
     activeEngine === 'local'
       ? displayModel
-        ? `Local · ${displayModel}`
-        : 'Local'
-      : 'Chrome Built-in';
+        ? translate(locale, 'engineLocalWithModel', displayModel)
+        : translate(locale, 'engineLocal')
+      : translate(locale, 'engineChrome');
 
   const activeProgress =
     sessionState?.downloadProgress ??
@@ -150,13 +153,15 @@ export function TranslationWindow({
 
   const sourceLanguageLabel = (() => {
     if (sessionState?.detectedSourceLanguage) {
-      const name = getLanguageName(sessionState.detectedSourceLanguage);
-      return settings.sourceLanguage === 'auto' ? `${name} · Auto` : name;
+      const name = getLanguageName(sessionState.detectedSourceLanguage, locale);
+      return settings.sourceLanguage === 'auto'
+        ? translate(locale, 'sourceAutoLabel', name)
+        : name;
     }
     if (settings.sourceLanguage !== 'auto') {
-      return getLanguageName(settings.sourceLanguage);
+      return getLanguageName(settings.sourceLanguage, locale);
     }
-    return 'Detecting…';
+    return translate(locale, 'detecting');
   })();
 
   const getRowTtsStatus = (rowKey: string): TtsPlaybackStatus => {
@@ -177,12 +182,16 @@ export function TranslationWindow({
     const status = getRowTtsStatus(rowKey);
     const isLoading = status === 'loading';
     const isPlaying = status === 'playing';
-    const buttonText = isPlaying ? 'Stop' : isLoading ? 'Loading…' : 'Listen';
-    const ariaLabel = isPlaying
-      ? `Stop reading ${labelName}`
+    const buttonText = isPlaying
+      ? translate(locale, 'stop')
       : isLoading
-        ? `Loading ${labelName} audio`
-        : `Listen to ${labelName}`;
+        ? translate(locale, 'loadingShort')
+        : translate(locale, 'listen');
+    const ariaLabel = isPlaying
+      ? translate(locale, 'stopReadingAria', labelName)
+      : isLoading
+        ? translate(locale, 'loadingAudioAria', labelName)
+        : translate(locale, 'listenAria', labelName);
 
     return (
       <button
@@ -230,7 +239,7 @@ export function TranslationWindow({
     if (row.status === 'error') {
       return (
         <p class="tm-row-error" role="alert">
-          {row.error ?? 'Translation failed.'}
+          {row.error ?? translate(locale, 'translationFailed')}
         </p>
       );
     }
@@ -240,7 +249,7 @@ export function TranslationWindow({
         <div class="tm-row-body-stack">
           <div class="tm-status-indicator" role="status" aria-live="polite">
             <span class="tm-pulse-dot" aria-hidden="true" />
-            <span>Thinking…</span>
+            <span>{translate(locale, 'thinking')}</span>
           </div>
           {row.text.length > 0 && <p class="tm-row-text is-streaming">{row.text}</p>}
         </div>
@@ -250,7 +259,7 @@ export function TranslationWindow({
     if (row.status === 'loading' && row.text.length === 0) {
       return (
         <div class="tm-row-placeholder" role="status">
-          Translating…
+          {translate(locale, 'translating')}
         </div>
       );
     }
@@ -279,8 +288,9 @@ export function TranslationWindow({
     <div
       ref={windowRef}
       class="tm-window"
+      lang={localeToLangTag(locale)}
       role="dialog"
-      aria-label="TransMatrix translation"
+      aria-label={translate(locale, 'windowAria')}
       style={{
         left: `${position.x}px`,
         top: `${position.y}px`,
@@ -317,10 +327,10 @@ export function TranslationWindow({
             onClick={onSwitchEngine}
             title={
               activeEngine === 'chrome'
-                ? 'Switch to Local mode'
-                : 'Switch to Chrome Built-in mode'
+                ? translate(locale, 'switchToLocal')
+                : translate(locale, 'switchToChrome')
             }
-            aria-label={`Engine: ${engineBadgeText}. Click to switch engine.`}
+            aria-label={translate(locale, 'engineBadgeAria', engineBadgeText)}
           >
             {engineBadgeText}
           </button>
@@ -329,8 +339,8 @@ export function TranslationWindow({
             type="button"
             class="tm-close-btn"
             onClick={onClose}
-            aria-label="Close translation window"
-            title="Close (Esc)"
+            aria-label={translate(locale, 'closeWindowAria')}
+            title={translate(locale, 'closeTitle')}
           >
             ×
           </button>
@@ -366,19 +376,18 @@ export function TranslationWindow({
               ))}
               {showReasonerUnavailableNotice && (
                 <div class="tm-notice" role="status">
-                  Grammar explanations and phrase matching require Chrome Built-in LanguageModel
-                  (Gemini Nano) or Local Mode.
+                  {translate(locale, 'reasonerUnavailable')}
                 </div>
               )}
               {showTtsErrorNotice && (
                 <div class="tm-notice" role="status">
-                  Audio playback error: {ttsState!.error}
+                  {translate(locale, 'audioPlaybackError', ttsState!.error!)}
                 </div>
               )}
               {sessionState?.needsUserActivation && onRetry && (
                 <div class="tm-activation-actions">
                   <button type="button" class="tm-retry-btn" onClick={onRetry}>
-                    Download &amp; retry
+                    {translate(locale, 'downloadRetry')}
                   </button>
                 </div>
               )}
@@ -389,7 +398,7 @@ export function TranslationWindow({
         {activeProgress && (
           <div class="tm-progress-banner" role="status" aria-live="polite">
             <div class="tm-progress-meta">
-              <span class="tm-progress-label">{formatDownloadLabel(activeProgress)}</span>
+              <span class="tm-progress-label">{formatDownloadLabel(activeProgress, locale)}</span>
               <span class="tm-progress-percent">{progressPercent}%</span>
             </div>
             <div
@@ -398,7 +407,7 @@ export function TranslationWindow({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={progressPercent}
-              aria-label={formatDownloadLabel(activeProgress)}
+              aria-label={formatDownloadLabel(activeProgress, locale)}
             >
               <div class="tm-progress-fill" style={{ width: `${progressPercent}%` }} />
             </div>
@@ -407,28 +416,32 @@ export function TranslationWindow({
 
         {!sessionState ? (
           <div class="tm-row-placeholder" role="status">
-            Preparing translation…
+            {translate(locale, 'preparingTranslation')}
           </div>
         ) : (
           <div class="tm-rows">
-            <section class="tm-row tm-source-row" data-row-key="source" aria-label="Original text">
+            <section
+              class="tm-row tm-source-row"
+              data-row-key="source"
+              aria-label={translate(locale, 'originalTextAria')}
+            >
               <div class="tm-row-header">
                 <div class="tm-row-title-group">
-                  <span class="tm-row-badge">Original</span>
+                  <span class="tm-row-badge">{translate(locale, 'originalBadge')}</span>
                   <span class="tm-row-lang-subtle">{sourceLanguageLabel}</span>
                 </div>
                 <div class="tm-row-actions">
                   {sessionState.alignmentStatus === 'thinking' ? (
                     <span class="tm-status-indicator" role="status" aria-live="polite">
                       <span class="tm-pulse-dot" aria-hidden="true" />
-                      <span>Thinking…</span>
+                      <span>{translate(locale, 'thinking')}</span>
                     </span>
                   ) : sessionState.alignmentStatus === 'loading' ? (
-                    <span class="tm-aligning-hint">Matching…</span>
+                    <span class="tm-aligning-hint">{translate(locale, 'matching')}</span>
                   ) : null}
                   {renderSpeakButton(
                     'source',
-                    'original text',
+                    translate(locale, 'originalTextAria'),
                     sessionState.sourceText,
                     sessionState.detectedSourceLanguage ??
                       (settings.sourceLanguage !== 'auto'
@@ -459,7 +472,8 @@ export function TranslationWindow({
                 sessionState.reasonerAvailable &&
                 sessionState.detectedSourceLanguage && (
                   <GrammarPanel
-                    languageName={getLanguageName(sessionState.detectedSourceLanguage)}
+                    locale={locale}
+                    languageName={getLanguageName(sessionState.detectedSourceLanguage, locale)}
                     grammar={sessionState.sourceGrammar}
                     collapsed={grammarCollapsed}
                     onExplain={onExplainGrammar}
@@ -469,7 +483,8 @@ export function TranslationWindow({
             </section>
 
             {sessionState.rows.map((row) => {
-              const langName = getLanguageName(row.targetLanguage);
+              const langName = getLanguageName(row.targetLanguage, locale);
+              const rowAria = translate(locale, 'rowTranslationAria', langName);
               const isCopied = copiedRow === row.targetLanguage;
 
               return (
@@ -477,14 +492,14 @@ export function TranslationWindow({
                   key={row.targetLanguage}
                   class="tm-row tm-target-row"
                   data-row-lang={row.targetLanguage}
-                  aria-label={`${langName} translation`}
+                  aria-label={rowAria}
                 >
                   <div class="tm-row-header">
                     <span class="tm-row-lang">{langName}</span>
                     <div class="tm-row-actions">
                       {renderSpeakButton(
                         row.targetLanguage,
-                        `${langName} translation`,
+                        rowAria,
                         row.text,
                         row.targetLanguage,
                         row.text.length === 0 || row.status === 'error',
@@ -494,9 +509,9 @@ export function TranslationWindow({
                         class={`tm-copy-btn${isCopied ? ' is-copied' : ''}`}
                         disabled={row.text.length === 0 || row.status === 'error'}
                         onClick={() => onCopyRow(row.targetLanguage, row.text)}
-                        aria-label={`Copy ${langName} translation`}
+                        aria-label={translate(locale, 'copyAria', langName)}
                       >
-                        {isCopied ? 'Copied' : 'Copy'}
+                        {isCopied ? translate(locale, 'copied') : translate(locale, 'copy')}
                       </button>
                     </div>
                   </div>

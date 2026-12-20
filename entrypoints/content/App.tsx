@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DEFAULT_SETTINGS } from '@/lib/constants';
+import { resolveLocale, setActiveUiLanguage } from '@/lib/i18n';
 import type { RuntimeMessage } from '@/lib/messaging/protocol';
 import {
   TranslationOrchestrator,
@@ -92,6 +93,10 @@ export function App({
   const [grammarCollapsed, setGrammarCollapsed] = useState(false);
   const [ttsState, setTtsState] = useState<TtsState>(() => ttsClient.getState());
   const [ttsModelInstalled, setTtsModelInstalled] = useState(false);
+
+  useEffect(() => {
+    setActiveUiLanguage(settings.uiLanguage);
+  }, [settings.uiLanguage]);
 
   const mountedRef = useRef(true);
   const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
@@ -744,6 +749,7 @@ export function App({
     <div ref={uiRootRef} class="tm-root">
       {trigger && !windowOpen && (
         <FloatingTrigger
+          locale={resolveLocale(settings.uiLanguage)}
           buttonRef={(el) => {
             triggerElRef.current = el;
           }}

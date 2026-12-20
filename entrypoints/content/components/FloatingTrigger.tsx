@@ -1,9 +1,11 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import { type Locale, resolveLocale, translate } from '@/lib/i18n';
 import type { TtsPlaybackStatus } from '@/lib/tts';
 import type { ViewportPoint } from '../positioning';
 
 export interface FloatingTriggerProps {
+  locale?: Locale;
   position: ViewportPoint;
   iconUrl: string;
   onTrigger: () => void;
@@ -17,6 +19,7 @@ export interface FloatingTriggerProps {
  * offering one-click translation and read-aloud actions.
  */
 export function FloatingTrigger({
+  locale,
   position,
   iconUrl,
   onTrigger,
@@ -25,6 +28,7 @@ export function FloatingTrigger({
   buttonRef,
 }: FloatingTriggerProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const activeLocale = locale ?? resolveLocale('auto');
 
   const handleMouseDown = (event: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
     // Preserve the host page selection until click fires.
@@ -34,10 +38,11 @@ export function FloatingTrigger({
   const isLoading = speakStatus === 'loading';
   const isPlaying = speakStatus === 'playing';
   const speakLabel = isPlaying
-    ? 'Stop reading'
+    ? translate(activeLocale, 'stopReading')
     : isLoading
-      ? 'Loading audio…'
-      : 'Read aloud';
+      ? translate(activeLocale, 'loadingAudio')
+      : translate(activeLocale, 'readAloud');
+  const translateLabel = translate(activeLocale, 'contextMenuTranslate');
 
   return (
     <div
@@ -51,8 +56,8 @@ export function FloatingTrigger({
       <button
         type="button"
         class="tm-trigger"
-        aria-label="Translate with TransMatrix"
-        title="Translate with TransMatrix"
+        aria-label={translateLabel}
+        title={translateLabel}
         onMouseDown={handleMouseDown}
         onClick={onTrigger}
       >

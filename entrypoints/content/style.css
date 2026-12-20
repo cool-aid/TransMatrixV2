@@ -385,6 +385,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .tm-row-badge {
@@ -416,6 +418,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .tm-speak-btn {
@@ -424,6 +427,8 @@
   gap: 4px;
   padding: 2px 8px;
   height: 22px;
+  white-space: nowrap;
+  flex-shrink: 0;
   border-radius: 6px;
   border: 1px solid var(--tm-border-strong);
   background: var(--tm-surface);

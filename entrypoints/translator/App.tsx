@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DEFAULT_SETTINGS } from '@/lib/constants';
+import {
+  localeToLangTag,
+  resolveLocale,
+  setActiveUiLanguage,
+  translate,
+} from '@/lib/i18n';
 import type { RuntimeMessage } from '@/lib/messaging/protocol';
 import {
   TranslationOrchestrator,
@@ -70,6 +76,14 @@ export function TranslatorApp({
   const [ttsState, setTtsState] = useState<TtsState>(() => ttsClient.getState());
   const [ttsModelInstalled, setTtsModelInstalled] = useState(false);
   const [hasText, setHasText] = useState(false);
+  const locale = resolveLocale(settings.uiLanguage);
+
+  useEffect(() => {
+    setActiveUiLanguage(settings.uiLanguage);
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.lang = localeToLangTag(locale);
+    }
+  }, [settings.uiLanguage, locale]);
 
   const mountedRef = useRef(true);
   const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
@@ -396,8 +410,7 @@ export function TranslatorApp({
         />
       ) : (
         <div class="tm-standalone-empty" role="status">
-          Select text on any page or PDF, then right-click and choose &ldquo;Translate with
-          TransMatrix&rdquo;.
+          {translate(locale, 'standaloneEmpty', translate(locale, 'contextMenuTranslate'))}
         </div>
       )}
     </div>
