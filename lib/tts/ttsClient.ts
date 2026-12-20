@@ -3,6 +3,7 @@ import {
   type TtsPortClientMessage,
   type TtsPortServerMessage,
 } from '../messaging/protocol';
+import { t } from '@/lib/i18n';
 import {
   DEFAULT_TTS_SPEED,
   DEFAULT_TTS_VOICE,
@@ -114,7 +115,7 @@ export class TtsClient {
         this.emit({
           targetKey: req.targetKey,
           status: 'error',
-          error: msg.error ?? 'Audio synthesis failed.',
+          error: msg.error ?? t('ttsSynthesisFailed'),
         });
       }
     };
@@ -204,8 +205,8 @@ export class TtsClient {
         targetKey: normalizedRequest.targetKey,
         status: 'error',
         error: isChromeTts
-          ? 'Chrome TTS engine is unavailable.'
-          : 'Supertonic 3 audio engine is unavailable.',
+          ? t('ttsChromeUnavailable')
+          : t('ttsSupertonicUnavailable'),
       });
     }
   }

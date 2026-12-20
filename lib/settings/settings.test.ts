@@ -166,6 +166,7 @@ describe('lib/settings validation', () => {
     );
 
     expect(sanitized).toEqual({
+      uiLanguage: 'auto',
       sourceLanguage: 'auto',
       targetLanguages: ['fr', 'de', 'es'],
       engineMode: 'local',
@@ -207,6 +208,7 @@ describe('lib/settings validation', () => {
     );
 
     expect(migrated).toEqual({
+      uiLanguage: 'auto',
       sourceLanguage: 'en',
       targetLanguages: ['fr', 'de'],
       engineMode: 'chrome',
@@ -384,6 +386,7 @@ describe('lib/settings storage', () => {
     expect(mock.syncStore.sourceLanguage).toBe('fr');
     expect(mock.syncStore.targetLanguages).toEqual(['en']);
     expect(mock.spies.set).toHaveBeenCalledWith({
+      uiLanguage: 'auto',
       engineMode: 'chrome',
       localServerUrl: DEFAULT_LOCAL_SERVER_URL,
       localModel: '',
@@ -414,6 +417,7 @@ describe('lib/settings storage', () => {
     expect(written).not.toHaveProperty('sourceLanguage');
     expect(written).not.toHaveProperty('targetLanguages');
     expect(written).toEqual({
+      uiLanguage: 'auto',
       engineMode: 'chrome',
       localServerUrl: DEFAULT_LOCAL_SERVER_URL,
       localModel: '',

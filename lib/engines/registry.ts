@@ -1,3 +1,4 @@
+import { resolveLocale, translate } from '@/lib/i18n';
 import type {
   ConnectionTestResult,
   Detector,
@@ -25,18 +26,34 @@ function buildLocalFallbackNotice(
   settings: Settings,
   connection: ConnectionTestResult,
 ): string {
+  const locale = resolveLocale(settings.uiLanguage);
+  const builtInLabel = translate(locale, 'engineChrome');
   const preferredModel = settings.localModel.trim();
   if (!isLocalServerUrl(settings.localServerUrl)) {
-    return `Local server URL "${settings.localServerUrl}" is invalid (must be localhost or 127.0.0.1). Falling back to Chrome Built-in AI.`;
+    return translate(locale, 'fallbackInvalidUrl', settings.localServerUrl, builtInLabel);
   }
   if (!connection.reachable) {
-    const detail = connection.error ? ` (${connection.error})` : '';
-    return `Local server at ${settings.localServerUrl} is unreachable${detail}. Falling back to Chrome Built-in AI.`;
+    if (connection.error) {
+      return translate(
+        locale,
+        'fallbackUnreachableDetail',
+        settings.localServerUrl,
+        connection.error,
+        builtInLabel,
+      );
+    }
+    return translate(locale, 'fallbackUnreachable', settings.localServerUrl, builtInLabel);
   }
   if (preferredModel) {
-    return `Local model "${preferredModel}" is not loaded on ${settings.localServerUrl}. Falling back to Chrome Built-in AI.`;
+    return translate(
+      locale,
+      'fallbackModelNotLoaded',
+      preferredModel,
+      settings.localServerUrl,
+      builtInLabel,
+    );
   }
-  return `No local model is loaded on ${settings.localServerUrl}. Falling back to Chrome Built-in AI.`;
+  return translate(locale, 'fallbackNoModel', settings.localServerUrl, builtInLabel);
 }
 
 function selectLocalReasonerModel(

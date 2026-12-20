@@ -4,6 +4,7 @@ import {
   MAX_TARGET_LANGUAGES,
   SUPPORTED_LANGUAGE_CODES,
 } from '../constants';
+import { isUiLanguage, type UiLanguage } from '../i18n';
 import {
   DEFAULT_TTS_SPEED,
   MAX_TTS_SPEED,
@@ -139,6 +140,10 @@ export function normalizeLocalServerUrl(url: string): string {
   return assertLocalServerUrl(url);
 }
 
+function sanitizeUiLanguage(value: unknown): UiLanguage {
+  return isUiLanguage(value) ? value : DEFAULT_SETTINGS.uiLanguage;
+}
+
 function sanitizeSourceLanguage(value: unknown): SourceLanguage {
   if (value === 'auto' || isSupportedLanguage(value)) {
     return value;
@@ -196,6 +201,7 @@ export function sanitizeSettings(raw: unknown, uiLanguage?: string): Settings {
   const input = isPlainRecord(raw) ? raw : {};
 
   return {
+    uiLanguage: sanitizeUiLanguage(input.uiLanguage),
     sourceLanguage: sanitizeSourceLanguage(input.sourceLanguage),
     targetLanguages: sanitizeTargetLanguages(input.targetLanguages),
     engineMode: sanitizeEngineMode(input.engineMode),

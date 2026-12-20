@@ -3,6 +3,7 @@ import type { Settings } from '../types';
 import { migrateV1Settings, sanitizeSettings } from './validation';
 
 const ALL_SETTINGS_KEYS: readonly (keyof Settings)[] = [
+  'uiLanguage',
   'sourceLanguage',
   'targetLanguages',
   'engineMode',
@@ -15,6 +16,7 @@ const ALL_SETTINGS_KEYS: readonly (keyof Settings)[] = [
 ];
 
 const V2_BACKFILL_KEYS: readonly (keyof Settings)[] = [
+  'uiLanguage',
   'engineMode',
   'localServerUrl',
   'localModel',

@@ -1,7 +1,8 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { SessionCache } from '@/lib/cache';
 import { CONTEXT_MENU_ID } from '@/lib/constants';
-import { initializeSettingsOnInstall } from '@/lib/settings';
+import { resolveLocale, setActiveUiLanguage, translate } from '@/lib/i18n';
+import { initializeSettingsOnInstall, loadSettings, subscribeSettings } from '@/lib/settings';
 import {
   listLocalModels,
   streamLocalChatCompletion,
@@ -36,7 +37,6 @@ import {
   saveTtsModelInstalled,
 } from '@/lib/tts/packageStore';
 
-const CONTEXT_MENU_TITLE = 'Translate with TransMatrix';
 const SESSION_CACHE_STORAGE_KEY = 'transmatrix_session_cache_v2';
 const OFFSCREEN_DOCUMENT_PATH = 'offscreen.html';
 const STANDALONE_TRANSLATOR_PATH = 'translator.html';
@@ -295,15 +295,44 @@ function getErrorMessage(err: unknown): string {
 }
 
 /**
- * Registers the "Translate with TransMatrix" selection context menu item safely.
+ * Updates the selection context menu title to match `uiLanguage` (or the browser UI language).
  */
-export function registerContextMenu(): void {
+export function updateContextMenuTitle(uiLanguage?: unknown): void {
+  const locale = setActiveUiLanguage(uiLanguage);
+  if (!chrome.contextMenus?.update) return;
+  try {
+    chrome.contextMenus.update(
+      CONTEXT_MENU_ID,
+      { title: translate(locale, 'contextMenuTranslate') },
+      () => {
+        void chrome.runtime?.lastError;
+      },
+    );
+  } catch {
+    // Ignore errors when the menu has not been created yet or in restricted environments.
+  }
+}
+
+async function refreshContextMenuTitleFromStorage(): Promise<void> {
+  try {
+    const settings = await loadSettings();
+    updateContextMenuTitle(settings.uiLanguage);
+  } catch {
+    // Keep the browser-locale fallback title if storage read fails.
+  }
+}
+
+/**
+ * Registers the localized "Translate with TransMatrix" selection context menu item safely.
+ */
+export function registerContextMenu(uiLanguage?: unknown): void {
+  const locale = uiLanguage !== undefined ? resolveLocale(uiLanguage) : resolveLocale('auto');
   if (!chrome.contextMenus?.create) return;
   try {
     chrome.contextMenus.create(
       {
         id: CONTEXT_MENU_ID,
-        title: CONTEXT_MENU_TITLE,
+        title: translate(locale, 'contextMenuTranslate'),
         contexts: ['selection'],
       },
       () => {
@@ -326,7 +355,12 @@ export async function handleInstalled(
   registerContextMenu();
 
   try {
-    await initializeSettingsOnInstall(details.reason);
+    const settings = await initializeSettingsOnInstall(details.reason);
+    const resolved = resolveLocale(settings.uiLanguage);
+    setActiveUiLanguage(settings.uiLanguage);
+    if (resolved !== resolveLocale('auto')) {
+      updateContextMenuTitle(settings.uiLanguage);
+    }
   } catch {
     // Ignore storage failures during install hook so context menu remains active.
   }
@@ -1009,7 +1043,16 @@ export function setupBackground(): void {
 
   chrome.runtime.onStartup?.addListener(() => {
     registerContextMenu();
+    void refreshContextMenuTitleFromStorage();
   });
+
+  if (typeof chrome.storage?.onChanged?.addListener === 'function') {
+    subscribeSettings((updated) => {
+      updateContextMenuTitle(updated.uiLanguage);
+    });
+  }
+
+  void refreshContextMenuTitleFromStorage();
 
   chrome.contextMenus.onClicked.addListener(handleContextMenuClick);
   chrome.runtime.onMessage.addListener(handleRuntimeMessage);

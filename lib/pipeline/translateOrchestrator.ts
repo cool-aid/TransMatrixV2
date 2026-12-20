@@ -8,8 +8,8 @@ import {
 import {
   LOCAL_MAX_CONCURRENT_TRANSLATIONS,
   MAX_SELECTION_LENGTH,
-  SUPPORTED_LANGUAGES,
 } from '@/lib/constants';
+import { getLanguageDisplayName, resolveLocale, translate } from '@/lib/i18n';
 import { EngineRegistry, getBuiltInAiBrand, isUserActivationError } from '@/lib/engines';
 import type {
   RuntimeMessage,
@@ -134,10 +134,6 @@ function filterTargetLanguages(
   return languages.filter((lang) => lang !== sourceLanguage);
 }
 
-function getLanguageDisplayName(code: LanguageCode): string {
-  return SUPPORTED_LANGUAGES.find((lang) => lang.code === code)?.name ?? code;
-}
-
 async function readBackgroundSessionCache(key: string): Promise<SessionCacheEntry | null> {
   try {
     if (typeof chrome === 'undefined' || typeof chrome.runtime?.sendMessage !== 'function') {
@@ -244,11 +240,12 @@ export class TranslationOrchestrator {
       configuredTargetLanguages,
       explicitSourceLanguage,
     );
+    const locale = resolveLocale(settings.uiLanguage);
     const notices: string[] = [];
 
     if (truncated.wasTruncated) {
       notices.push(
-        `Selection exceeded ${MAX_SELECTION_LENGTH} characters (${truncated.originalLength} chars) and was truncated.`,
+        translate(locale, 'noticeTruncated', MAX_SELECTION_LENGTH, truncated.originalLength),
       );
     }
 
@@ -378,7 +375,7 @@ export class TranslationOrchestrator {
       }));
       if (effectiveCachedTargets.length === 0 && resolvedSource) {
         state.notices.push(
-          `Original text is already in ${getLanguageDisplayName(resolvedSource)}.`,
+          translate(locale, 'noticeAlreadyIn', getLanguageDisplayName(resolvedSource, locale)),
         );
       }
 
@@ -401,8 +398,7 @@ export class TranslationOrchestrator {
         }
 
         if (!detectorAvailable) {
-          const message =
-            'Automatic language detection is unavailable on this browser. Select an explicit source language in TransMatrix settings.';
+          const message = translate(locale, 'noticeDetectionUnavailable');
           state.notices.push(message);
           state.alignmentStatus = 'unavailable';
           for (const row of state.rows) {
@@ -429,8 +425,7 @@ export class TranslationOrchestrator {
         state.downloadProgress = undefined;
 
         if (!detected?.language) {
-          const message =
-            'Could not detect source language automatically. Select an explicit source language in TransMatrix settings.';
+          const message = translate(locale, 'noticeDetectionFailed');
           state.notices.push(message);
           state.alignmentStatus = 'unavailable';
           for (const row of state.rows) {
@@ -451,7 +446,7 @@ export class TranslationOrchestrator {
         }
         const requiresActivation = isUserActivationError(err);
         const message = requiresActivation
-          ? 'Language detector download requires a click. Click "Download & retry" to continue.'
+          ? translate(locale, 'noticeDetectorActivation', translate(locale, 'downloadRetry'))
           : getErrorMessage(err);
         state.downloadProgress = undefined;
         if (requiresActivation) {
@@ -476,7 +471,7 @@ export class TranslationOrchestrator {
       state.alignmentStatus = 'unavailable';
       state.alignment = null;
       state.notices.push(
-        `Original text is already in ${getLanguageDisplayName(sourceLanguage)}.`,
+        translate(locale, 'noticeAlreadyIn', getLanguageDisplayName(sourceLanguage, locale)),
       );
       writeBackgroundSessionCache(cacheKey, {
         detectedSourceLanguage: sourceLanguage,
@@ -557,14 +552,19 @@ export class TranslationOrchestrator {
             if (row) {
               row.status = 'error';
               row.error = requiresActivation
-                ? 'Model download requires a click. Click "Download & retry" to continue.'
+                ? translate(locale, 'rowModelActivation', translate(locale, 'downloadRetry'))
                 : getErrorMessage(err);
               row.downloadProgress = undefined;
             }
             if (requiresActivation && !state.needsUserActivation) {
               state.needsUserActivation = true;
               state.notices.push(
-                `${getBuiltInAiBrand().browserName} AI model download requires a user click. Click "Download & retry" to start the download.`,
+                translate(
+                  locale,
+                  'noticeModelActivation',
+                  getBuiltInAiBrand().browserName,
+                  translate(locale, 'downloadRetry'),
+                ),
               );
             }
             emit(state);
@@ -802,11 +802,12 @@ export class TranslationOrchestrator {
       return;
     }
 
+    const locale = resolveLocale(settings.uiLanguage);
     const reasoner = resolution.reasoner;
     if (!reasoner) {
       state.sourceGrammar = {
         status: 'error',
-        error: 'Grammar explanation is unavailable without a reasoning model.',
+        error: translate(locale, 'grammarUnavailable'),
       };
       emit();
       return;
@@ -851,7 +852,7 @@ export class TranslationOrchestrator {
       } else {
         state.sourceGrammar = {
           status: 'error',
-          error: 'Failed to generate grammar explanation.',
+          error: translate(locale, 'grammarGenerateFailed'),
         };
       }
       emit();

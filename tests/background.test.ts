@@ -10,6 +10,7 @@ import {
   resetStandaloneTranslatorState,
   resetTtsBackgroundState,
   setupBackground,
+  updateContextMenuTitle,
 } from '@/entrypoints/background';
 import { CONTEXT_MENU_ID, DEFAULT_SETTINGS } from '@/lib/constants';
 import { LOCAL_STREAM_PORT, TTS_PORT } from '@/lib/messaging/protocol';
@@ -50,6 +51,7 @@ function createChromeMock(initialSyncStorage: Record<string, unknown> = {}) {
     },
     contextMenus: {
       create: vi.fn((_props: unknown, cb?: () => void) => cb?.()),
+      update: vi.fn((_id: unknown, _props: unknown, cb?: () => void) => cb?.()),
       onClicked: {
         addListener: vi.fn((fn) => clickedListeners.push(fn)),
       },
@@ -842,5 +844,17 @@ describe('background service worker', () => {
 
     expect(pickChineseChromeTtsVoice([eddy, grandpa, tingting])).toBe(tingting);
     expect(pickChineseChromeTtsVoice([kangkang, googleZh])).toBe(googleZh);
+  });
+
+  it('updates the context menu title when uiLanguage changes', () => {
+    const { chromeMock } = createChromeMock({ uiLanguage: 'de' });
+
+    updateContextMenuTitle('de');
+
+    expect(chromeMock.contextMenus.update).toHaveBeenCalledWith(
+      CONTEXT_MENU_ID,
+      { title: 'Mit TransMatrix übersetzen' },
+      expect.any(Function),
+    );
   });
 });

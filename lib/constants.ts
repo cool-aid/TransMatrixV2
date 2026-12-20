@@ -47,6 +47,7 @@ export const V1_STORAGE_KEYS = {
 export const CONTEXT_MENU_ID = 'transmatrix-translate-selection';
 
 export const DEFAULT_SETTINGS: Settings = {
+  uiLanguage: 'auto',
   sourceLanguage: 'auto',
   targetLanguages: ['zh', 'ja', 'ko'],
   engineMode: 'chrome',

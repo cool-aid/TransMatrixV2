@@ -1,3 +1,4 @@
+import type { UiLanguage } from './i18n';
 import type { SupertonicVoiceId } from './tts/languages';
 
 /**
@@ -25,6 +26,7 @@ export interface LanguageInfo {
 export type EngineMode = 'chrome' | 'local';
 
 export interface Settings {
+  uiLanguage: UiLanguage;
   sourceLanguage: SourceLanguage;
   targetLanguages: LanguageCode[];
   engineMode: EngineMode;
