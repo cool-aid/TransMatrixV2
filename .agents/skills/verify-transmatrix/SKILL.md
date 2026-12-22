@@ -7,7 +7,7 @@ description: "Verify the TransMatrix Chrome MV3 extension end to end in an isola
 
 TransMatrix is a Chrome Manifest V3 extension built with WXT and Preact (`.output/chrome-mv3/`). Its primary user surfaces are:
 
-1. **Extension Popup** (`chrome-extension://<id>/popup.html`) — 3-tab settings UI (`Translation`, `Engine`, `Audio`) persisted to `chrome.storage.sync`.
+1. **Extension Popup** (`chrome-extension://<id>/popup.html`) — 3-tab settings UI (`Translation`, `Engine`, `Audio`) persisted to `chrome.storage.local`.
 2. **Content Script Overlay** (`<transmatrix-ui>` Shadow DOM on any webpage) — floating trigger on text selection, draggable viewport-clamped translation window, cross-language phrase matching, Japanese furigana (`<ruby>`), copy button, read-aloud button, and on-demand grammar explanations.
 3. **Background Service Worker** (`background.js`) — context menu (`Translate with TransMatrix`), local OpenAI-compatible HTTP streaming proxy, `chrome.storage.session` L2 cache, and offscreen Supertonic TTS coordination.
 
@@ -84,7 +84,7 @@ Exits `0` only when every check passes. Do not drive an instance that fails `doc
 - **Inspect state & side effects:**
   - `$CTRL snapshot --target popup|fixture --out <file> --run-id "$RUN_ID"`
   - `$CTRL screenshot --target popup|fixture --out <file> --run-id "$RUN_ID"`
-  - `$CTRL storage --run-id "$RUN_ID"` (reads `chrome.storage.sync`, `local`, and `session`)
+  - `$CTRL storage --run-id "$RUN_ID"` (reads `chrome.storage.sync`, `local`, and `session`; TransMatrix settings live in `local`)
   - `$CTRL stub-log --run-id "$RUN_ID"` (reads recorded `/v1/*` requests to prove network calls or L2 cache hits)
 
 See [`features/`](./features/README.md) for complete step-by-step recipes per feature.

@@ -3,10 +3,26 @@ import {
   createAbortError,
   createDownloadMonitor,
   getBuiltInAiBrand,
+  isAbortError,
   isUsableAvailability,
+  isUserActivationError,
   throwIfAborted,
 } from './shared';
 import { getChromeTranslatorApi, type ChromeTranslatorInstance } from './types';
+
+function isUnknownTranslatorError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return typeof error === 'string' && /other generic failures occurred/i.test(error);
+  }
+  const errorLike = error as { name?: unknown; message?: unknown };
+  if (errorLike.name === 'UnknownError') {
+    return true;
+  }
+  return (
+    typeof errorLike.message === 'string' &&
+    /other generic failures occurred/i.test(errorLike.message)
+  );
+}
 
 function raceWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) {
@@ -162,11 +178,23 @@ export class ChromeTranslator implements Translator {
                 },
               );
 
-        const instance = await api.create({
+        const createOptions = {
           sourceLanguage,
           targetLanguage,
           ...(monitor ? { monitor } : {}),
-        });
+        };
+
+        let instance: ChromeTranslatorInstance;
+        try {
+          instance = await api.create(createOptions);
+        } catch (error) {
+          if (this.generation !== expectedGeneration || !isUnknownTranslatorError(error)) {
+            throw error;
+          }
+          // Retry once on transient UnknownError ("Other generic failures occurred.")
+          // when the browser's background translation worker restarts mid-creation.
+          instance = await api.create(createOptions);
+        }
 
         if (this.generation !== expectedGeneration) {
           instance.destroy?.();
@@ -197,22 +225,23 @@ export class ChromeTranslator implements Translator {
     }
   }
 
-  async translate(request: TranslateRequest): Promise<string> {
-    throwIfAborted(request.signal);
-
-    if (request.sourceLanguage === request.targetLanguage) {
-      return request.text;
+  private evictTranslator(key: string, instance: ChromeTranslatorInstance): void {
+    if (this.resolvedCache.get(key) === instance) {
+      this.resolvedCache.delete(key);
     }
+    try {
+      instance.destroy?.();
+    } catch {
+      // Ignore cleanup errors on dead or already-destroyed translator handles.
+    }
+  }
 
-    const translator = await this.getOrCreateTranslator(
-      request.sourceLanguage,
-      request.targetLanguage,
-      request.signal,
-      request.onProgress,
-    );
-    throwIfAborted(request.signal);
-
-    if (typeof translator.translateStreaming === 'function') {
+  private async executeTranslation(
+    translator: ChromeTranslatorInstance,
+    request: TranslateRequest,
+    allowStreaming: boolean,
+  ): Promise<string> {
+    if (allowStreaming && typeof translator.translateStreaming === 'function') {
       const stream = translator.translateStreaming(
         request.text,
         request.signal ? { signal: request.signal } : undefined,
@@ -257,6 +286,69 @@ export class ChromeTranslator implements Translator {
       request.onChunk?.(translated, translated);
     }
     return translated;
+  }
+
+  async translate(request: TranslateRequest): Promise<string> {
+    throwIfAborted(request.signal);
+
+    if (request.sourceLanguage === request.targetLanguage) {
+      return request.text;
+    }
+
+    const key = this.getPairKey(request.sourceLanguage, request.targetLanguage);
+    const fromCache = this.resolvedCache.has(key);
+    const translator = await this.getOrCreateTranslator(
+      request.sourceLanguage,
+      request.targetLanguage,
+      request.signal,
+      request.onProgress,
+    );
+    throwIfAborted(request.signal);
+
+    const usedStreaming = typeof translator.translateStreaming === 'function';
+    try {
+      return await this.executeTranslation(translator, request, true);
+    } catch (error) {
+      if (isAbortError(error) || isUserActivationError(error) || request.signal?.aborted) {
+        throw error;
+      }
+
+      // Evict poisoned instance so subsequent requests don't reuse a dead IPC handle.
+      this.evictTranslator(key, translator);
+
+      const canFallbackToNonStreaming =
+        !fromCache && usedStreaming && typeof translator.translate === 'function';
+      const shouldRetry =
+        fromCache || canFallbackToNonStreaming || isUnknownTranslatorError(error);
+      if (!shouldRetry) {
+        throw error;
+      }
+
+      const freshTranslator = await this.getOrCreateTranslator(
+        request.sourceLanguage,
+        request.targetLanguage,
+        request.signal,
+        request.onProgress,
+      );
+      throwIfAborted(request.signal);
+
+      try {
+        return await this.executeTranslation(
+          freshTranslator,
+          request,
+          !canFallbackToNonStreaming,
+        );
+      } catch (retryError) {
+        if (
+          !isAbortError(retryError) &&
+          !isUserActivationError(retryError) &&
+          !request.signal?.aborted
+        ) {
+          this.evictTranslator(key, freshTranslator);
+        }
+        throw retryError;
+      }
+    }
   }
 
   dispose(): void {

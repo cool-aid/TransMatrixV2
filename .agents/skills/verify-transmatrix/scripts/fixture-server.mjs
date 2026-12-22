@@ -136,12 +136,18 @@ function buildMatchPhraseJson(body) {
   const keys = Object.keys(schemaProps);
   const userMsg = (body.messages ?? []).find((m) => m.role === 'user')?.content ?? '';
 
-  // Extract row texts from prompt lines like: `- zh: 敏捷的棕色狐狸跳过了懒狗。` or `"zh": "..."`
+  // Extract row texts from production prompt lines like: `zh [Chinese (zh)]: "敏捷的棕色狐狸跳过了懒狗。"`
+  // (see lib/alignment/prompts.ts buildMatchPhraseMessages). Text is JSON.stringify'd.
   const matches = {};
   for (const key of keys) {
-    const lineMatch = userMsg.match(new RegExp(`["']?${key}["']?\\s*[:\\-]\\s*(.+)`));
+    const lineMatch = userMsg.match(new RegExp(`^${key}\\s*(?:\\[[^\\n]*?\\])?\\s*:\\s*(.+)$`, 'm'));
     if (lineMatch) {
-      const raw = lineMatch[1].trim().replace(/^["']|["'],?$/g, '');
+      let raw = lineMatch[1].trim();
+      try {
+        raw = JSON.parse(raw);
+      } catch {
+        raw = raw.replace(/^["']|["'],?$/g, '');
+      }
       // Pick the first 2-4 characters or first word as a guaranteed verbatim substring.
       const firstToken = raw.split(/\s+/)[0] || raw;
       matches[key] = firstToken.length > 6 ? firstToken.slice(0, 4) : firstToken;

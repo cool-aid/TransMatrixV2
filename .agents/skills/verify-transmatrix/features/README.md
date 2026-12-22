@@ -37,7 +37,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Popup settings](./popup-settings.md) covers tab navigation, source/target language limits, grammar toggle, audio controls, and `chrome.storage.sync` persistence.
+- [Popup settings](./popup-settings.md) covers tab navigation, source/target language limits, interface language, grammar toggle, audio controls, and `chrome.storage.local` persistence.
 - [Local mode connection](./local-mode-connection.md) covers switching to Local Mode, localhost URL validation, model discovery, and `Test connection` diagnostics.
 - [Select and translate](./select-and-translate.md) covers selecting webpage text, clicking the Shadow DOM floating trigger, parallel multi-language streaming, copying a row, L2 session caching, and dismissal.
 - [Grammar and phrase matching](./grammar-and-phrase-match.md) covers on-demand grammar explanations, collapsing/expanding the breakdown, and selection-triggered cross-language phrase highlighting.

@@ -646,6 +646,8 @@ async function cmdSnapshot() {
 
       const shadowHost = document.querySelector('transmatrix-ui');
       lines.push('TRANSMATRIX_SHADOW_MOUNTED: ' + Boolean(shadowHost && shadowHost.shadowRoot));
+      const highlighted = queryAllDeep('.tm-aligned-phrase[data-highlighted="true"]');
+      lines.push('HIGHLIGHTED_PHRASES: ' + JSON.stringify(highlighted.map((el) => el.textContent.replace(/\\\\s+/g, ' ').trim())));
 
       const interactive = queryAllDeep('h1, h2, [role="tab"], [role="radio"], [role="switch"], [role="status"], [role="alert"], [role="dialog"], button, select, input, textarea, section[aria-label]');
       for (const el of interactive) {

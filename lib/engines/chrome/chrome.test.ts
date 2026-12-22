@@ -371,6 +371,146 @@ describe('ChromeTranslator', () => {
 
     await expect(secondPromise).resolves.toBe('ZH:Second');
   });
+
+  it('evicts poisoned cached translator and retries once on UnknownError', async () => {
+    const firstDestroy = vi.fn();
+    const secondDestroy = vi.fn();
+    let firstCallCount = 0;
+
+    const createMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        translate: vi.fn(async () => {
+          firstCallCount += 1;
+          if (firstCallCount === 1) {
+            return '안녕';
+          }
+          throw new DOMException('Other generic failures occurred.', 'UnknownError');
+        }),
+        destroy: firstDestroy,
+      })
+      .mockResolvedValueOnce({
+        translate: vi.fn(async (text: string) => `KO:${text}`),
+        destroy: secondDestroy,
+      });
+
+    setChromeGlobals({
+      Translator: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: createMock,
+      },
+    });
+
+    const translator = new ChromeTranslator();
+    await expect(
+      translator.translate({
+        text: 'Hi',
+        sourceLanguage: 'en',
+        targetLanguage: 'ko',
+      }),
+    ).resolves.toBe('안녕');
+
+    // Second call hits the cached instance which throws UnknownError; it should evict, recreate, and succeed.
+    await expect(
+      translator.translate({
+        text: 'Hello',
+        sourceLanguage: 'en',
+        targetLanguage: 'ko',
+      }),
+    ).resolves.toBe('KO:Hello');
+
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(firstDestroy).toHaveBeenCalledTimes(1);
+    expect(secondDestroy).not.toHaveBeenCalled();
+  });
+
+  it('falls back from translateStreaming() to translate() on fresh UnknownError', async () => {
+    const firstDestroy = vi.fn();
+    const secondTranslate = vi.fn(async () => 'こんにちは');
+    const secondStreaming = vi.fn();
+
+    const createMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        translate: vi.fn(),
+        translateStreaming: vi.fn(async function* () {
+          throw new DOMException('Other generic failures occurred.', 'UnknownError');
+        }),
+        destroy: firstDestroy,
+      })
+      .mockResolvedValueOnce({
+        translate: secondTranslate,
+        translateStreaming: secondStreaming,
+      });
+
+    setChromeGlobals({
+      Translator: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: createMock,
+      },
+    });
+
+    const translator = new ChromeTranslator();
+    const chunks: string[] = [];
+    const result = await translator.translate({
+      text: 'Hello',
+      sourceLanguage: 'en',
+      targetLanguage: 'ja',
+      onChunk: (acc) => chunks.push(acc),
+    });
+
+    expect(result).toBe('こんにちは');
+    expect(chunks).toEqual(['こんにちは']);
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(firstDestroy).toHaveBeenCalledTimes(1);
+    expect(secondStreaming).not.toHaveBeenCalled();
+    expect(secondTranslate).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries Translator.create() once on transient UnknownError but not on NotAllowedError', async () => {
+    const createMock = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('Other generic failures occurred.', 'UnknownError'))
+      .mockResolvedValueOnce({
+        translate: vi.fn(async () => '你好'),
+      });
+
+    setChromeGlobals({
+      Translator: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: createMock,
+      },
+    });
+
+    const translator = new ChromeTranslator();
+    await expect(
+      translator.translate({
+        text: 'Hello',
+        sourceLanguage: 'en',
+        targetLanguage: 'zh',
+      }),
+    ).resolves.toBe('你好');
+    expect(createMock).toHaveBeenCalledTimes(2);
+
+    const notAllowedCreate = vi
+      .fn()
+      .mockRejectedValue(new DOMException('Requires a user gesture', 'NotAllowedError'));
+    setChromeGlobals({
+      Translator: {
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        create: notAllowedCreate,
+      },
+    });
+
+    await expect(
+      translator.translate({
+        text: 'Hello',
+        sourceLanguage: 'en',
+        targetLanguage: 'ko',
+      }),
+    ).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(notAllowedCreate).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ChromeReasoner', () => {

@@ -7,7 +7,7 @@ Select and translate lets a user highlight text on any webpage, click the Shadow
 - `translate-trigger` shows the `Translate with TransMatrix` floating button when webpage text is selected.
 - `translate-parallel` streams translations for all configured target languages inside the `TransMatrix translation` dialog.
 - `translate-copy` copies a row's translation and toggles the button label from `Copy` to `Copied`.
-- `translate-cache` serves repeat selections from the `chrome.storage.session` L2 cache without issuing new `/v1/chat/completions` requests.
+- `translate-cache` serves repeat selections from the in-page L1 cache and, after a page reload, from the `chrome.storage.session` L2 cache without issuing new `/v1/chat/completions` requests.
 - `translate-dismiss` closes the window on `Esc`, clicking `×`, or clicking outside the window.
 
 ## How to get to it (user POV)
@@ -24,11 +24,11 @@ Preconditions:
 
 - **Open fixture page.** Load the test page and confirm Shadow DOM mount. Run `$CTRL open fixture --run-id "$RUN_ID"`. Output reports `ok: true` and `<transmatrix-ui>` is attached.
 - **Select webpage text.** Highlight the English sample paragraph. Run `$CTRL select-text --selector "#sample-en" --run-id "$RUN_ID"` and `$CTRL snapshot --target fixture --run-id "$RUN_ID" --out "$EVIDENCE/select-and-translate/trigger.snapshot.txt"`. `[shadow] button "Translate with TransMatrix"` appears.
-- **Trigger translation.** Click the floating trigger. Run `$CTRL click --target fixture --role button --name "Translate with TransMatrix" --run-id "$RUN_ID"` and `$CTRL wait-for --target fixture --text "敏捷的棕色狐狸" --run-id "$RUN_ID"`. The `TransMatrix translation` dialog opens with `Original text`, `Chinese translation`, `Japanese translation`, and `Korean translation` rows populated.
+- **Trigger translation.** Click the floating trigger. Run `$CTRL click --target fixture --role button --name "Translate with TransMatrix" --run-id "$RUN_ID"` and `$CTRL wait-for --target fixture --text "敏捷的棕色狐狸" --run-id "$RUN_ID"`. The `TransMatrix translation` dialog opens with `Original text`, and one translation row per configured target language (for example `Chinese translation`, `Japanese translation`, `Korean translation`) populated.
 - **Capture translation proof.** Save snapshot, screenshot, and initial stub log count. Run `$CTRL snapshot --target fixture --run-id "$RUN_ID" --out "$EVIDENCE/select-and-translate/window.snapshot.txt"`, `$CTRL screenshot --target fixture --run-id "$RUN_ID" --out "$EVIDENCE/select-and-translate/window.png"`, and `$CTRL stub-log --run-id "$RUN_ID"`. `stub-log` shows `POST /v1/chat/completions` calls for the target languages.
 - **Copy a translation row.** Click `Copy Chinese translation`. Run `$CTRL click --target fixture --role button --name "Copy Chinese translation" --run-id "$RUN_ID"` and `$CTRL wait-for --target fixture --text "Copied" --run-id "$RUN_ID"`. The button text changes to `Copied`.
 - **Dismiss with Escape.** Press `Escape`. Run `$CTRL press --target fixture --key Escape --run-id "$RUN_ID"`. The `TransMatrix translation` dialog is no longer present in `$CTRL snapshot --target fixture --run-id "$RUN_ID"`.
-- **Verify session cache hit.** Re-select `#sample-en` and click `Translate with TransMatrix` again. Run `$CTRL select-text --selector "#sample-en" --run-id "$RUN_ID"`, `$CTRL click --target fixture --role button --name "Translate with TransMatrix" --run-id "$RUN_ID"`, `$CTRL wait-for --target fixture --text "敏捷的棕色狐狸" --run-id "$RUN_ID"`, and `$CTRL stub-log --run-id "$RUN_ID"`. The translation appears immediately and `stub-log` has **no** new `POST /v1/chat/completions` entries compared to the first translation.
+- **Verify session cache hit.** Reload the page first (this clears the in-page L1 cache so the background `chrome.storage.session` L2 cache is what answers), then re-select `#sample-en` and click `Translate with TransMatrix` again. Run `$CTRL open fixture --run-id "$RUN_ID"`, `$CTRL select-text --selector "#sample-en" --run-id "$RUN_ID"`, `$CTRL click --target fixture --role button --name "Translate with TransMatrix" --run-id "$RUN_ID"`, `$CTRL wait-for --target fixture --text "敏捷的棕色狐狸" --run-id "$RUN_ID"`, and `$CTRL stub-log --run-id "$RUN_ID"`. The translation appears immediately and `stub-log` has **no** new `POST /v1/chat/completions` entries compared to the first translation.
 - **Dismiss via outside click.** Click outside the dialog. Run `$CTRL click --target fixture --selector "#outside-area" --run-id "$RUN_ID"`. The dialog closes cleanly.
 
 ## Gotchas
