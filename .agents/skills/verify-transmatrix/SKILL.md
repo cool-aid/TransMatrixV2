@@ -68,7 +68,7 @@ Exits `0` only when every check passes. Do not drive an instance that fails `doc
   - Source language: `$CTRL select --target popup --label "Source language" --value "en"`
   - Target language tiles (1–3): `$CTRL click --target popup --role button --name "Japanese"`
   - Grammar toggle: `$CTRL click --target popup --role switch --name "Grammar explanations"`
-  - Engine mode: `$CTRL click --target popup --role radio --name "Local Mode (LM Studio)"`
+  - Engine mode: `$CTRL click --target popup --role radio --name "Local Mode"`
   - Local server URL: `$CTRL fill --target popup --label "Local Server URL" --value "<stubApiUrl>"`
   - Connection test: `$CTRL click --target popup --role button --name "Test connection"`
   - Audio controls: `Voice` (`--label "Voice"`), `Reading speed` (`--label "Reading speed"`), `Install Supertonic 3 model` (`--role button`).

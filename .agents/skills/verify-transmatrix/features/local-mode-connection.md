@@ -4,14 +4,14 @@ Local mode connection lets a user switch TransMatrix from Chrome Built-in AI to 
 
 ## Sub-features
 
-- `local-mode-select` switches the translation engine radio to `Local Mode (LM Studio)`.
+- `local-mode-select` switches the translation engine radio to `Local Mode`.
 - `local-url-reject` rejects remote/non-localhost URLs with an inline error and refuses to save them.
 - `local-url-save` accepts `http://127.0.0.1:<port>/v1` or `http://localhost:<port>/v1` and auto-populates loaded models.
 - `local-test-conn` runs `Test connection` through `background.ts` and reports the loaded model ready.
 
 ## How to get to it (user POV)
 
-- Open the TransMatrix toolbar popup, choose the `Engine` tab, and select `Local Mode (LM Studio)`.
+- Open the TransMatrix toolbar popup, choose the `Engine` tab, and select `Local Mode`.
 
 ## Driving it with control-transmatrix
 
@@ -21,7 +21,7 @@ Preconditions:
 - Save `STUB_URL` from the `launch` or `doctor` JSON output.
 
 - **Open Engine tab.** Navigate to the popup and click `Engine`. Run `$CTRL open popup --run-id "$RUN_ID"` and `$CTRL click --target popup --role tab --name "Engine" --run-id "$RUN_ID"`. The `Translation engine` radiogroup appears with `Chrome Built-in` checked.
-- **Switch to Local Mode.** Select the Local Mode radio. Run `$CTRL click --target popup --role radio --name "Local Mode (LM Studio)" --run-id "$RUN_ID"`. The `Local mode configuration` panel expands with `Local Server URL`, `Loaded Model`, `Refresh`, and `Test connection`.
+- **Switch to Local Mode.** Select the Local Mode radio. Run `$CTRL click --target popup --role radio --name "Local Mode" --run-id "$RUN_ID"`. The `Local mode configuration` panel expands with `Local Server URL`, `Loaded Model`, `Refresh`, and `Test connection`.
 - **Reject non-localhost URL.** Enter an external URL. Run `$CTRL fill --target popup --label "Local Server URL" --value "https://api.example.com/v1" --run-id "$RUN_ID"`. An alert appears reading `Server address must use localhost or 127.0.0.1`, and `Refresh` becomes disabled.
 - **Configure local server URL and model.** Enter `$STUB_URL` and choose the stub model in `Loaded Model`. Run `$CTRL fill --target popup --label "Local Server URL" --value "$STUB_URL" --run-id "$RUN_ID"`, `$CTRL wait-for --target popup --text "qwen3.5-4b-verify" --run-id "$RUN_ID"`, and `$CTRL select --target popup --label "Loaded Model" --value "qwen3.5-4b-verify" --run-id "$RUN_ID"`. The `Loaded Model` combobox value is `"qwen3.5-4b-verify"`.
 - **Test connection.** Click `Test connection`. Run `$CTRL click --target popup --role button --name "Test connection" --run-id "$RUN_ID"` and `$CTRL wait-for --target popup --text "Connected" --run-id "$RUN_ID"`. A status message reads `Connected — qwen3.5-4b-verify is loaded and ready.`.
