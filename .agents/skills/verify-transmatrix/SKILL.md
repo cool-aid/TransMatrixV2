@@ -9,7 +9,7 @@ TransMatrix is a Chrome Manifest V3 extension built with WXT and Preact (`.outpu
 
 1. **Extension Popup** (`chrome-extension://<id>/popup.html`) — 3-tab settings UI (`Translation`, `Engine`, `Audio`) persisted to `chrome.storage.local`.
 2. **Content Script Overlay** (`<transmatrix-ui>` Shadow DOM on any webpage) — floating trigger on text selection, draggable viewport-clamped translation window, cross-language phrase matching, Japanese furigana (`<ruby>`), copy button, read-aloud button, and on-demand grammar explanations.
-3. **Background Service Worker** (`background.js`) — context menu (`Translate with TransMatrix`), local OpenAI-compatible HTTP streaming proxy, `chrome.storage.session` L2 cache, and offscreen Supertonic TTS coordination.
+3. **Background Service Worker** (`background.js`) — context menu (`Translate with TransMatrix`, falling back to standalone `translator.html` on PDFs/restricted pages), local OpenAI-compatible HTTP streaming proxy, `chrome.storage.session` L2 cache, and offscreen Supertonic TTS coordination.
 
 All commands below use the bundled executable helper:
 
@@ -65,10 +65,12 @@ Exits `0` only when every check passes. Do not drive an instance that fails `doc
   - `$CTRL open fixture --run-id "$RUN_ID"`
 - **Popup tabs & controls (`--target popup`):**
   - Tabs: `--role tab --name "Translation" | "Engine" | "Audio"`
+  - Interface language: `$CTRL select --target popup --label "Interface language" --value "ja"`
   - Source language: `$CTRL select --target popup --label "Source language" --value "en"`
   - Target language tiles (1–3): `$CTRL click --target popup --role button --name "Japanese"`
-  - Grammar toggle: `$CTRL click --target popup --role switch --name "Grammar explanations"`
+  - Grammar toggle: `$CTRL click --target popup --selector "label.switch"` (the underlying `role="switch"` input has `opacity: 0`, so `--role switch` fails visibility checks); once enabled, select `$CTRL select --target popup --label "Explanation language" --value "en"`
   - Engine mode: `$CTRL click --target popup --role radio --name "Local Mode"`
+  - Local server setup popover: `$CTRL click --target popup --role button --name "Local server setup instructions"`
   - Local server URL: `$CTRL fill --target popup --label "Local Server URL" --value "<stubApiUrl>"`
   - Connection test: `$CTRL click --target popup --role button --name "Test connection"`
   - Audio controls: `Voice` (`--label "Voice"`), `Reading speed` (`--label "Reading speed"`), `Install Supertonic 3 model` (`--role button`).
