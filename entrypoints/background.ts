@@ -660,6 +660,31 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
 
   const controllers = new Map<string, AbortController>();
   let disconnected = false;
+  let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+
+  // Periodic Chrome API heartbeat prevents MV3 service worker 30s idle termination
+  // during long local model prefill or thinking phases (e.g. grammar explanations).
+  const ensureKeepalive = (): void => {
+    if (keepaliveTimer !== null || controllers.size === 0 || disconnected) return;
+    keepaliveTimer = setInterval(() => {
+      if (controllers.size === 0 || disconnected) {
+        stopKeepalive();
+        return;
+      }
+      try {
+        chrome.runtime?.getPlatformInfo?.(() => undefined);
+      } catch {
+        // Ignore outside Chrome runtime.
+      }
+    }, 20_000);
+  };
+
+  const stopKeepalive = (): void => {
+    if (keepaliveTimer !== null) {
+      clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
+  };
 
   const safePost = (msg: LocalStreamServerMessage): void => {
     if (disconnected) return;
@@ -680,6 +705,9 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
         controller.abort();
         controllers.delete(msg.requestId);
       }
+      if (controllers.size === 0) {
+        stopKeepalive();
+      }
       return;
     }
 
@@ -694,6 +722,7 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
 
       const controller = new AbortController();
       controllers.set(requestId, controller);
+      ensureKeepalive();
 
       void (async () => {
         try {
@@ -721,6 +750,9 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
           if (controllers.get(requestId) === controller) {
             controllers.delete(requestId);
           }
+          if (controllers.size === 0) {
+            stopKeepalive();
+          }
         }
       })();
     }
@@ -728,6 +760,7 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
 
   const onDisconnect = (): void => {
     disconnected = true;
+    stopKeepalive();
     for (const controller of controllers.values()) {
       controller.abort();
     }

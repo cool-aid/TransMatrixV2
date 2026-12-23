@@ -7,6 +7,7 @@ export {
 } from './thinkingParser';
 export {
   listLocalModels,
+  resetLocalModelLoadState,
   selectDefaultModel,
   streamLocalChatCompletion,
   testLocalConnection,

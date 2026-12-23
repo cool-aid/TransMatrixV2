@@ -513,6 +513,49 @@ describe('background service worker', () => {
     expect(abortMsgSignal?.aborted).toBe(true);
   });
 
+  it('keeps the MV3 service worker alive with periodic getPlatformInfo pings while a local stream is active', async () => {
+    vi.useFakeTimers();
+    try {
+      const { chromeMock } = createChromeMock();
+      const getPlatformInfo = vi.fn((cb?: () => void) => cb?.());
+      Object.assign(chromeMock.runtime, { getPlatformInfo });
+
+      fetchMock.mockImplementationOnce(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('Aborted', 'AbortError'));
+            });
+          }),
+      );
+
+      const port = createPortMock(LOCAL_STREAM_PORT);
+      handleStreamPort(port);
+
+      port.emitMessage({
+        type: 'start',
+        payload: {
+          requestId: 'keepalive-1',
+          serverUrl: 'http://localhost:1234/v1',
+          model: 'index-translate-9b',
+          messages: [{ role: 'user', content: 'Explain grammar' }],
+        },
+      });
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(getPlatformInfo).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(getPlatformInfo).toHaveBeenCalledTimes(2);
+
+      port.emitDisconnect();
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(getPlatformInfo).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('wires all background listeners via setupBackground', () => {
     const { chromeMock } = createChromeMock();
     setupBackground();

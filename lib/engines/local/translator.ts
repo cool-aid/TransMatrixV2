@@ -104,6 +104,7 @@ export class LocalTranslator implements Translator {
           requestId: createRequestId(),
           serverUrl: this.serverUrl,
           model: this.modelName,
+          disableThinking: true,
           messages: [
             {
               role: 'system' as const,

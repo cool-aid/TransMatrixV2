@@ -6,6 +6,7 @@ import {
   listLocalModels,
   listModelsViaBackground,
   LocalTranslator,
+  resetLocalModelLoadState,
   selectDefaultModel,
   streamChatCompletionViaBackground,
   streamLocalChatCompletion,
@@ -148,6 +149,7 @@ describe('httpClient', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
+    resetLocalModelLoadState();
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
   });
@@ -326,6 +328,326 @@ describe('httpClient', () => {
     expect(onError).toHaveBeenCalledWith('Request aborted');
     expect(onDone).not.toHaveBeenCalled();
   });
+
+  it('sends thinking-disable flags when disableThinking is true and retries without them on HTTP 400', async () => {
+    const sseBody = createSseStream([
+      'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n',
+      'data: [DONE]\n\n',
+    ]);
+    fetchMock
+      .mockResolvedValueOnce(new Response('Unsupported parameter: reasoning_effort', { status: 400 }))
+      .mockResolvedValueOnce(new Response(sseBody, { status: 200 }));
+
+    const onDone = vi.fn();
+    const onError = vi.fn();
+
+    await streamLocalChatCompletion(
+      {
+        requestId: 'stream-no-think',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'index-translate-9b',
+        disableThinking: true,
+        messages: [{ role: 'user', content: '안녕하세요' }],
+      },
+      {
+        onThinking: () => undefined,
+        onDelta: () => undefined,
+        onDone,
+        onError,
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Record<
+      string,
+      unknown
+    >;
+    expect(firstBody.reasoning_effort).toBe('none');
+    expect(firstBody.chat_template_kwargs).toEqual({ enable_thinking: false });
+
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as Record<
+      string,
+      unknown
+    >;
+    expect(secondBody).not.toHaveProperty('reasoning_effort');
+    expect(secondBody).not.toHaveProperty('chat_template_kwargs');
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledWith('Hello');
+  });
+
+  it('omits thinking-disable flags when disableThinking is not set (e.g. grammar explanation)', async () => {
+    const sseBody = createSseStream([
+      'data: {"choices":[{"delta":{"content":"{}"}}]}\n\n',
+      'data: [DONE]\n\n',
+    ]);
+    fetchMock.mockResolvedValueOnce(new Response(sseBody, { status: 200 }));
+
+    const onDone = vi.fn();
+    await streamLocalChatCompletion(
+      {
+        requestId: 'stream-grammar',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'index-translate-9b',
+        messages: [{ role: 'user', content: 'Explain grammar' }],
+      },
+      {
+        onThinking: () => undefined,
+        onDelta: () => undefined,
+        onDone,
+        onError: () => undefined,
+      },
+    );
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Record<string, unknown>;
+    expect(body).not.toHaveProperty('reasoning_effort');
+    expect(body).not.toHaveProperty('chat_template_kwargs');
+    expect(onDone).toHaveBeenCalledWith('{}');
+  });
+
+  it('serializes the initial request per (serverUrl, model) until headers confirm the model is loaded', async () => {
+    let resolveFirstFetch!: (res: Response) => void;
+    let fetchCount = 0;
+
+    fetchMock.mockImplementation(() => {
+      fetchCount += 1;
+      if (fetchCount === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveFirstFetch = resolve;
+        });
+      }
+      return Promise.resolve(
+        new Response(
+          createSseStream([
+            'data: {"choices":[{"delta":{"content":"こんにちは"}}]}\n\n',
+            'data: [DONE]\n\n',
+          ]),
+          { status: 200 },
+        ),
+      );
+    });
+
+    const onDone1 = vi.fn();
+    const onError1 = vi.fn();
+    const onDone2 = vi.fn();
+    const onError2 = vi.fn();
+
+    const p1 = streamLocalChatCompletion(
+      {
+        requestId: 'req-zh',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'unloaded-model',
+        messages: [{ role: 'user', content: 'Hello' }],
+      },
+      { onThinking: () => undefined, onDelta: () => undefined, onDone: onDone1, onError: onError1 },
+    );
+
+    const p2 = streamLocalChatCompletion(
+      {
+        requestId: 'req-ja',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'unloaded-model',
+        messages: [{ role: 'user', content: 'Hello' }],
+      },
+      { onThinking: () => undefined, onDelta: () => undefined, onDone: onDone2, onError: onError2 },
+    );
+
+    // Only the first request should have hit the server while the model is loading.
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(onError2).not.toHaveBeenCalled();
+
+    // Once the first request gets 200 OK headers, the second request proceeds immediately.
+    resolveFirstFetch(
+      new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"你好"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      ),
+    );
+
+    await Promise.all([p1, p2]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onError1).not.toHaveBeenCalled();
+    expect(onError2).not.toHaveBeenCalled();
+    expect(onDone1).toHaveBeenCalledWith('你好');
+    expect(onDone2).toHaveBeenCalledWith('こんにちは');
+  });
+
+  it('aborts a request cleanly while waiting on another request loading the model', async () => {
+    let resolveFirstFetch!: (res: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFirstFetch = resolve;
+        }),
+    );
+
+    const onDone1 = vi.fn();
+    const onError2 = vi.fn();
+    const controller2 = new AbortController();
+
+    const p1 = streamLocalChatCompletion(
+      {
+        requestId: 'req-1',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'slow-load-model',
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      { onThinking: () => undefined, onDelta: () => undefined, onDone: onDone1, onError: vi.fn() },
+    );
+
+    const p2 = streamLocalChatCompletion(
+      {
+        requestId: 'req-2',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'slow-load-model',
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      { onThinking: () => undefined, onDelta: () => undefined, onDone: vi.fn(), onError: onError2 },
+      controller2.signal,
+    );
+
+    await Promise.resolve();
+    controller2.abort();
+    await p2;
+
+    expect(onError2).toHaveBeenCalledWith('Request aborted');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveFirstFetch(
+      new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"Done"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      ),
+    );
+    await p1;
+    expect(onDone1).toHaveBeenCalledWith('Done');
+  });
+
+  it('retries once when a concurrent request hits HTTP 500 while a sibling reloads an evicted model', async () => {
+    // Prime model as ready first.
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"Warm"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      ),
+    );
+    await streamLocalChatCompletion(
+      {
+        requestId: 'warm-1',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'ttl-evicted-model',
+        messages: [{ role: 'user', content: 'Warm' }],
+      },
+      { onThinking: () => undefined, onDelta: () => undefined, onDone: vi.fn(), onError: vi.fn() },
+    );
+
+    // Simulate LM Studio having auto-evicted the model: req A triggers JIT reload (pending),
+    // req B immediately receives HTTP 500 HTML, then succeeds on retry after req A finishes loading.
+    let resolveReload!: (res: Response) => void;
+    let call = 0;
+    fetchMock.mockImplementation(() => {
+      call += 1;
+      if (call === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveReload = resolve;
+        });
+      }
+      if (call === 2) {
+        return Promise.resolve(
+          new Response(
+            '<!DOCTYPE html><html lang="en"><head><title>Error</title></head><body><pre>Internal Server Error</pre></body></html>',
+            { status: 500 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          createSseStream([
+            'data: {"choices":[{"delta":{"content":"Retried OK"}}]}\n\n',
+            'data: [DONE]\n\n',
+          ]),
+          { status: 200 },
+        ),
+      );
+    });
+
+    const onDoneA = vi.fn();
+    const onErrorA = vi.fn();
+    const onDoneB = vi.fn();
+    const onErrorB = vi.fn();
+
+    const pA = streamLocalChatCompletion(
+      {
+        requestId: 'evict-a',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'ttl-evicted-model',
+        messages: [{ role: 'user', content: 'A' }],
+      },
+      { onThinking: () => undefined, onDelta: () => undefined, onDone: onDoneA, onError: onErrorA },
+    );
+    const pB = streamLocalChatCompletion(
+      {
+        requestId: 'evict-b',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'ttl-evicted-model',
+        messages: [{ role: 'user', content: 'B' }],
+      },
+      { onThinking: () => undefined, onDelta: () => undefined, onDone: onDoneB, onError: onErrorB },
+    );
+
+    await vi.waitFor(() => {
+      expect(call).toBe(2);
+    });
+    expect(onErrorB).not.toHaveBeenCalled();
+
+    resolveReload(
+      new Response(
+        createSseStream([
+          'data: {"choices":[{"delta":{"content":"Loaded OK"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      ),
+    );
+
+    await Promise.all([pA, pB]);
+    expect(onErrorA).not.toHaveBeenCalled();
+    expect(onErrorB).not.toHaveBeenCalled();
+    expect(onDoneA).toHaveBeenCalledWith('Loaded OK');
+    expect(onDoneB).toHaveBeenCalledWith('Retried OK');
+  });
+
+  it('extracts concise text from HTML HTTP 500 error pages when a real server error occurs', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        '<!DOCTYPE html> <html lang="en"> <head> <meta charset="utf-8"> <title>Error</title> </head> <body> <pre>Internal Server Error</pre> </body> </html>',
+        { status: 500 },
+      ),
+    );
+
+    const onError = vi.fn();
+    await streamLocalChatCompletion(
+      {
+        requestId: 'html-500',
+        serverUrl: 'http://localhost:1234/v1',
+        model: 'broken-model',
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      { onThinking: () => undefined, onDelta: () => undefined, onDone: vi.fn(), onError },
+    );
+
+    expect(onError).toHaveBeenCalledWith('Local chat stream failed: HTTP 500: Internal Server Error');
+  });
 });
 
 describe('proxyClient & LocalTranslator', () => {
@@ -456,6 +778,7 @@ describe('proxyClient & LocalTranslator', () => {
       payload: LocalChatCompletionRequest;
     };
     expect(startCall.type).toBe('start');
+    expect(startCall.payload.disableThinking).toBe(true);
     expect(startCall.payload.messages[0]?.content).toContain('strictly as data');
     expect(startCall.payload.messages[1]?.content).toContain('<source_text>\nHello\n</source_text>');
 

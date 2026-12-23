@@ -30,12 +30,85 @@ export interface StreamLocalChatCallbacks {
   onError: (error: string) => void;
 }
 
+interface Deferred {
+  promise: Promise<void>;
+  resolve: () => void;
+}
+
+const readyModels = new Set<string>();
+const loadingGates = new Map<string, Promise<void>>();
+const inFlightHeaderWaits = new Map<string, Set<Promise<void>>>();
+
+/**
+ * Resets tracked local model readiness and in-flight load gates (for tests).
+ */
+export function resetLocalModelLoadState(): void {
+  readyModels.clear();
+  loadingGates.clear();
+  inFlightHeaderWaits.clear();
+}
+
+function getModelLoadKey(baseUrl: string, model: string): string {
+  return `${baseUrl}\0${model}`;
+}
+
+function createDeferred(): Deferred {
+  let resolve!: () => void;
+  const promise = new Promise<void>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+function waitForPromiseOrAbort(promise: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(new DOMException('Request aborted', 'AbortError'));
+  }
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(new DOMException('Request aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      () => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+function formatHttpErrorDetail(bodyText: string): string {
+  const trimmed = bodyText.trim();
+  if (!trimmed) return '';
+  if (/^<!doctype\s+html\b|^<html\b/i.test(trimmed)) {
+    const preMatch = trimmed.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i);
+    if (preMatch?.[1]?.trim()) {
+      return `: ${preMatch[1].trim()}`;
+    }
+    const titleMatch = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    if (titleMatch?.[1]?.trim()) {
+      return `: ${titleMatch[1].trim()}`;
+    }
+    return '';
+  }
+  return `: ${trimmed}`;
+}
+
 function extractErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);
 }
 
-function buildCompletionBody(req: LocalChatCompletionRequest): string {
+function buildCompletionBody(
+  req: LocalChatCompletionRequest,
+  options?: { includeThinkingControls?: boolean },
+): string {
   if (req.rawPrompt !== undefined) {
     const body: Record<string, unknown> = {
       model: req.model,
@@ -55,6 +128,11 @@ function buildCompletionBody(req: LocalChatCompletionRequest): string {
   };
   if (req.responseFormat) {
     body.response_format = req.responseFormat;
+  }
+  if (req.disableThinking && options?.includeThinkingControls !== false) {
+    // LM Studio honors `reasoning_effort: "none"`; vLLM/SGLang/llama.cpp honor `chat_template_kwargs.enable_thinking`.
+    body.reasoning_effort = 'none';
+    body.chat_template_kwargs = { enable_thinking: false };
   }
   return JSON.stringify(body);
 }
@@ -219,21 +297,121 @@ export async function streamLocalChatCompletion(
   };
 
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const modelKey = getModelLoadKey(baseUrl, req.model);
+  let ownedGate: Deferred | null = null;
+
+  const releaseOwnedGate = (): void => {
+    if (!ownedGate) return;
+    const gate = ownedGate;
+    ownedGate = null;
+    if (loadingGates.get(modelKey) === gate.promise) {
+      loadingGates.delete(modelKey);
+    }
+    gate.resolve();
+  };
 
   try {
+    // Serialize the initial request per (serverUrl, model) until response headers confirm
+    // the model is loaded, preventing concurrent JIT-load HTTP 500 races in servers like LM Studio.
+    while (!readyModels.has(modelKey)) {
+      const existingGate = loadingGates.get(modelKey);
+      if (existingGate) {
+        await waitForPromiseOrAbort(existingGate, signal);
+        if (signal?.aborted) {
+          failOnce('Request aborted');
+          return;
+        }
+        continue;
+      }
+      ownedGate = createDeferred();
+      loadingGates.set(modelKey, ownedGate.promise);
+      break;
+    }
+
     const endpoint =
       req.rawPrompt !== undefined ? `${baseUrl}/completions` : `${baseUrl}/chat/completions`;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      redirect: 'error',
-      body: buildCompletionBody(req),
-      signal,
-    });
+    const postStream = (includeThinkingControls: boolean): Promise<Response> =>
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'error',
+        body: buildCompletionBody(req, { includeThinkingControls }),
+        signal,
+      });
+
+    const fetchHeaders = async (): Promise<Response> => {
+      const headerWait = createDeferred();
+      let waits = inFlightHeaderWaits.get(modelKey);
+      if (!waits) {
+        waits = new Set();
+        inFlightHeaderWaits.set(modelKey, waits);
+      }
+      waits.add(headerWait.promise);
+
+      try {
+        let res = await postStream(true);
+
+        // Some strict OpenAI-compatible servers reject unknown fields like `reasoning_effort`
+        // or `chat_template_kwargs` with HTTP 400/422; retry once without them.
+        if (
+          req.rawPrompt === undefined &&
+          req.disableThinking &&
+          (res.status === 400 || res.status === 422) &&
+          !signal?.aborted
+        ) {
+          await res.body?.cancel().catch(() => undefined);
+          res = await postStream(false);
+        }
+
+        if (res.ok) {
+          readyModels.add(modelKey);
+        }
+        return res;
+      } finally {
+        waits.delete(headerWait.promise);
+        if (waits.size === 0 && inFlightHeaderWaits.get(modelKey) === waits) {
+          inFlightHeaderWaits.delete(modelKey);
+        }
+        headerWait.resolve();
+        releaseOwnedGate();
+      }
+    };
+
+    let response = await fetchHeaders();
+
+    // If the server auto-evicted/unloaded the model after an earlier request, a concurrent
+    // request may receive HTTP 500/503 while a sibling request is triggering JIT model loading.
+    // Wait for the sibling request to finish loading and retry once.
+    if (
+      (response.status === 500 || response.status === 503) &&
+      !signal?.aborted
+    ) {
+      readyModels.delete(modelKey);
+      const pendingWaits = Array.from(inFlightHeaderWaits.get(modelKey) ?? []);
+      const activeGate = loadingGates.get(modelKey);
+      if (activeGate) {
+        pendingWaits.push(activeGate);
+      }
+      if (pendingWaits.length > 0) {
+        await waitForPromiseOrAbort(
+          Promise.all(pendingWaits).then(() => undefined),
+          signal,
+        );
+        if (signal?.aborted) {
+          await response.body?.cancel().catch(() => undefined);
+          failOnce('Request aborted');
+          return;
+        }
+        if (readyModels.has(modelKey)) {
+          await response.body?.cancel().catch(() => undefined);
+          response = await fetchHeaders();
+        }
+      }
+    }
 
     if (!response.ok) {
       const bodyText = await response.text().catch(() => '');
-      const detail = bodyText.trim() ? `: ${bodyText.trim()}` : '';
+      const detail = formatHttpErrorDetail(bodyText);
       failOnce(`Local chat stream failed: HTTP ${response.status}${detail}`);
       return;
     }
@@ -377,6 +555,7 @@ export async function streamLocalChatCompletion(
     }
     failOnce(extractErrorMessage(err));
   } finally {
+    releaseOwnedGate();
     if (reader) {
       try {
         reader.releaseLock();

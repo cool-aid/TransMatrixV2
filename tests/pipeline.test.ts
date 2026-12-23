@@ -10,7 +10,7 @@ import {
   MAX_ALIGNMENT_TOTAL_CHARS,
   MAX_SELECTION_LENGTH,
 } from '@/lib/constants';
-import { EngineRegistry, LocalReasoner, resolveEngines } from '@/lib/engines';
+import { EngineRegistry, LocalReasoner, resetLocalModelLoadState, resolveEngines } from '@/lib/engines';
 import { createTranslationOrchestrator } from '@/lib/pipeline';
 import type { Settings, TranslationSessionState } from '@/lib/types';
 
@@ -133,6 +133,7 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
 
   beforeEach(() => {
     resetBackgroundSessionCache();
+    resetLocalModelLoadState();
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
     setupChromeRuntimeBridge();
@@ -1213,5 +1214,91 @@ describe('EngineRegistry + TranslationOrchestrator pipeline', () => {
     expect(finalState.needsUserActivation).toBe(true);
     expect(finalState.notices.some((n) => n.includes('Download & retry'))).toBe(true);
     expect(finalState.rows[0]?.status).toBe('error');
+  });
+
+  it('keeps all target rows consistently loading while LM Studio JIT-loads an unloaded model', async () => {
+    let modelLoaded = false;
+    let modelLoading = false;
+    let finishModelLoad!: () => void;
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/models')) {
+        return new Response(
+          JSON.stringify({ data: [{ id: 'unloaded-jit-model' }] }),
+          { status: 200 },
+        );
+      }
+
+      const body = JSON.parse(String(init?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      const systemText = body.messages[0]?.content ?? '';
+      const translated = systemText.includes('Japanese')
+        ? 'こんにちは'
+        : systemText.includes('Korean')
+          ? '안녕하세요'
+          : '你好';
+
+      if (!modelLoaded) {
+        if (modelLoading) {
+          // Simulate LM Studio returning HTTP 500 HTML if a second request arrives mid-load.
+          return new Response(
+            '<!DOCTYPE html><html><head><title>Error</title></head><body><pre>Internal Server Error</pre></body></html>',
+            { status: 500 },
+          );
+        }
+        modelLoading = true;
+        await new Promise<void>((resolve) => {
+          finishModelLoad = () => {
+            modelLoaded = true;
+            modelLoading = false;
+            resolve();
+          };
+        });
+      }
+
+      return new Response(
+        createSseStream([
+          `data: {"choices":[{"delta":{"content":${JSON.stringify(translated)}}}]}\n\n`,
+          'data: [DONE]\n\n',
+        ]),
+        { status: 200 },
+      );
+    });
+
+    const snapshots: TranslationSessionState[] = [];
+    const orchestrator = createTranslationOrchestrator();
+    const promise = orchestrator.translate(
+      'Hello',
+      createSettings({
+        sourceLanguage: 'en',
+        targetLanguages: ['zh', 'ja', 'ko'],
+        engineMode: 'local',
+        localModel: 'unloaded-jit-model',
+      }),
+      (s) => snapshots.push(s),
+    );
+
+    await vi.waitFor(() => {
+      expect(modelLoading).toBe(true);
+    });
+
+    // While LM Studio is loading the model, every row must stay in loading state (no error on Japanese).
+    const latestWhileLoading = snapshots.at(-1);
+    expect(latestWhileLoading?.rows.map((r) => ({ lang: r.targetLanguage, status: r.status }))).toEqual([
+      { lang: 'zh', status: 'loading' },
+      { lang: 'ja', status: 'loading' },
+      { lang: 'ko', status: 'loading' },
+    ]);
+
+    finishModelLoad();
+    const finalState = await promise;
+
+    expect(finalState.rows).toEqual([
+      { targetLanguage: 'zh', status: 'done', text: '你好' },
+      { targetLanguage: 'ja', status: 'done', text: 'こんにちは' },
+      { targetLanguage: 'ko', status: 'done', text: '안녕하세요' },
+    ]);
   });
 });

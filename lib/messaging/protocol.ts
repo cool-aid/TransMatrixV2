@@ -34,6 +34,8 @@ export interface LocalChatCompletionRequest {
   rawPrompt?: string;
   stop?: string[];
   responseFormat?: LocalJsonSchemaFormat;
+  /** When true, requests that reasoning/thinking models skip thinking (e.g. for direct translation). */
+  disableThinking?: boolean;
 }
 
 export type RuntimeMessage =
