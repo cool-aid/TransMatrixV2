@@ -56,7 +56,7 @@
   },
   "engineHeading": { "message": "翻訳エンジン" },
   "engineChrome": { "message": "Chrome 内蔵" },
-  "engineLocalMode": { "message": "ローカル (LM Studio)" },
+  "engineLocalMode": { "message": "ローカルモード" },
   "engineOnDevice": { "message": "オンデバイス" },
   "engineZeroConfig": { "message": "設定不要のブラウザー AI" },
   "engineChromeHint": {
@@ -71,6 +71,14 @@
   "explanationLanguage": { "message": "解説の言語" },
   "localPanelAria": { "message": "ローカルモード設定" },
   "localServerUrl": { "message": "ローカルサーバー URL" },
+  "localSetupInfoAria": { "message": "ローカルサーバーの設定手順" },
+  "localSetupTitle": { "message": "ローカルサーバーの設定" },
+  "localSetupIntro": { "message": "localhost または 127.0.0.1 で動作する OpenAI 互換のローカルサーバーに対応しています。" },
+  "localSetupOllamaTip": { "message": "拡張機能からのアクセスを許可するため OLLAMA_ORIGINS=\"chrome-extension://*\" を設定してください。" },
+  "localSetupLmStudioTip": { "message": "最も手軽なデスクトップアプリ。インストールしてモデルを読み込み、ローカルサーバーを起動してください。" },
+  "localSetupOthers": { "message": "その他" },
+  "localSetupOtherTip": { "message": "サーバーの OpenAI 互換 /v1 URL を入力してください。" },
+  "localSetupFooter": { "message": "初めての方は上のツールをクリックしてインストールし、モデルを読み込んで URL を入力後、「更新」をクリックしてください。" },
   "localUrlError": { "message": "サーバーアドレスは localhost または 127.0.0.1 を使用してください" },
   "localUrlHint": { "message": "リクエストは localhost または 127.0.0.1 経由で端末内にとどまります。" },
   "loadedModel": { "message": "読み込み済みモデル" },
@@ -83,7 +91,7 @@
   "loadingModels": { "message": "モデルを読み込み中…" },
   "noModelsLoaded": { "message": "モデルが読み込まれていません" },
   "listModelsFailed": { "message": "ローカルサーバーに接続してモデル一覧を取得できませんでした。" },
-  "noModelsInLmStudio": { "message": "LM Studio にモデルが読み込まれていません。読み込んでから「更新」をクリックしてください。" },
+  "noModelsOnServerRefresh": { "message": "ローカルサーバーにモデルが読み込まれていません。モデルを読み込んでから「更新」をクリックしてください。" },
   "modelsAvailable": {
     "message": "利用可能なローカルモデル: $COUNT$ 件",
     "placeholders": { "count": { "content": "$1", "example": "2" } }

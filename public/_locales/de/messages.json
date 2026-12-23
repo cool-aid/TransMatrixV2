@@ -56,7 +56,7 @@
   },
   "engineHeading": { "message": "Übersetzungs-Engine" },
   "engineChrome": { "message": "Chrome-intern" },
-  "engineLocalMode": { "message": "Lokal (LM Studio)" },
+  "engineLocalMode": { "message": "Lokaler Modus" },
   "engineOnDevice": { "message": "Auf dem Gerät" },
   "engineZeroConfig": { "message": "Browser-KI ohne Einrichtung" },
   "engineChromeHint": {
@@ -71,6 +71,14 @@
   "explanationLanguage": { "message": "Erklärungssprache" },
   "localPanelAria": { "message": "Konfiguration des lokalen Modus" },
   "localServerUrl": { "message": "Lokale Server-URL" },
+  "localSetupInfoAria": { "message": "Anleitung zum Einrichten eines lokalen Servers" },
+  "localSetupTitle": { "message": "Lokalen Server einrichten" },
+  "localSetupIntro": { "message": "Funktioniert mit jedem lokalen OpenAI-kompatiblen Server auf localhost oder 127.0.0.1." },
+  "localSetupOllamaTip": { "message": "Erlaube Erweiterungsanfragen mit OLLAMA_ORIGINS=\"chrome-extension://*\"." },
+  "localSetupLmStudioTip": { "message": "Einfachste Desktop-App — installieren, ein Modell laden und den lokalen Server starten." },
+  "localSetupOthers": { "message": "andere" },
+  "localSetupOtherTip": { "message": "Verwende die OpenAI-kompatible /v1-URL deines Servers." },
+  "localSetupFooter": { "message": "Neu bei lokalen Modellen? Klicke oben auf ein Tool zum Installieren, lade ein Modell, gib die URL ein und klicke auf Aktualisieren." },
   "localUrlError": { "message": "Die Serveradresse muss localhost oder 127.0.0.1 verwenden" },
   "localUrlHint": { "message": "Anfragen bleiben über localhost oder 127.0.0.1 auf dem Gerät." },
   "loadedModel": { "message": "Geladenes Modell" },
@@ -83,7 +91,7 @@
   "loadingModels": { "message": "Modelle werden geladen…" },
   "noModelsLoaded": { "message": "Keine Modelle geladen" },
   "listModelsFailed": { "message": "Lokaler Server nicht erreichbar, Modelle konnten nicht geladen werden." },
-  "noModelsInLmStudio": { "message": "Keine Modelle in LM Studio geladen. Lade ein Modell und klicke auf Aktualisieren." },
+  "noModelsOnServerRefresh": { "message": "Keine Modelle auf dem lokalen Server geladen. Lade ein Modell und klicke auf Aktualisieren." },
   "modelsAvailable": {
     "message": "Verfügbare lokale Modelle: $COUNT$",
     "placeholders": { "count": { "content": "$1", "example": "2" } }

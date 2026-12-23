@@ -32,8 +32,8 @@ function formatConnectionMessage(locale: Locale, result: ConnectionTestResult): 
 }
 
 /**
- * Renders LM Studio / OpenAI-compatible local server configuration controls:
- * URL validation, model discovery & selection, and connection test.
+ * Renders OpenAI-compatible local server configuration controls:
+ * URL validation, setup instructions, model discovery & selection, and connection test.
  */
 export function LocalModePanel({
   locale,
@@ -50,6 +50,10 @@ export function LocalModePanel({
   const [hasFetchedModels, setHasFetchedModels] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
   const [connectionResult, setConnectionResult] = useState<ConnectionTestResult | null>(null);
+  const [setupInfoHover, setSetupInfoHover] = useState(false);
+  const [setupInfoPinned, setSetupInfoPinned] = useState(false);
+  const setupInfoOpen = setupInfoHover || setupInfoPinned;
+  const setupInfoWrapRef = useRef<HTMLDivElement>(null);
 
   const urlError = hasUrlError ? translate(locale, 'localUrlError') : null;
 
@@ -69,6 +73,45 @@ export function LocalModePanel({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!setupInfoOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        setupInfoWrapRef.current &&
+        !setupInfoWrapRef.current.contains(event.target as Node)
+      ) {
+        setSetupInfoPinned(false);
+        setSetupInfoHover(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSetupInfoPinned(false);
+        setSetupInfoHover(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [setupInfoOpen]);
+
+  const handleToggleSetupInfo = () => {
+    if (setupInfoPinned) {
+      setSetupInfoPinned(false);
+      setSetupInfoHover(false);
+    } else {
+      setSetupInfoPinned(true);
+    }
+  };
 
   // Sync external storage updates into the input when the current input is not in an invalid draft state.
   useEffect(() => {
@@ -213,9 +256,129 @@ export function LocalModePanel({
   return (
     <div class="tm-card local-panel" aria-label={translate(locale, 'localPanelAria')}>
       <div class="field-group">
-        <label class="field-label" htmlFor="local-server-url">
-          {translate(locale, 'localServerUrl')}
-        </label>
+        <div
+          class="local-url-header-wrap"
+          ref={setupInfoWrapRef}
+          onMouseLeave={() => setSetupInfoHover(false)}
+        >
+          <div class="field-label-row">
+            <label class="field-label" htmlFor="local-server-url">
+              {translate(locale, 'localServerUrl')}
+            </label>
+            <button
+              type="button"
+              class={`info-icon-btn${setupInfoOpen ? ' is-open' : ''}`}
+              aria-label={translate(locale, 'localSetupInfoAria')}
+              aria-expanded={setupInfoOpen}
+              aria-controls="local-setup-popover"
+              onMouseEnter={() => setSetupInfoHover(true)}
+              onClick={handleToggleSetupInfo}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.35" />
+                <path
+                  d="M8 7.25v3.5"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                />
+                <circle cx="8" cy="4.75" r="0.85" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+
+          {setupInfoOpen && (
+            <div
+              id="local-setup-popover"
+              class="setup-popover"
+              role="region"
+              aria-label={translate(locale, 'localSetupTitle')}
+              onMouseEnter={() => setSetupInfoHover(true)}
+            >
+              <div class="setup-popover-title">{translate(locale, 'localSetupTitle')}</div>
+              <p class="setup-popover-intro">{translate(locale, 'localSetupIntro')}</p>
+              <ul class="setup-popover-list">
+                <li class="setup-popover-item">
+                  <div class="setup-server-head">
+                    <span class="setup-server-name">
+                      <a
+                        class="setup-server-link"
+                        href="https://lmstudio.ai/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        LM Studio
+                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="M3.5 8.5L8.5 3.5M4.5 3.5H8.5V7.5"
+                            stroke="currentColor"
+                            stroke-width="1.4"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </a>
+                    </span>
+                    <code class="setup-server-url">http://localhost:1234/v1</code>
+                  </div>
+                  <span class="setup-server-tip">{translate(locale, 'localSetupLmStudioTip')}</span>
+                </li>
+                <li class="setup-popover-item">
+                  <div class="setup-server-head">
+                    <span class="setup-server-name">
+                      <a
+                        class="setup-server-link"
+                        href="https://ollama.com/download"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Ollama
+                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="M3.5 8.5L8.5 3.5M4.5 3.5H8.5V7.5"
+                            stroke="currentColor"
+                            stroke-width="1.4"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </a>
+                    </span>
+                    <code class="setup-server-url">http://localhost:11434/v1</code>
+                  </div>
+                  <span class="setup-server-tip">{translate(locale, 'localSetupOllamaTip')}</span>
+                </li>
+                <li class="setup-popover-item">
+                  <div class="setup-server-head">
+                    <span class="setup-server-name">
+                      <a
+                        class="setup-server-link"
+                        href="https://github.com/ggml-org/llama.cpp"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        llama.cpp
+                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="M3.5 8.5L8.5 3.5M4.5 3.5H8.5V7.5"
+                            stroke="currentColor"
+                            stroke-width="1.4"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </a>
+                      <span class="setup-server-suffix"> / {translate(locale, 'localSetupOthers')}</span>
+                    </span>
+                    <code class="setup-server-url">http://localhost:8080/v1</code>
+                  </div>
+                  <span class="setup-server-tip">{translate(locale, 'localSetupOtherTip')}</span>
+                </li>
+              </ul>
+              <p class="setup-popover-footer">{translate(locale, 'localSetupFooter')}</p>
+            </div>
+          )}
+        </div>
         <input
           id="local-server-url"
           type="url"
@@ -303,7 +466,7 @@ export function LocalModePanel({
           </p>
         ) : hasFetchedModels && !modelsLoading && models.length === 0 ? (
           <p id="local-model-status" class="inline-feedback is-warning" role="status">
-            {translate(locale, 'noModelsInLmStudio')}
+            {translate(locale, 'noModelsOnServerRefresh')}
           </p>
         ) : (
           <span id="local-model-status" class="sr-only">

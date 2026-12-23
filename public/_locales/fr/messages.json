@@ -56,7 +56,7 @@
   },
   "engineHeading": { "message": "Moteur de traduction" },
   "engineChrome": { "message": "Intégré à Chrome" },
-  "engineLocalMode": { "message": "Mode local (LM Studio)" },
+  "engineLocalMode": { "message": "Mode local" },
   "engineOnDevice": { "message": "Sur l’appareil" },
   "engineZeroConfig": { "message": "IA du navigateur sans configuration" },
   "engineChromeHint": {
@@ -71,6 +71,14 @@
   "explanationLanguage": { "message": "Langue d’explication" },
   "localPanelAria": { "message": "Configuration du mode local" },
   "localServerUrl": { "message": "URL du serveur local" },
+  "localSetupInfoAria": { "message": "Instructions de configuration du serveur local" },
+  "localSetupTitle": { "message": "Configuration du serveur local" },
+  "localSetupIntro": { "message": "Fonctionne avec tout serveur local compatible OpenAI sur localhost ou 127.0.0.1." },
+  "localSetupOllamaTip": { "message": "Autorisez les requêtes de l’extension avec OLLAMA_ORIGINS=\"chrome-extension://*\"." },
+  "localSetupLmStudioTip": { "message": "Application de bureau la plus simple : installez-la, chargez un modèle et démarrez le serveur local." },
+  "localSetupOthers": { "message": "autres" },
+  "localSetupOtherTip": { "message": "Utilisez l’URL /v1 compatible OpenAI de votre serveur." },
+  "localSetupFooter": { "message": "Nouveau avec les modèles locaux ? Cliquez sur un outil ci-dessus pour l’installer, chargez un modèle, saisissez son URL puis cliquez sur Actualiser." },
   "localUrlError": { "message": "L’adresse doit utiliser localhost ou 127.0.0.1" },
   "localUrlHint": { "message": "Les requêtes restent sur votre appareil via localhost ou 127.0.0.1." },
   "loadedModel": { "message": "Modèle chargé" },
@@ -83,7 +91,7 @@
   "loadingModels": { "message": "Chargement des modèles…" },
   "noModelsLoaded": { "message": "Aucun modèle chargé" },
   "listModelsFailed": { "message": "Impossible de joindre le serveur local pour lister les modèles." },
-  "noModelsInLmStudio": { "message": "Aucun modèle chargé dans LM Studio. Chargez-en un puis cliquez sur Actualiser." },
+  "noModelsOnServerRefresh": { "message": "Aucun modèle chargé sur le serveur local. Chargez-en un puis cliquez sur Actualiser." },
   "modelsAvailable": {
     "message": "Modèles locaux disponibles : $COUNT$",
     "placeholders": { "count": { "content": "$1", "example": "2" } }

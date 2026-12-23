@@ -225,7 +225,7 @@ describe('TransMatrix popup UI', () => {
     render(<App />);
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
-    const localRadio = await screen.findByRole('radio', { name: 'Local Mode (LM Studio)' });
+    const localRadio = await screen.findByRole('radio', { name: 'Local Mode' });
     fireEvent.click(localRadio);
 
     await waitFor(() => {
@@ -408,8 +408,63 @@ describe('TransMatrix popup UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
     expect(
-      await screen.findByText('No models loaded in LM Studio. Load a model and click Refresh.'),
+      await screen.findByText('No models loaded on the local server. Load a model and click Refresh.'),
     ).toBeTruthy();
+  });
+
+  it('shows local server setup instructions on hover or click and dismisses on toggle or Escape', async () => {
+    setupChromeMock({
+      initialSync: {
+        engineMode: 'local',
+        localServerUrl: 'http://localhost:1234/v1',
+      },
+    });
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Engine' }));
+    const infoBtn = await screen.findByRole('button', {
+      name: 'Local server setup instructions',
+    });
+    expect(infoBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('region', { name: 'Local server setup' })).toBeNull();
+
+    // Hover opens popover; leaving closes it when not pinned
+    fireEvent.mouseEnter(infoBtn);
+    const popover = screen.getByRole('region', { name: 'Local server setup' });
+    expect(infoBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(popover.textContent).toContain('http://localhost:11434/v1');
+    expect(popover.textContent).toContain('OLLAMA_ORIGINS="chrome-extension://*"');
+    expect(popover.textContent).toContain('http://localhost:1234/v1');
+
+    const lmStudioLink = within(popover).getByRole('link', { name: 'LM Studio' });
+    expect(lmStudioLink.getAttribute('href')).toBe('https://lmstudio.ai/');
+    expect(lmStudioLink.getAttribute('target')).toBe('_blank');
+
+    const ollamaLink = within(popover).getByRole('link', { name: 'Ollama' });
+    expect(ollamaLink.getAttribute('href')).toBe('https://ollama.com/download');
+
+    const llamaCppLink = within(popover).getByRole('link', { name: 'llama.cpp' });
+    expect(llamaCppLink.getAttribute('href')).toBe('https://github.com/ggml-org/llama.cpp');
+
+    fireEvent.mouseLeave(infoBtn.closest('.local-url-header-wrap')!);
+    expect(screen.queryByRole('region', { name: 'Local server setup' })).toBeNull();
+
+    // Click pins popover open even after mouseLeave; Escape dismisses it
+    fireEvent.click(infoBtn);
+    expect(screen.getByRole('region', { name: 'Local server setup' })).toBeTruthy();
+    fireEvent.mouseLeave(infoBtn.closest('.local-url-header-wrap')!);
+    expect(screen.getByRole('region', { name: 'Local server setup' })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Local server setup' })).toBeNull();
+    expect(infoBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // Click again to open and click again to close
+    fireEvent.click(infoBtn);
+    expect(screen.getByRole('region', { name: 'Local server setup' })).toBeTruthy();
+    fireEvent.click(infoBtn);
+    expect(screen.queryByRole('region', { name: 'Local server setup' })).toBeNull();
   });
 
   it('does not render removed Qwen Thinking Mode controls in Local Mode', async () => {

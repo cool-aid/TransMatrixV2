@@ -56,7 +56,7 @@
   },
   "engineHeading": { "message": "번역 엔진" },
   "engineChrome": { "message": "Chrome 내장" },
-  "engineLocalMode": { "message": "로컬 모드 (LM Studio)" },
+  "engineLocalMode": { "message": "로컬 모드" },
   "engineOnDevice": { "message": "기기 내" },
   "engineZeroConfig": { "message": "설정 없는 브라우저 AI" },
   "engineChromeHint": {
@@ -71,6 +71,14 @@
   "explanationLanguage": { "message": "설명 언어" },
   "localPanelAria": { "message": "로컬 모드 구성" },
   "localServerUrl": { "message": "로컬 서버 URL" },
+  "localSetupInfoAria": { "message": "로컬 서버 설정 안내" },
+  "localSetupTitle": { "message": "로컬 서버 설정" },
+  "localSetupIntro": { "message": "localhost 또는 127.0.0.1에서 실행되는 모든 OpenAI 호환 로컬 서버와 함께 작동합니다." },
+  "localSetupOllamaTip": { "message": "확장 프로그램 요청을 허용하려면 OLLAMA_ORIGINS=\"chrome-extension://*\"를 설정하세요." },
+  "localSetupLmStudioTip": { "message": "가장 쉬운 데스크톱 앱 — 설치 후 모델을 로드하고 로컬 서버를 시작하세요." },
+  "localSetupOthers": { "message": "기타" },
+  "localSetupOtherTip": { "message": "서버의 OpenAI 호환 /v1 URL을 입력하세요." },
+  "localSetupFooter": { "message": "로컬 모델이 처음인가요? 위 도구를 클릭해 설치하고 모델을 로드한 뒤 URL을 입력하고 새로고침을 클릭하세요." },
   "localUrlError": { "message": "서버 주소는 localhost 또는 127.0.0.1이어야 합니다" },
   "localUrlHint": { "message": "요청은 localhost 또는 127.0.0.1을 통해 기기 내에 유지됩니다." },
   "loadedModel": { "message": "로드된 모델" },
@@ -83,7 +91,7 @@
   "loadingModels": { "message": "모델 불러오는 중…" },
   "noModelsLoaded": { "message": "로드된 모델 없음" },
   "listModelsFailed": { "message": "로드된 모델 목록을 가져오려고 로컬 서버에 연결하지 못했습니다." },
-  "noModelsInLmStudio": { "message": "LM Studio에 로드된 모델이 없습니다. 모델을 로드하고 새로고침을 클릭하세요." },
+  "noModelsOnServerRefresh": { "message": "로컬 서버에 로드된 모델이 없습니다. 모델을 로드하고 새로고침을 클릭하세요." },
   "modelsAvailable": {
     "message": "사용 가능한 로컬 모델: $COUNT$개",
     "placeholders": { "count": { "content": "$1", "example": "2" } }

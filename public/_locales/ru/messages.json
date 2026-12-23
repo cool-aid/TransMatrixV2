@@ -56,7 +56,7 @@
   },
   "engineHeading": { "message": "Движок перевода" },
   "engineChrome": { "message": "Встроенный Chrome" },
-  "engineLocalMode": { "message": "Локальный (LM Studio)" },
+  "engineLocalMode": { "message": "Локальный режим" },
   "engineOnDevice": { "message": "На устройстве" },
   "engineZeroConfig": { "message": "ИИ браузера без настройки" },
   "engineChromeHint": {
@@ -71,6 +71,14 @@
   "explanationLanguage": { "message": "Язык объяснений" },
   "localPanelAria": { "message": "Настройки локального режима" },
   "localServerUrl": { "message": "URL локального сервера" },
+  "localSetupInfoAria": { "message": "Инструкция по настройке локального сервера" },
+  "localSetupTitle": { "message": "Настройка локального сервера" },
+  "localSetupIntro": { "message": "Работает с любым локальным OpenAI-совместимым сервером на localhost или 127.0.0.1." },
+  "localSetupOllamaTip": { "message": "Разрешите запросы расширения с помощью OLLAMA_ORIGINS=\"chrome-extension://*\"." },
+  "localSetupLmStudioTip": { "message": "Самое простое настольное приложение — установите, загрузите модель и запустите локальный сервер." },
+  "localSetupOthers": { "message": "другие" },
+  "localSetupOtherTip": { "message": "Укажите OpenAI-совместимый URL /v1 вашего сервера." },
+  "localSetupFooter": { "message": "Впервые используете локальные модели? Нажмите на инструмент выше для установки, загрузите модель, введите URL и нажмите «Обновить»." },
   "localUrlError": { "message": "Адрес сервера должен использовать localhost или 127.0.0.1" },
   "localUrlHint": { "message": "Запросы остаются на устройстве через localhost или 127.0.0.1." },
   "loadedModel": { "message": "Загруженная модель" },
@@ -83,7 +91,7 @@
   "loadingModels": { "message": "Загрузка моделей…" },
   "noModelsLoaded": { "message": "Нет загруженных моделей" },
   "listModelsFailed": { "message": "Не удалось подключиться к локальному серверу для получения списка моделей." },
-  "noModelsInLmStudio": { "message": "В LM Studio нет загруженных моделей. Загрузите модель и нажмите «Обновить»." },
+  "noModelsOnServerRefresh": { "message": "На локальном сервере нет загруженных моделей. Загрузите модель и нажмите «Обновить»." },
   "modelsAvailable": {
     "message": "Доступно локальных моделей: $COUNT$",
     "placeholders": { "count": { "content": "$1", "example": "2" } }

@@ -56,7 +56,7 @@
   },
   "engineHeading": { "message": "翻译引擎" },
   "engineChrome": { "message": "Chrome 内置" },
-  "engineLocalMode": { "message": "本地模式 (LM Studio)" },
+  "engineLocalMode": { "message": "本地模式" },
   "engineOnDevice": { "message": "设备端" },
   "engineZeroConfig": { "message": "零配置浏览器 AI" },
   "engineChromeHint": {
@@ -71,6 +71,14 @@
   "explanationLanguage": { "message": "解析语言" },
   "localPanelAria": { "message": "本地模式配置" },
   "localServerUrl": { "message": "本地服务器 URL" },
+  "localSetupInfoAria": { "message": "本地服务器设置说明" },
+  "localSetupTitle": { "message": "本地服务器设置" },
+  "localSetupIntro": { "message": "支持任何运行在 localhost 或 127.0.0.1 上且兼容 OpenAI 接口的本地服务器。" },
+  "localSetupOllamaTip": { "message": "设置 OLLAMA_ORIGINS=\"chrome-extension://*\" 以允许扩展访问。" },
+  "localSetupLmStudioTip": { "message": "最易上手的桌面应用——安装后加载模型并启动本地服务器。" },
+  "localSetupOthers": { "message": "其他" },
+  "localSetupOtherTip": { "message": "使用服务器兼容 OpenAI 的 /v1 地址。" },
+  "localSetupFooter": { "message": "初次使用本地模型？点击上方工具安装，加载模型并输入地址后点击“刷新”。" },
   "localUrlError": { "message": "服务器地址必须使用 localhost 或 127.0.0.1" },
   "localUrlHint": { "message": "请求通过 localhost 或 127.0.0.1 保留在本地设备上。" },
   "loadedModel": { "message": "已加载模型" },
@@ -83,7 +91,7 @@
   "loadingModels": { "message": "正在加载模型…" },
   "noModelsLoaded": { "message": "未加载任何模型" },
   "listModelsFailed": { "message": "无法连接本地服务器以获取已加载模型。" },
-  "noModelsInLmStudio": { "message": "LM Studio 中未加载任何模型。请先加载模型，然后点击“刷新”。" },
+  "noModelsOnServerRefresh": { "message": "本地服务器中未加载任何模型。请先加载模型，然后点击“刷新”。" },
   "modelsAvailable": {
     "message": "可用本地模型数：$COUNT$",
     "placeholders": { "count": { "content": "$1", "example": "2" } }

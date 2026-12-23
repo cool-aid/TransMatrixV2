@@ -56,7 +56,7 @@
   },
   "engineHeading": { "message": "Motore di traduzione" },
   "engineChrome": { "message": "Integrato in Chrome" },
-  "engineLocalMode": { "message": "Locale (LM Studio)" },
+  "engineLocalMode": { "message": "Modalità locale" },
   "engineOnDevice": { "message": "Sul dispositivo" },
   "engineZeroConfig": { "message": "IA del browser pronta all’uso" },
   "engineChromeHint": {
@@ -71,6 +71,14 @@
   "explanationLanguage": { "message": "Lingua delle spiegazioni" },
   "localPanelAria": { "message": "Configurazione modalità locale" },
   "localServerUrl": { "message": "URL server locale" },
+  "localSetupInfoAria": { "message": "Istruzioni di configurazione del server locale" },
+  "localSetupTitle": { "message": "Configurazione server locale" },
+  "localSetupIntro": { "message": "Funziona con qualsiasi server locale compatibile con OpenAI su localhost o 127.0.0.1." },
+  "localSetupOllamaTip": { "message": "Consenti le richieste dell’estensione con OLLAMA_ORIGINS=\"chrome-extension://*\"." },
+  "localSetupLmStudioTip": { "message": "App desktop più semplice: installala, carica un modello e avvia il server locale." },
+  "localSetupOthers": { "message": "altri" },
+  "localSetupOtherTip": { "message": "Usa l’URL /v1 compatibile con OpenAI del tuo server." },
+  "localSetupFooter": { "message": "Nuovo ai modelli locali? Clicca su uno strumento sopra per installarlo, carica un modello, inserisci l’URL e premi Aggiorna." },
   "localUrlError": { "message": "L’indirizzo deve usare localhost o 127.0.0.1" },
   "localUrlHint": { "message": "Le richieste restano sul dispositivo tramite localhost o 127.0.0.1." },
   "loadedModel": { "message": "Modello caricato" },
@@ -83,7 +91,7 @@
   "loadingModels": { "message": "Caricamento modelli…" },
   "noModelsLoaded": { "message": "Nessun modello caricato" },
   "listModelsFailed": { "message": "Impossibile contattare il server locale per elencare i modelli." },
-  "noModelsInLmStudio": { "message": "Nessun modello caricato in LM Studio. Carica un modello e premi Aggiorna." },
+  "noModelsOnServerRefresh": { "message": "Nessun modello caricato sul server locale. Carica un modello e premi Aggiorna." },
   "modelsAvailable": {
     "message": "Modelli locali disponibili: $COUNT$",
     "placeholders": { "count": { "content": "$1", "example": "2" } }

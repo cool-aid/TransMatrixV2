@@ -56,7 +56,7 @@
   },
   "engineHeading": { "message": "Motor de traducción" },
   "engineChrome": { "message": "Integrado en Chrome" },
-  "engineLocalMode": { "message": "Modo local (LM Studio)" },
+  "engineLocalMode": { "message": "Modo local" },
   "engineOnDevice": { "message": "En el dispositivo" },
   "engineZeroConfig": { "message": "IA del navegador sin configuración" },
   "engineChromeHint": {
@@ -71,6 +71,14 @@
   "explanationLanguage": { "message": "Idioma de explicación" },
   "localPanelAria": { "message": "Configuración del modo local" },
   "localServerUrl": { "message": "URL del servidor local" },
+  "localSetupInfoAria": { "message": "Instrucciones de configuración del servidor local" },
+  "localSetupTitle": { "message": "Configuración del servidor local" },
+  "localSetupIntro": { "message": "Funciona con cualquier servidor local compatible con OpenAI en localhost o 127.0.0.1." },
+  "localSetupOllamaTip": { "message": "Permite solicitudes de la extensión con OLLAMA_ORIGINS=\"chrome-extension://*\"." },
+  "localSetupLmStudioTip": { "message": "La app de escritorio más sencilla: instálala, carga un modelo e inicia el servidor local." },
+  "localSetupOthers": { "message": "otros" },
+  "localSetupOtherTip": { "message": "Usa la URL /v1 compatible con OpenAI de tu servidor." },
+  "localSetupFooter": { "message": "¿Nuevo con modelos locales? Haz clic en una herramienta arriba para instalarla, carga un modelo, introduce su URL y pulsa Actualizar." },
   "localUrlError": { "message": "La dirección debe usar localhost o 127.0.0.1" },
   "localUrlHint": { "message": "Las solicitudes permanecen en tu dispositivo mediante localhost o 127.0.0.1." },
   "loadedModel": { "message": "Modelo cargado" },
@@ -83,7 +91,7 @@
   "loadingModels": { "message": "Cargando modelos…" },
   "noModelsLoaded": { "message": "No hay modelos cargados" },
   "listModelsFailed": { "message": "No se pudo conectar al servidor local para listar los modelos." },
-  "noModelsInLmStudio": { "message": "No hay modelos cargados en LM Studio. Carga un modelo y pulsa Actualizar." },
+  "noModelsOnServerRefresh": { "message": "No hay modelos cargados en el servidor local. Carga un modelo y pulsa Actualizar." },
   "modelsAvailable": {
     "message": "Modelos locales disponibles: $COUNT$",
     "placeholders": { "count": { "content": "$1", "example": "2" } }
