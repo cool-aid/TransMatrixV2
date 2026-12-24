@@ -78,7 +78,7 @@
   "localSetupLmStudioTip": { "message": "가장 쉬운 데스크톱 앱 — 설치 후 모델을 로드하고 로컬 서버를 시작하세요." },
   "localSetupOthers": { "message": "기타" },
   "localSetupOtherTip": { "message": "서버의 OpenAI 호환 /v1 URL을 입력하세요." },
-  "localSetupFooter": { "message": "로컬 모델이 처음인가요? 위 도구를 클릭해 설치하고 모델을 로드한 뒤 URL을 입력하고 새로고침을 클릭하세요." },
+  "localSetupFooter": { "message": "권장 모델: index-translate-9b. 로컬 모델이 처음인가요? 위 도구를 클릭해 설치하고 모델을 로드한 뒤 URL을 입력하고 새로고침을 클릭하세요." },
   "localUrlError": { "message": "서버 주소는 localhost 또는 127.0.0.1이어야 합니다" },
   "localUrlHint": { "message": "요청은 localhost 또는 127.0.0.1을 통해 기기 내에 유지됩니다." },
   "loadedModel": { "message": "로드된 모델" },

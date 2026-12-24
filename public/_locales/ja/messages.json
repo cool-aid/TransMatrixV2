@@ -78,7 +78,7 @@
   "localSetupLmStudioTip": { "message": "最も手軽なデスクトップアプリ。インストールしてモデルを読み込み、ローカルサーバーを起動してください。" },
   "localSetupOthers": { "message": "その他" },
   "localSetupOtherTip": { "message": "サーバーの OpenAI 互換 /v1 URL を入力してください。" },
-  "localSetupFooter": { "message": "初めての方は上のツールをクリックしてインストールし、モデルを読み込んで URL を入力後、「更新」をクリックしてください。" },
+  "localSetupFooter": { "message": "推奨モデル: index-translate-9b。初めての方は上のツールをクリックしてインストールし、モデルを読み込んで URL を入力後、「更新」をクリックしてください。" },
   "localUrlError": { "message": "サーバーアドレスは localhost または 127.0.0.1 を使用してください" },
   "localUrlHint": { "message": "リクエストは localhost または 127.0.0.1 経由で端末内にとどまります。" },
   "loadedModel": { "message": "読み込み済みモデル" },

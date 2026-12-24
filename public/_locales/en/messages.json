@@ -91,7 +91,7 @@
   "localSetupLmStudioTip": { "message": "Easiest desktop app — install, load a model, and start the local server.", "description": "Setup tip for LM Studio." },
   "localSetupOthers": { "message": "others", "description": "Suffix after 'llama.cpp /' for other local OpenAI-compatible servers." },
   "localSetupOtherTip": { "message": "Use your server's OpenAI-compatible /v1 URL.", "description": "Setup tip for other local OpenAI-compatible servers." },
-  "localSetupFooter": { "message": "New to local models? Click a tool above to install it, load a model, enter its URL, then click Refresh.", "description": "Footer instructions in the local server setup popover." },
+  "localSetupFooter": { "message": "Recommended model: index-translate-9b. New to local models? Click a tool above to install it, load a model, enter its URL, then click Refresh.", "description": "Footer instructions in the local server setup popover. Keep index-translate-9b verbatim." },
   "localUrlError": { "message": "Server address must use localhost or 127.0.0.1", "description": "Validation message." },
   "localUrlHint": { "message": "Requests stay on-device via localhost or 127.0.0.1.", "description": "Field hint." },
   "loadedModel": { "message": "Loaded Model", "description": "Field label for the local model selector." },

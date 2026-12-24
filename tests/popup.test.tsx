@@ -436,6 +436,7 @@ describe('TransMatrix popup UI', () => {
     expect(popover.textContent).toContain('http://localhost:11434/v1');
     expect(popover.textContent).toContain('OLLAMA_ORIGINS="chrome-extension://*"');
     expect(popover.textContent).toContain('http://localhost:1234/v1');
+    expect(popover.textContent).toContain('index-translate-9b');
 
     const lmStudioLink = within(popover).getByRole('link', { name: 'LM Studio' });
     expect(lmStudioLink.getAttribute('href')).toBe('https://lmstudio.ai/');

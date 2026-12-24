@@ -78,7 +78,7 @@
   "localSetupLmStudioTip": { "message": "最易上手的桌面应用——安装后加载模型并启动本地服务器。" },
   "localSetupOthers": { "message": "其他" },
   "localSetupOtherTip": { "message": "使用服务器兼容 OpenAI 的 /v1 地址。" },
-  "localSetupFooter": { "message": "初次使用本地模型？点击上方工具安装，加载模型并输入地址后点击“刷新”。" },
+  "localSetupFooter": { "message": "推荐模型：index-translate-9b。初次使用本地模型？点击上方工具安装，加载模型并输入地址后点击“刷新”。" },
   "localUrlError": { "message": "服务器地址必须使用 localhost 或 127.0.0.1" },
   "localUrlHint": { "message": "请求通过 localhost 或 127.0.0.1 保留在本地设备上。" },
   "loadedModel": { "message": "已加载模型" },

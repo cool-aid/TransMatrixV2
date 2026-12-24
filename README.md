@@ -107,6 +107,8 @@ Click the pinned **TransMatrix** toolbar icon. Settings save automatically as yo
 
 Use this if you want higher-quality translations, grammar explanations on browsers without Gemini Nano, or your own local model. All requests stay on `localhost` / `127.0.0.1`.
 
+> **Recommended local model:** `index-translate-9b`
+
 1. Install and start one of these local OpenAI-compatible servers:
    - **LM Studio** *(easiest)*: Download from [lmstudio.ai](https://lmstudio.ai/), load a model, and start the local server. Default URL: `http://localhost:1234/v1`
    - **Ollama**: Download from [ollama.com/download](https://ollama.com/download) and pull/run a model. Set the environment variable so browser extensions are allowed:

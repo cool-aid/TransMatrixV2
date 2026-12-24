@@ -78,7 +78,7 @@
   "localSetupLmStudioTip": { "message": "Application de bureau la plus simple : installez-la, chargez un modèle et démarrez le serveur local." },
   "localSetupOthers": { "message": "autres" },
   "localSetupOtherTip": { "message": "Utilisez l’URL /v1 compatible OpenAI de votre serveur." },
-  "localSetupFooter": { "message": "Nouveau avec les modèles locaux ? Cliquez sur un outil ci-dessus pour l’installer, chargez un modèle, saisissez son URL puis cliquez sur Actualiser." },
+  "localSetupFooter": { "message": "Modèle recommandé : index-translate-9b. Nouveau avec les modèles locaux ? Cliquez sur un outil ci-dessus pour l’installer, chargez un modèle, saisissez son URL puis cliquez sur Actualiser." },
   "localUrlError": { "message": "L’adresse doit utiliser localhost ou 127.0.0.1" },
   "localUrlHint": { "message": "Les requêtes restent sur votre appareil via localhost ou 127.0.0.1." },
   "loadedModel": { "message": "Modèle chargé" },
