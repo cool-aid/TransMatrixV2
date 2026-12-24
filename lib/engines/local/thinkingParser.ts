@@ -1,35 +1,21 @@
-const OPEN_THINK_TAG = '<think>';
-const CLOSE_THINK_TAG = '</think>';
+const OPEN_TAG = '<think>';
+const CLOSE_TAG = '</think>';
 
 export interface ThinkingStreamCallbacks {
   onThinkingChange: (active: boolean) => void;
   onContentDelta: (delta: string) => void;
 }
-
 export interface ThinkingStreamParser {
   pushContent: (chunk: string) => void;
   pushReasoning: (chunk: string) => void;
   flush: () => void;
 }
 
-/**
- * Removes all `<think>...</think>` blocks (including multiline and unclosed trailing blocks)
- * and trims surrounding whitespace.
- */
 export function stripThinkingBlocks(text: string): string {
-  return text
-    .replace(/<think>[\s\S]*?<\/think>/gi, '')
-    .replace(/<think>[\s\S]*$/gi, '')
-    .trim();
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/gi, '').trim();
 }
 
-/**
- * Creates a stateful streaming parser that handles both separate reasoning deltas
- * (`reasoning_content` / `reasoning`) and inline `<think>...</think>` tags split across chunks.
- */
-export function createThinkingStreamParser(
-  callbacks: ThinkingStreamCallbacks,
-): ThinkingStreamParser {
+export function createThinkingStreamParser(callbacks: ThinkingStreamCallbacks): ThinkingStreamParser {
   let buffer = '';
   let inThinkTag = false;
   let currentlyThinking = false;
@@ -40,8 +26,7 @@ export function createThinkingStreamParser(
       callbacks.onThinkingChange(active);
     }
   };
-
-  const emitContent = (text: string): void => {
+  const emit = (text: string): void => {
     if (!text) return;
     setThinking(false);
     callbacks.onContentDelta(text);
@@ -50,83 +35,43 @@ export function createThinkingStreamParser(
   const processBuffer = (): void => {
     while (buffer.length > 0) {
       const lower = buffer.toLowerCase();
-
       if (inThinkTag) {
-        const closeIdx = lower.indexOf(CLOSE_THINK_TAG);
+        const closeIdx = lower.indexOf(CLOSE_TAG);
         if (closeIdx !== -1) {
-          buffer = buffer.slice(closeIdx + CLOSE_THINK_TAG.length);
+          buffer = buffer.slice(closeIdx + CLOSE_TAG.length);
           inThinkTag = false;
           setThinking(false);
           continue;
         }
-
         const lastLt = buffer.lastIndexOf('<');
-        if (lastLt !== -1 && CLOSE_THINK_TAG.startsWith(lower.slice(lastLt))) {
-          buffer = buffer.slice(lastLt);
-        } else {
-          buffer = '';
-        }
+        buffer = lastLt !== -1 && CLOSE_TAG.startsWith(lower.slice(lastLt)) ? buffer.slice(lastLt) : '';
         return;
       }
-
-      const openIdx = lower.indexOf(OPEN_THINK_TAG);
+      const openIdx = lower.indexOf(OPEN_TAG);
       if (openIdx !== -1) {
-        const before = buffer.slice(0, openIdx);
-        if (before) {
-          emitContent(before);
-        }
-        buffer = buffer.slice(openIdx + OPEN_THINK_TAG.length);
+        emit(buffer.slice(0, openIdx));
+        buffer = buffer.slice(openIdx + OPEN_TAG.length);
         inThinkTag = true;
         setThinking(true);
         continue;
       }
-
       const lastLt = buffer.lastIndexOf('<');
-      if (lastLt === -1) {
-        const toEmit = buffer;
-        buffer = '';
-        emitContent(toEmit);
-        return;
-      }
-
-      const before = buffer.slice(0, lastLt);
-      if (before) {
-        emitContent(before);
-      }
-
+      if (lastLt === -1) { const out = buffer; buffer = ''; emit(out); return; }
+      emit(buffer.slice(0, lastLt));
       const tail = buffer.slice(lastLt);
-      if (OPEN_THINK_TAG.startsWith(tail.toLowerCase())) {
-        buffer = tail;
-        return;
-      }
-
+      if (OPEN_TAG.startsWith(tail.toLowerCase())) { buffer = tail; return; }
       buffer = '';
-      emitContent(tail);
+      emit(tail);
       return;
     }
   };
 
   return {
-    pushReasoning(chunk: string): void {
-      if (!chunk) return;
-      setThinking(true);
-    },
-
-    pushContent(chunk: string): void {
-      if (!chunk) return;
-      buffer += chunk;
-      processBuffer();
-    },
-
-    flush(): void {
-      if (inThinkTag) {
-        buffer = '';
-        inThinkTag = false;
-      } else if (buffer.length > 0) {
-        const remaining = buffer;
-        buffer = '';
-        emitContent(remaining);
-      }
+    pushReasoning(chunk) { if (chunk) setThinking(true); },
+    pushContent(chunk) { if (chunk) { buffer += chunk; processBuffer(); } },
+    flush() {
+      if (inThinkTag) { buffer = ''; inThinkTag = false; }
+      else if (buffer) { const rem = buffer; buffer = ''; emit(rem); }
       setThinking(false);
     },
   };

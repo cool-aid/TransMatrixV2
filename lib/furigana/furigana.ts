@@ -1,163 +1,103 @@
-import type { IpadicFeatures } from 'kuromoji';
-import { getKuromojiTokenizer } from './tokenizer';
-import { type FuriganaSegment, containsKanji } from './types';
+import kuromoji, { type IpadicFeatures, type Tokenizer } from 'kuromoji';
+import { type FuriganaSegment, KANJI_RE, containsKanji } from './types';
 
-const KANJI_CHAR_RE = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF\u3005]/;
+let kuromojiPromise: Promise<Tokenizer<IpadicFeatures>> | null = null;
 
-/**
- * Converts Katakana characters (ァ–ヴ) to Hiragana (ぁ–ゔ).
- */
-export function katakanaToHiragana(text: string): string {
-  return text.replace(/[\u30A1-\u30F4]/g, (ch) =>
-    String.fromCharCode(ch.charCodeAt(0) - 0x60),
-  );
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-interface SurfaceRun {
-  text: string;
-  isKanji: boolean;
-}
-
-function splitSurfaceRuns(surface: string): SurfaceRun[] {
-  const runs: SurfaceRun[] = [];
-  for (const ch of surface) {
-    const isKanji = KANJI_CHAR_RE.test(ch);
-    const prev = runs[runs.length - 1];
-    if (prev && prev.isKanji === isKanji) {
-      prev.text += ch;
-    } else {
-      runs.push({ text: ch, isKanji });
-    }
-  }
-  return runs;
-}
-
-/**
- * Splits a single token containing both Kanji and okurigana/kana (e.g. `食べる` / `たべる`
- * or `お気に入り` / `おきにいり`) so only Kanji runs receive hiragana readings.
- */
-function alignTokenFurigana(surface: string, hiraganaReading: string): FuriganaSegment[] {
-  if (!containsKanji(surface)) {
-    return [{ text: surface }];
-  }
-
-  if (!hiraganaReading || hiraganaReading === '*') {
-    return [{ text: surface }];
-  }
-
-  const runs = splitSurfaceRuns(surface);
-
-  // All-kanji token (e.g. 日本語 -> にほんご, 今週 -> こんしゅう)
-  if (runs.length === 1 && runs[0]!.isKanji) {
-    return hiraganaReading === surface
-      ? [{ text: surface }]
-      : [{ text: surface, reading: hiraganaReading }];
-  }
-
-  // Mixed kanji + kana token: align kana runs against hiraganaReading to isolate kanji readings.
-  const patternParts: string[] = [];
-  for (const run of runs) {
-    if (run.isKanji) {
-      patternParts.push('(.+?)');
-    } else {
-      patternParts.push(escapeRegExp(katakanaToHiragana(run.text)));
-    }
-  }
-
-  const match = new RegExp(`^${patternParts.join('')}$`).exec(hiraganaReading);
-  if (match) {
-    const segments: FuriganaSegment[] = [];
-    let groupIndex = 1;
-    for (const run of runs) {
-      if (run.isKanji) {
-        const captured = match[groupIndex++] ?? '';
-        if (captured && captured !== run.text) {
-          segments.push({ text: run.text, reading: captured });
-        } else {
-          segments.push({ text: run.text });
+async function getKuromojiTokenizer(): Promise<Tokenizer<IpadicFeatures> | null> {
+  if (!kuromojiPromise) {
+    const dicPath =
+      typeof chrome !== 'undefined' && typeof chrome.runtime?.getURL === 'function'
+        ? chrome.runtime.getURL('kuromoji-dict/')
+        : 'node_modules/kuromoji/dict/';
+    kuromojiPromise = new Promise<Tokenizer<IpadicFeatures>>((resolve, reject) => {
+      kuromoji.builder({ dicPath }).build((err, tokenizer) => {
+        if (err || !tokenizer) {
+          kuromojiPromise = null;
+          reject(err ?? new Error('Failed to initialize kuromoji tokenizer.'));
+          return;
         }
-      } else {
-        segments.push({ text: run.text });
-      }
-    }
-    return segments;
+        resolve(tokenizer);
+      });
+    });
+  }
+  try {
+    return await kuromojiPromise;
+  } catch {
+    return null;
+  }
+}
+
+export const katakanaToHiragana = (text: string): string =>
+  text.replace(/[\u30A1-\u30F4]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function alignTokenFurigana(surface: string, hiraganaReading: string): FuriganaSegment[] {
+  if (!containsKanji(surface) || !hiraganaReading || hiraganaReading === '*') {
+    return [{ text: surface }];
   }
 
-  // Irregular reading where okurigana doesn't match literally: attach reading to whole token.
+  const runs: Array<{ text: string; isKanji: boolean }> = [];
+  for (const ch of surface) {
+    const isKanji = KANJI_RE.test(ch);
+    const prev = runs[runs.length - 1];
+    if (prev && prev.isKanji === isKanji) prev.text += ch;
+    else runs.push({ text: ch, isKanji });
+  }
+
+  if (runs.length === 1 && runs[0]!.isKanji) {
+    return hiraganaReading === surface ? [{ text: surface }] : [{ text: surface, reading: hiraganaReading }];
+  }
+
+  const pattern = runs
+    .map((r) => (r.isKanji ? '(.+?)' : escapeRegExp(katakanaToHiragana(r.text))))
+    .join('');
+  const match = new RegExp(`^${pattern}$`).exec(hiraganaReading);
+  if (match) {
+    let groupIndex = 1;
+    return runs.map((run) => {
+      if (!run.isKanji) return { text: run.text };
+      const captured = match[groupIndex++] ?? '';
+      return captured && captured !== run.text ? { text: run.text, reading: captured } : { text: run.text };
+    });
+  }
+
   return [{ text: surface, reading: hiraganaReading }];
 }
 
-function mergePlainSegments(segments: FuriganaSegment[]): FuriganaSegment[] {
-  const merged: FuriganaSegment[] = [];
-  for (const seg of segments) {
-    if (!seg.text) continue;
-    const prev = merged[merged.length - 1];
-    if (prev && !prev.reading && !seg.reading) {
-      prev.text += seg.text;
-    } else {
-      merged.push(seg.reading ? { text: seg.text, reading: seg.reading } : { text: seg.text });
-    }
-  }
-  return merged;
-}
-
-/**
- * Converts Kuromoji IPADIC tokens into FuriganaSegments with okurigana stripped
- * so hiragana readings appear only over Kanji.
- */
 export function buildFuriganaFromTokens(
   tokens: readonly Pick<IpadicFeatures, 'surface_form' | 'reading'>[],
   originalText?: string,
 ): FuriganaSegment[] {
-  const rawSegments: FuriganaSegment[] = [];
-
+  const raw: FuriganaSegment[] = [];
   for (const tok of tokens) {
     const surface = tok.surface_form;
     if (!surface) continue;
-
     if (!containsKanji(surface)) {
-      rawSegments.push({ text: surface });
+      raw.push({ text: surface });
       continue;
     }
-
-    const rawReading = tok.reading && tok.reading !== '*' ? tok.reading : '';
-    const hiraganaReading = rawReading ? katakanaToHiragana(rawReading) : '';
-    rawSegments.push(...alignTokenFurigana(surface, hiraganaReading));
+    const reading = tok.reading && tok.reading !== '*' ? katakanaToHiragana(tok.reading) : '';
+    raw.push(...alignTokenFurigana(surface, reading));
   }
 
-  const merged = mergePlainSegments(rawSegments);
-
-  if (originalText !== undefined) {
-    const reconstructed = merged.map((seg) => seg.text).join('');
-    if (reconstructed !== originalText) {
-      return originalText ? [{ text: originalText }] : [];
-    }
+  const merged: FuriganaSegment[] = [];
+  for (const seg of raw) {
+    if (!seg.text) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && !prev.reading && !seg.reading) prev.text += seg.text;
+    else merged.push(seg.reading ? { text: seg.text, reading: seg.reading } : { text: seg.text });
   }
 
+  if (originalText !== undefined && merged.map((s) => s.text).join('') !== originalText) {
+    return originalText ? [{ text: originalText }] : [];
+  }
   return merged;
 }
 
-/**
- * Tokenizes Japanese text with Kuromoji and produces FuriganaSegments.
- * Falls back to a single plain segment if text has no Kanji or Kuromoji is unavailable.
- */
 export async function annotateJapaneseFurigana(text: string): Promise<FuriganaSegment[]> {
-  if (!text) {
-    return [];
-  }
-  if (!containsKanji(text)) {
-    return [{ text }];
-  }
-
+  if (!text) return [];
+  if (!containsKanji(text)) return [{ text }];
   const tokenizer = await getKuromojiTokenizer();
-  if (!tokenizer) {
-    return [{ text }];
-  }
-
-  const tokens = tokenizer.tokenize(text);
-  return buildFuriganaFromTokens(tokens, text);
+  return tokenizer ? buildFuriganaFromTokens(tokenizer.tokenize(text), text) : [{ text }];
 }

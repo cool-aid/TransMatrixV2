@@ -12,85 +12,38 @@ function isReplacedFullscreenElement(el: Element): boolean {
   );
 }
 
-/**
- * Resolves the mount host for TransMatrix's Shadow DOM host so floating triggers
- * and translation windows remain visible above fullscreen elements (including
- * fullscreen `<video>` players).
- */
-export function resolveShadowHostMountTarget(
-  doc: Document = document,
-): ShadowHostMountTarget | null {
+export function resolveShadowHostMountTarget(doc: Document = document): ShadowHostMountTarget | null {
   const fsEl = doc.fullscreenElement;
   if (fsEl instanceof HTMLElement) {
-    if (isReplacedFullscreenElement(fsEl)) {
-      const fallbackHost = doc.body ?? doc.documentElement;
-      if (!fallbackHost) {
-        return null;
-      }
-      return { host: fallbackHost, useTopLayerPopover: true };
-    }
-    return { host: fsEl, useTopLayerPopover: false };
+    if (!isReplacedFullscreenElement(fsEl)) return { host: fsEl, useTopLayerPopover: false };
+    const fallback = doc.body ?? doc.documentElement;
+    return fallback ? { host: fallback, useTopLayerPopover: true } : null;
   }
-
   const defaultHost = doc.body ?? doc.documentElement;
-  if (!defaultHost) {
-    return null;
-  }
-  return { host: defaultHost, useTopLayerPopover: false };
+  return defaultHost ? { host: defaultHost, useTopLayerPopover: false } : null;
 }
 
-function isPopoverOpen(el: HTMLElement): boolean {
-  try {
-    return el.matches(':popover-open');
-  } catch {
-    return false;
-  }
+function safeCall(fn?: () => void): void {
+  try { fn?.(); } catch { /* ignore */ }
 }
 
-/**
- * Mounts or re-mounts `shadowHost` into `target` and manages `popover="manual"`
- * top-layer promotion when a replaced element (such as `<video>`) is fullscreen.
- */
 export function syncShadowHostMount(
   shadowHost: HTMLElement,
   target: ShadowHostMountTarget,
   options?: { bringToFront?: boolean },
 ): void {
   if (!target.useTopLayerPopover && shadowHost.hasAttribute('popover')) {
-    if (typeof shadowHost.hidePopover === 'function') {
-      try {
-        shadowHost.hidePopover();
-      } catch {
-        // Ignore if popover is already closed.
-      }
-    }
+    safeCall(() => shadowHost.hidePopover?.());
     shadowHost.removeAttribute('popover');
   }
+  if (shadowHost.parentElement !== target.host) target.host.append(shadowHost);
+  if (!target.useTopLayerPopover) return;
 
-  if (shadowHost.parentElement !== target.host) {
-    target.host.append(shadowHost);
-  }
+  if (!shadowHost.hasAttribute('popover')) shadowHost.setAttribute('popover', 'manual');
+  if (typeof shadowHost.showPopover !== 'function') return;
 
-  if (target.useTopLayerPopover) {
-    if (!shadowHost.hasAttribute('popover')) {
-      shadowHost.setAttribute('popover', 'manual');
-    }
-    if (typeof shadowHost.showPopover === 'function') {
-      const alreadyOpen = isPopoverOpen(shadowHost);
-      if (alreadyOpen && options?.bringToFront && typeof shadowHost.hidePopover === 'function') {
-        try {
-          shadowHost.hidePopover();
-        } catch {
-          // Ignore if popover is already closed.
-        }
-      }
-      if (!alreadyOpen || options?.bringToFront) {
-        try {
-          shadowHost.showPopover();
-        } catch {
-          // Ignore if already open or unsupported in environment.
-        }
-      }
-    }
-  }
+  let alreadyOpen = false;
+  try { alreadyOpen = shadowHost.matches(':popover-open'); } catch { /* ignore */ }
+  if (alreadyOpen && options?.bringToFront) safeCall(() => shadowHost.hidePopover?.());
+  if (!alreadyOpen || options?.bringToFront) safeCall(() => shadowHost.showPopover());
 }

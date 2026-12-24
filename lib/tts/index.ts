@@ -1,50 +1,7 @@
 export {
-  DEFAULT_SUPERTONIC_STEPS,
-  DEFAULT_TTS_SPEED,
-  DEFAULT_TTS_VOICE,
-  MAX_TTS_SPEED,
-  MIN_TTS_SPEED,
-  SUPERTONIC_APPROX_SIZE_MB,
-  SUPERTONIC_HF_BASE_URL,
-  SUPERTONIC_LANGUAGES,
-  SUPERTONIC_LANGUAGE_CODES,
-  SUPERTONIC_MODEL_ID,
-  SUPERTONIC_SAMPLE_RATE,
-  SUPERTONIC_VOICES,
-  SUPERTONIC_VOICE_IDS,
-  TTS_SPEED_OPTIONS,
-  detectSpeechLanguageHeuristic,
-  isInstalledAudioLanguage,
-  isSupertonicLanguage,
-  isSupertonicVoice,
-  isChromeTtsFallbackLanguage,
-  sanitizeSupertonicVoice,
-  type ChromeTtsFallbackLanguageCode,
-  type SupertonicLanguageCode,
-  type SupertonicLanguageInfo,
+  SUPERTONIC_APPROX_SIZE_MB, SUPERTONIC_LANGUAGES, SUPERTONIC_VOICES, TTS_SPEED_OPTIONS,
+  detectSpeechLanguageHeuristic, isInstalledAudioLanguage, isSupertonicVoice,
   type SupertonicVoiceId,
-  type SupertonicVoiceOption,
-  type TtsLanguageCode,
 } from './languages';
-export {
-  SUPERTONIC_INSTALLED_STORAGE_KEY,
-  loadTtsModelInstalled,
-  saveTtsModelInstalled,
-  subscribeTtsModelInstalled,
-  type StoredSupertonicModel,
-  type SupertonicConfig,
-  type SupertonicVoiceStyleJson,
-  type TtsModelDownloadProgress,
-} from './packageStore';
-export {
-  chunkSupertonicText,
-  encodeSupertonicText,
-  preprocessSupertonicText,
-  type EncodedSupertonicText,
-} from './supertonicText';
-export {
-  TtsClient,
-  type TtsPlaybackStatus,
-  type TtsSpeakRequest,
-  type TtsState,
-} from './ttsClient';
+export { loadTtsModelInstalled, subscribeTtsModelInstalled, type TtsModelDownloadProgress } from './packageStore';
+export { TtsClient, type TtsPlaybackStatus, type TtsSpeakRequest, type TtsState } from './ttsClient';

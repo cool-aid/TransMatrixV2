@@ -1,14 +1,11 @@
 import {
-  LOCAL_STREAM_PORT,
-  type LocalChatCompletionRequest,
-  type LocalListModelsResponse,
-  type LocalStreamClientMessage,
-  type LocalStreamServerMessage,
-  type LocalTestConnectionResponse,
-  type RuntimeMessage,
+  LOCAL_STREAM_PORT, type LocalChatCompletionRequest, type LocalListModelsResponse,
+  type LocalStreamClientMessage, type LocalStreamServerMessage,
+  type LocalTestConnectionResponse, type RuntimeMessage,
 } from '@/lib/messaging/protocol';
+import { assertLocalServerUrl } from '@/lib/settings';
 import type { ConnectionTestResult, LocalModelInfo } from '@/lib/types';
-import { assertLocalServerUrl } from './urlValidator';
+import { createAbortError } from '../shared';
 
 export interface StreamProxyCallbacks {
   onThinking?: (active: boolean) => void;
@@ -17,181 +14,75 @@ export interface StreamProxyCallbacks {
   onError?: (error: string) => void;
 }
 
-function createAbortError(message = 'The operation was aborted.'): Error {
-  if (typeof DOMException !== 'undefined') {
-    return new DOMException(message, 'AbortError');
-  }
-  const err = new Error(message);
-  err.name = 'AbortError';
-  return err;
-}
+const sendRuntime = <T>(msg: RuntimeMessage): Promise<T> => chrome.runtime.sendMessage(msg) as Promise<T>;
+const safe = (fn: () => void): void => { try { fn(); } catch { /* ignore */ } };
 
-function sendRuntimeMessage<TResponse>(message: RuntimeMessage): Promise<TResponse> {
-  return chrome.runtime.sendMessage(message) as Promise<TResponse>;
-}
-
-/**
- * Requests the background worker to list models on the local server.
- */
 export async function listModelsViaBackground(serverUrl: string): Promise<LocalModelInfo[]> {
-  const normalizedUrl = assertLocalServerUrl(serverUrl);
-  const response = await sendRuntimeMessage<LocalListModelsResponse>({
-    type: 'LOCAL_LIST_MODELS',
-    serverUrl: normalizedUrl,
+  const res = await sendRuntime<LocalListModelsResponse>({
+    type: 'LOCAL_LIST_MODELS', serverUrl: assertLocalServerUrl(serverUrl),
   });
-
-  if (!response?.ok) {
-    throw new Error(response?.error ?? 'Failed to list local models.');
-  }
-  return response.models;
+  if (!res?.ok) throw new Error(res?.error ?? 'Failed to list local models.');
+  return res.models;
 }
 
-/**
- * Requests the background worker to test connectivity and model availability on the local server.
- */
-export async function testConnectionViaBackground(
-  serverUrl: string,
-  preferredModel?: string,
-): Promise<ConnectionTestResult> {
+export async function testConnectionViaBackground(serverUrl: string, preferredModel?: string): Promise<ConnectionTestResult> {
+  const fail = (error: string): ConnectionTestResult => ({
+    ok: false, reachable: false, models: [], selectedModel: null, modelLoaded: false, error,
+  });
   try {
-    const normalizedUrl = assertLocalServerUrl(serverUrl);
-    const trimmedPreferred = preferredModel?.trim();
-    const response = await sendRuntimeMessage<LocalTestConnectionResponse>({
+    const trimmed = preferredModel?.trim();
+    const res = await sendRuntime<LocalTestConnectionResponse>({
       type: 'LOCAL_TEST_CONNECTION',
-      serverUrl: normalizedUrl,
-      ...(trimmedPreferred ? { preferredModel: trimmedPreferred } : {}),
+      serverUrl: assertLocalServerUrl(serverUrl),
+      ...(trimmed ? { preferredModel: trimmed } : {}),
     });
-
-    if (!response) {
-      return {
-        ok: false,
-        reachable: false,
-        models: [],
-        selectedModel: null,
-        modelLoaded: false,
-        error: 'No response from background service worker.',
-      };
-    }
-    return response;
+    return res ?? fail('No response from background service worker.');
   } catch (err) {
-    return {
-      ok: false,
-      reachable: false,
-      models: [],
-      selectedModel: null,
-      modelLoaded: false,
-      error: err instanceof Error ? err.message : String(err),
-    };
+    return fail(err instanceof Error ? err.message : String(err));
   }
 }
 
-/**
- * Streams a local chat completion over a dedicated `chrome.runtime.Port` through the
- * background service worker, forwarding `AbortSignal` cancellations and cleaning up listeners.
- */
 export function streamChatCompletionViaBackground(
-  req: LocalChatCompletionRequest,
-  callbacks: StreamProxyCallbacks,
-  signal?: AbortSignal,
+  req: LocalChatCompletionRequest, callbacks: StreamProxyCallbacks, signal?: AbortSignal,
 ): Promise<string> {
   const normalizedUrl = assertLocalServerUrl(req.serverUrl);
-
-  if (signal?.aborted) {
-    return Promise.reject(createAbortError());
-  }
+  if (signal?.aborted) return Promise.reject(createAbortError());
 
   return new Promise<string>((resolve, reject) => {
     const port = chrome.runtime.connect({ name: LOCAL_STREAM_PORT });
     let settled = false;
-
     const cleanup = (): void => {
-      try {
-        port.onMessage.removeListener(onMessage);
-      } catch {
-        // Ignore Extension context invalidated errors during teardown.
-      }
-      try {
-        port.onDisconnect.removeListener(onDisconnect);
-      } catch {
-        // Ignore Extension context invalidated errors during teardown.
-      }
+      safe(() => port.onMessage.removeListener(onMessage));
+      safe(() => port.onDisconnect.removeListener(onDisconnect));
       signal?.removeEventListener('abort', onAbort);
-      try {
-        port.disconnect();
-      } catch {
-        // Ignore disconnect errors if port is already closed.
-      }
+      safe(() => port.disconnect());
+    };
+    const settleError = (errMsg: string, err: Error = new Error(errMsg)): void => {
+      if (settled) return;
+      settled = true; cleanup(); callbacks.onError?.(errMsg); reject(err);
     };
 
     const onMessage = (rawMsg: unknown): void => {
       const msg = rawMsg as LocalStreamServerMessage | undefined;
       if (!msg || msg.requestId !== req.requestId || settled) return;
-
-      switch (msg.type) {
-        case 'thinking':
-          callbacks.onThinking?.(msg.active);
-          break;
-        case 'delta':
-          callbacks.onDelta?.(msg.text);
-          break;
-        case 'done':
-          settled = true;
-          cleanup();
-          callbacks.onDone?.(msg.content);
-          resolve(msg.content);
-          break;
-        case 'error':
-          settled = true;
-          cleanup();
-          callbacks.onError?.(msg.error);
-          reject(new Error(msg.error));
-          break;
-      }
+      if (msg.type === 'thinking') callbacks.onThinking?.(msg.active);
+      else if (msg.type === 'delta') callbacks.onDelta?.(msg.text);
+      else if (msg.type === 'done') { settled = true; cleanup(); callbacks.onDone?.(msg.content); resolve(msg.content); }
+      else if (msg.type === 'error') settleError(msg.error);
     };
-
     const onDisconnect = (): void => {
-      if (settled) return;
-      settled = true;
-      let lastErrorMessage: string | undefined;
-      try {
-        lastErrorMessage = chrome.runtime?.lastError?.message;
-      } catch {
-        // Ignore Extension context invalidated errors.
-      }
-      const errMsg = lastErrorMessage ?? 'Background stream port disconnected.';
-      cleanup();
-      callbacks.onError?.(errMsg);
-      reject(new Error(errMsg));
+      let lastError: string | undefined;
+      safe(() => { lastError = chrome.runtime?.lastError?.message; });
+      settleError(lastError ?? 'Background stream port disconnected.');
     };
-
     const onAbort = (): void => {
-      if (settled) return;
-      settled = true;
-      const abortMsg: LocalStreamClientMessage = {
-        type: 'abort',
-        requestId: req.requestId,
-      };
-      try {
-        port.postMessage(abortMsg);
-      } catch {
-        // Ignore if port already disconnected.
-      }
-      cleanup();
-      callbacks.onError?.('Request aborted');
-      reject(createAbortError());
+      safe(() => port.postMessage({ type: 'abort', requestId: req.requestId } satisfies LocalStreamClientMessage));
+      settleError('Request aborted', createAbortError());
     };
 
     port.onMessage.addListener(onMessage);
     port.onDisconnect.addListener(onDisconnect);
     signal?.addEventListener('abort', onAbort, { once: true });
-
-    const startMsg: LocalStreamClientMessage = {
-      type: 'start',
-      payload: {
-        ...req,
-        serverUrl: normalizedUrl,
-      },
-    };
-    port.postMessage(startMsg);
+    port.postMessage({ type: 'start', payload: { ...req, serverUrl: normalizedUrl } } satisfies LocalStreamClientMessage);
   });
 }
