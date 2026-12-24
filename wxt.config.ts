@@ -21,15 +21,6 @@ export default defineConfig({
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
-    host_permissions: [
-      'http://localhost/*',
-      'https://localhost/*',
-      'http://127.0.0.1/*',
-      'https://127.0.0.1/*',
-      'https://huggingface.co/*',
-      'https://*.huggingface.co/*',
-      'https://*.hf.co/*',
-    ],
     icons: {
       16: 'icon/16.png',
       48: 'icon/48.png',
