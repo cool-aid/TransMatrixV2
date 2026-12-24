@@ -10,10 +10,18 @@ import type {
 
 export interface TranslationOrchestratorOptions { cache?: SessionCache; registry?: EngineRegistry; }
 
-const createSessionId = (): string =>
-  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `tm-session-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+let fallbackSessionCounter = 0;
+const createSessionId = (): string => {
+  if (typeof crypto !== 'undefined') {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    if (typeof crypto.getRandomValues === 'function') {
+      const bytes = crypto.getRandomValues(new Uint8Array(8));
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      return `tm-session-${Date.now()}-${hex}`;
+    }
+  }
+  return `tm-session-${Date.now()}-${++fallbackSessionCounter}`;
+};
 const getErrorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 const filterTargets = (langs: readonly LanguageCode[], src: LanguageCode | null): LanguageCode[] =>
   src ? langs.filter((l) => l !== src) : [...langs];
