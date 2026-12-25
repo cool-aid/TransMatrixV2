@@ -80,7 +80,9 @@ describe('lib/tts/languages (Supertonic 3)', () => {
     expect(isSupertonicLanguage('de')).toBe(true);
     expect(isSupertonicLanguage('ru')).toBe(true);
     expect(isSupertonicLanguage('zh')).toBe(false);
+    expect(isSupertonicLanguage('th')).toBe(false);
     expect(isChromeTtsFallbackLanguage('zh')).toBe(true);
+    expect(isChromeTtsFallbackLanguage('th')).toBe(true);
     expect(isChromeTtsFallbackLanguage('en')).toBe(false);
 
     expect(isSupertonicVoice('F1')).toBe(true);
@@ -93,6 +95,7 @@ describe('lib/tts/languages (Supertonic 3)', () => {
     expect(isInstalledAudioLanguage('en', false)).toBe(false);
     expect(isInstalledAudioLanguage('ja', false)).toBe(false);
     expect(isInstalledAudioLanguage('zh', false)).toBe(true);
+    expect(isInstalledAudioLanguage('th', false)).toBe(true);
     expect(isInstalledAudioLanguage('en', true)).toBe(true);
     expect(isInstalledAudioLanguage('ja', true)).toBe(true);
     expect(isInstalledAudioLanguage('de', true)).toBe(true);
@@ -102,6 +105,7 @@ describe('lib/tts/languages (Supertonic 3)', () => {
   it('detects speech language heuristically across scripts and European languages', () => {
     expect(detectSpeechLanguageHeuristic('Hello world')).toBe('en');
     expect(detectSpeechLanguageHeuristic('你好世界')).toBe('zh');
+    expect(detectSpeechLanguageHeuristic('สวัสดีครับ')).toBe('th');
     expect(detectSpeechLanguageHeuristic('こんにちは世界')).toBe('ja');
     expect(detectSpeechLanguageHeuristic('안녕하세요')).toBe('ko');
     expect(detectSpeechLanguageHeuristic('Привет мир')).toBe('ru');

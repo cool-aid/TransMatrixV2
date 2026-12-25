@@ -42,6 +42,12 @@ export class ChromeTranslator implements Translator {
   private readonly resolvedCache = new Map<string, ChromeTranslatorInstance>();
   private generation = 0;
 
+  private async getAvailability(sourceLanguage: LanguageCode, targetLanguage: LanguageCode): Promise<string | undefined> {
+    const api = globalThis.Translator;
+    if (!api || typeof api.availability !== 'function') return undefined;
+    return api.availability({ sourceLanguage, targetLanguage });
+  }
+
   private async getOrCreateTranslator(
     sourceLanguage: LanguageCode, targetLanguage: LanguageCode,
     signal?: AbortSignal, onProgress?: (progress: DownloadProgress) => void,
@@ -125,10 +131,7 @@ export class ChromeTranslator implements Translator {
     return translated;
   }
 
-  async translate(request: TranslateRequest): Promise<string> {
-    throwIfAborted(request.signal);
-    if (request.sourceLanguage === request.targetLanguage) return request.text;
-
+  private async translateDirect(request: TranslateRequest): Promise<string> {
     const key = `${request.sourceLanguage}->${request.targetLanguage}`;
     const fromCache = this.resolvedCache.has(key);
     const translator = await this.getOrCreateTranslator(request.sourceLanguage, request.targetLanguage, request.signal, request.onProgress);
@@ -154,6 +157,44 @@ export class ChromeTranslator implements Translator {
         throw retryError;
       }
     }
+  }
+
+  async translate(request: TranslateRequest): Promise<string> {
+    throwIfAborted(request.signal);
+    if (request.sourceLanguage === request.targetLanguage) return request.text;
+
+    const key = `${request.sourceLanguage}->${request.targetLanguage}`;
+    if (!this.resolvedCache.has(key) && request.sourceLanguage !== 'en' && request.targetLanguage !== 'en') {
+      const api = globalThis.Translator;
+      if (api && typeof api.availability === 'function' && typeof api.create === 'function') {
+        const directStatus = await this.getAvailability(request.sourceLanguage, request.targetLanguage);
+        if (!isUsableAvailability(directStatus as import('./types').ChromeAIAvailability | undefined)) {
+          const [toEn, fromEn] = await Promise.all([
+            this.getAvailability(request.sourceLanguage, 'en'),
+            this.getAvailability('en', request.targetLanguage),
+          ]);
+          if (
+            isUsableAvailability(toEn as import('./types').ChromeAIAvailability | undefined) &&
+            isUsableAvailability(fromEn as import('./types').ChromeAIAvailability | undefined)
+          ) {
+            const pivotText = await this.translateDirect({
+              text: request.text,
+              sourceLanguage: request.sourceLanguage,
+              targetLanguage: 'en',
+              signal: request.signal,
+              onProgress: request.onProgress,
+            });
+            return this.translateDirect({
+              ...request,
+              text: pivotText,
+              sourceLanguage: 'en',
+            });
+          }
+        }
+      }
+    }
+
+    return this.translateDirect(request);
   }
 
   dispose(): void {

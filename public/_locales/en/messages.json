@@ -17,6 +17,7 @@
   "langPt": { "message": "Portuguese", "description": "Language name." },
   "langRu": { "message": "Russian", "description": "Language name." },
   "langEs": { "message": "Spanish", "description": "Language name." },
+  "langTh": { "message": "Thai", "description": "Language name." },
   "uiLanguageLabel": {
     "message": "Interface language",
     "description": "Label for the extension UI language switcher."

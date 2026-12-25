@@ -15,6 +15,7 @@
   "langPt": { "message": "葡萄牙语" },
   "langRu": { "message": "俄语" },
   "langEs": { "message": "西班牙语" },
+  "langTh": { "message": "泰语" },
   "uiLanguageLabel": { "message": "界面语言" },
   "uiLanguageAuto": { "message": "自动（浏览器）" },
   "tabTranslation": { "message": "翻译" },

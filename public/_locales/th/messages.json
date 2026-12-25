@@ -1,0 +1,326 @@
+{
+  "extDescription": { "message": "แปลข้อความที่เลือกเป็นหลายภาษาพร้อมกันด้วย AI บนอุปกรณ์" },
+  "contextMenuTranslate": { "message": "แปลด้วย TransMatrix" },
+  "langZh": { "message": "จีน" },
+  "langEn": { "message": "อังกฤษ" },
+  "langFr": { "message": "ฝรั่งเศส" },
+  "langDe": { "message": "เยอรมัน" },
+  "langIt": { "message": "อิตาลี" },
+  "langJa": { "message": "ญี่ปุ่น" },
+  "langKo": { "message": "เกาหลี" },
+  "langPt": { "message": "โปรตุเกส" },
+  "langRu": { "message": "รัสเซีย" },
+  "langEs": { "message": "สเปน" },
+  "langTh": { "message": "ไทย" },
+  "uiLanguageLabel": { "message": "ภาษาของอินเทอร์เฟซ" },
+  "uiLanguageAuto": { "message": "อัตโนมัติ (เบราว์เซอร์)" },
+  "tabTranslation": { "message": "การแปล" },
+  "tabEngine": { "message": "เอนจิน" },
+  "tabAudio": { "message": "เสียง" },
+  "tabsAriaLabel": { "message": "ส่วนการตั้งค่า" },
+  "routeAuto": { "message": "AUTO" },
+  "saveSaving": { "message": "กำลังบันทึก…" },
+  "saveSaved": { "message": "บันทึกแล้ว" },
+  "saveFailed": { "message": "บันทึกไม่สำเร็จ" },
+  "loadingSettings": { "message": "กำลังโหลดการตั้งค่า…" },
+  "loadSettingsFailed": { "message": "ไม่สามารถโหลดการตั้งค่าได้" },
+  "languagesHeading": { "message": "ภาษา" },
+  "targetCountAria": {
+    "message": "เลือกแล้ว $COUNT$ จาก $MAX$ ภาษา",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "targetCountActive": {
+    "message": "เปิดใช้ $COUNT$ / $MAX$",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "sourceLanguage": { "message": "ภาษาต้นทาง" },
+  "autoDetect": { "message": "ตรวจจับอัตโนมัติ" },
+  "targetLanguages": { "message": "ภาษาปลายทาง" },
+  "pickRange": {
+    "message": "เลือก 1–$MAX$ ภาษา",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "targetMinWarning": { "message": "เลือกภาษาปลายทางอย่างน้อย 1 ภาษา" },
+  "targetMaxWarning": {
+    "message": "เลือกภาษาปลายทางได้สูงสุด $MAX$ ภาษา",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "engineHeading": { "message": "เอนจินการแปล" },
+  "engineChrome": { "message": "ในตัว Chrome" },
+  "engineLocalMode": { "message": "โหมดโลคอล" },
+  "engineOnDevice": { "message": "บนอุปกรณ์" },
+  "engineZeroConfig": { "message": "AI ในเบราว์เซอร์ไม่ต้องตั้งค่า" },
+  "engineChromeHint": { "message": "ใช้ API บนอุปกรณ์ของ Chrome ได้แก่ Translator, LanguageDetector และ Prompt" },
+  "engineCapabilitiesAria": { "message": "API ของ Chrome ที่รวมอยู่" },
+  "capabilityTranslator": { "message": "แปลเป็นหลายภาษาพร้อมกัน" },
+  "capabilityDetector": { "message": "ตรวจจับภาษาต้นทางอัตโนมัติ" },
+  "capabilityPrompt": { "message": "คำอธิบายไวยากรณ์และรายละเอียดความหมาย" },
+  "grammarHeading": { "message": "คำอธิบายไวยากรณ์" },
+  "grammarHint": { "message": "แสดงปุ่มอธิบายไวยากรณ์สำหรับข้อความต้นฉบับ" },
+  "explanationLanguage": { "message": "ภาษาของคำอธิบาย" },
+  "localPanelAria": { "message": "การตั้งค่าโหมดโลคอล" },
+  "localServerUrl": { "message": "URL เซิร์ฟเวอร์โลคอล" },
+  "localSetupInfoAria": { "message": "คำแนะนำการตั้งค่าเซิร์ฟเวอร์โลคอล" },
+  "localSetupTitle": { "message": "การตั้งค่าเซิร์ฟเวอร์โลคอล" },
+  "localSetupIntro": { "message": "ใช้งานได้กับเซิร์ฟเวอร์ที่รองรับ OpenAI บน localhost หรือ 127.0.0.1" },
+  "localSetupOllamaTip": { "message": "อนุญาตคำขอจากส่วนขยายด้วย OLLAMA_ORIGINS=\"chrome-extension://*\"" },
+  "localSetupLmStudioTip": { "message": "แอปเดสก์ท็อปที่ใช้ง่ายที่สุด — ติดตั้ง โหลดโมเดล แล้วเริ่มเซิร์ฟเวอร์โลคอล" },
+  "localSetupOthers": { "message": "อื่น ๆ" },
+  "localSetupOtherTip": { "message": "ใช้ URL /v1 ที่รองรับ OpenAI ของเซิร์ฟเวอร์คุณ" },
+  "localSetupFooter": { "message": "โมเดลที่แนะนำ: index-translate-9b เพิ่งเริ่มใช้โมเดลโลคอล? คลิกเครื่องมือด้านบนเพื่อติดตั้ง โหลดโมเดล กรอก URL แล้วคลิกรีเฟรช" },
+  "localUrlError": { "message": "ที่อยู่เซิร์ฟเวอร์ต้องใช้ localhost หรือ 127.0.0.1" },
+  "localUrlHint": { "message": "คำขอทั้งหมดจะทำงานบนอุปกรณ์ผ่าน localhost หรือ 127.0.0.1" },
+  "loadedModel": { "message": "โมเดลที่โหลดอยู่" },
+  "refresh": { "message": "รีเฟรช" },
+  "refreshing": { "message": "กำลังรีเฟรช…" },
+  "modelNotLoadedOption": {
+    "message": "$MODEL$ (ยังไม่ได้โหลด)",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "loadingModels": { "message": "กำลังโหลดโมเดล…" },
+  "noModelsLoaded": { "message": "ไม่มีโมเดลที่โหลดอยู่" },
+  "listModelsFailed": { "message": "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์โลคอลเพื่อแสดงรายการโมเดลได้" },
+  "noModelsOnServerRefresh": { "message": "ไม่มีโมเดลโหลดอยู่บนเซิร์ฟเวอร์โลคอล โปรดโหลดโมเดลแล้วคลิกรีเฟรช" },
+  "modelsAvailable": {
+    "message": "โมเดลโลคอลที่ใช้งานได้: $COUNT$",
+    "placeholders": { "count": { "content": "$1", "example": "2" } }
+  },
+  "testConnection": { "message": "ทดสอบการเชื่อมต่อ" },
+  "testingConnection": { "message": "กำลังทดสอบ…" },
+  "connectedReady": {
+    "message": "เชื่อมต่อแล้ว — $MODEL$ โหลดเสร็จและพร้อมใช้งาน",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "serverReachableModelNotLoaded": { "message": "เชื่อมต่อเซิร์ฟเวอร์ได้ แต่ยังไม่ได้โหลดโมเดลที่เลือก" },
+  "modelNotLoadedOnServer": {
+    "message": "โมเดล \"$MODEL$\" ยังไม่ได้โหลดบนเซิร์ฟเวอร์โลคอล",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "noModelsOnServer": { "message": "ยังไม่มีโมเดลโหลดอยู่บนเซิร์ฟเวอร์โลคอลในขณะนี้" },
+  "couldNotReachServer": { "message": "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์โลคอลได้" },
+  "couldNotReachServerDetail": {
+    "message": "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์โลคอลได้ ($DETAIL$)",
+    "placeholders": { "detail": { "content": "$1", "example": "Failed to fetch" } }
+  },
+  "readAloudHeading": { "message": "อ่านออกเสียง" },
+  "ttsModelReady": { "message": "โมเดลพร้อมใช้" },
+  "ttsNotInstalled": { "message": "ยังไม่ได้ติดตั้ง" },
+  "ttsVoice": { "message": "เสียงอ่าน" },
+  "ttsReadingSpeed": { "message": "ความเร็วการอ่าน" },
+  "ttsVoiceFemale": {
+    "message": "หญิง $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "F1" }
+    }
+  },
+  "ttsVoiceMale": {
+    "message": "ชาย $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "M1" }
+    }
+  },
+  "ttsSpeedNormal": {
+    "message": "$SPEED$ (ปกติ)",
+    "placeholders": { "speed": { "content": "$1", "example": "1.0×" } }
+  },
+  "ttsVoiceModel": { "message": "โมเดลเสียง" },
+  "ttsPackageHint": {
+    "message": "เสียง Supertonic 3 บนอุปกรณ์สำหรับ $LANGUAGES$ ส่วนภาษาจีนและภาษาไทยใช้เอนจินอ่านออกเสียงในตัวของ Chrome",
+    "placeholders": { "languages": { "content": "$1", "example": "อังกฤษ, ญี่ปุ่น, เกาหลี" } }
+  },
+  "ttsStarting": { "message": "กำลังเริ่มต้น…" },
+  "ttsDownloading": { "message": "กำลังดาวน์โหลด" },
+  "ttsStageStarting": { "message": "กำลังเริ่มดาวน์โหลด" },
+  "ttsStageConfig": { "message": "การตั้งค่าและชุดเสียง" },
+  "ttsStageTokenizer": { "message": "Tokenizer" },
+  "ttsStageVoices": {
+    "message": "ชุดเสียง ($DONE$/$TOTAL$)",
+    "placeholders": {
+      "done": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "10" }
+    }
+  },
+  "ttsStageSaving": {
+    "message": "กำลังบันทึก $FILE$",
+    "placeholders": { "file": { "content": "$1", "example": "Vocoder" } }
+  },
+  "ttsStageFinalizing": { "message": "กำลังจัดเก็บข้อมูลบนอุปกรณ์ให้เสร็จสมบูรณ์" },
+  "ttsDownloadAria": { "message": "กำลังดาวน์โหลดโมเดล Supertonic 3" },
+  "cancel": { "message": "ยกเลิก" },
+  "ttsCancelAria": { "message": "ยกเลิกการดาวน์โหลด Supertonic 3" },
+  "remove": { "message": "ลบ" },
+  "removing": { "message": "กำลังลบ…" },
+  "ttsRemoveAria": { "message": "ลบโมเดล Supertonic 3" },
+  "install": { "message": "ติดตั้ง" },
+  "ttsInstallAria": { "message": "ติดตั้งโมเดล Supertonic 3" },
+  "ttsInstallFailed": { "message": "ไม่สามารถติดตั้งโมเดล Supertonic 3 ได้" },
+  "ttsWorkerNoResponse": { "message": "Background worker ไม่ตอบสนอง โปรดโหลดส่วนขยายใหม่แล้วลองอีกครั้ง" },
+  "ttsStartFailed": { "message": "ไม่สามารถเริ่มดาวน์โหลดโมเดลได้" },
+  "ttsRemoveFailed": { "message": "ไม่สามารถลบโมเดล Supertonic 3 ได้" },
+  "ttsSynthesisFailed": { "message": "สังเคราะห์เสียงไม่สำเร็จ" },
+  "ttsChromeUnavailable": { "message": "ไม่สามารถใช้งานเอนจิน TTS ของ Chrome ได้" },
+  "ttsSupertonicUnavailable": { "message": "ไม่สามารถใช้งานเอนจินเสียง Supertonic 3 ได้" },
+  "downloadingDetector": { "message": "กำลังดาวน์โหลดตัวตรวจจับภาษา…" },
+  "downloadingLanguageModel": {
+    "message": "กำลังดาวน์โหลด $MODEL$…",
+    "placeholders": { "model": { "content": "$1", "example": "Gemini Nano" } }
+  },
+  "downloadingPair": {
+    "message": "กำลังดาวน์โหลดชุดภาษา $SOURCE$ → $TARGET$…",
+    "placeholders": {
+      "source": { "content": "$1", "example": "อังกฤษ" },
+      "target": { "content": "$2", "example": "ญี่ปุ่น" }
+    }
+  },
+  "downloadingPack": { "message": "กำลังดาวน์โหลดชุดภาษา…" },
+  "engineLocalWithModel": {
+    "message": "โลคอล · $MODEL$",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "engineLocal": { "message": "โลคอล" },
+  "sourceAutoLabel": {
+    "message": "$LANGUAGE$ · อัตโนมัติ",
+    "placeholders": { "language": { "content": "$1", "example": "อังกฤษ" } }
+  },
+  "detecting": { "message": "กำลังตรวจจับ…" },
+  "listen": { "message": "ฟัง" },
+  "stop": { "message": "หยุด" },
+  "loadingShort": { "message": "กำลังโหลด…" },
+  "listenAria": {
+    "message": "ฟัง$LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "คำแปลภาษาญี่ปุ่น" } }
+  },
+  "stopReadingAria": {
+    "message": "หยุดอ่าน$LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "คำแปลภาษาญี่ปุ่น" } }
+  },
+  "loadingAudioAria": {
+    "message": "กำลังโหลดเสียง$LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "คำแปลภาษาญี่ปุ่น" } }
+  },
+  "translationFailed": { "message": "แปลไม่สำเร็จ" },
+  "thinking": { "message": "กำลังคิด…" },
+  "translating": { "message": "กำลังแปล…" },
+  "windowAria": { "message": "หน้าต่างแปล TransMatrix" },
+  "switchToLocal": { "message": "สลับเป็นโหมดโลคอล" },
+  "switchToChrome": { "message": "สลับเป็นโหมดในตัว Chrome" },
+  "engineBadgeAria": {
+    "message": "เอนจิน: $ENGINE$ คลิกเพื่อสลับเอนจิน",
+    "placeholders": { "engine": { "content": "$1", "example": "ในตัว Chrome" } }
+  },
+  "closeWindowAria": { "message": "ปิดหน้าต่างคำแปล" },
+  "closeTitle": { "message": "ปิด (Esc)" },
+  "reasonerUnavailable": { "message": "คำอธิบายไวยากรณ์และการจับคู่วลีต้องใช้ LanguageModel ในตัวของ Chrome (Gemini Nano) หรือโหมดโลคอล" },
+  "audioPlaybackError": {
+    "message": "ข้อผิดพลาดในการเล่นเสียง: $ERROR$",
+    "placeholders": { "error": { "content": "$1", "example": "สังเคราะห์เสียงไม่สำเร็จ" } }
+  },
+  "downloadRetry": { "message": "ดาวน์โหลดและลองใหม่" },
+  "preparingTranslation": { "message": "กำลังเตรียมการแปล…" },
+  "originalTextAria": { "message": "ข้อความต้นฉบับ" },
+  "originalBadge": { "message": "ต้นฉบับ" },
+  "matching": { "message": "กำลังจับคู่…" },
+  "rowTranslationAria": {
+    "message": "คำแปลภาษา$LANGUAGE$",
+    "placeholders": { "language": { "content": "$1", "example": "ญี่ปุ่น" } }
+  },
+  "copy": { "message": "คัดลอก" },
+  "copied": { "message": "คัดลอกแล้ว" },
+  "copyAria": {
+    "message": "คัดลอกคำแปลภาษา$LANGUAGE$",
+    "placeholders": { "language": { "content": "$1", "example": "ญี่ปุ่น" } }
+  },
+  "explainGrammar": { "message": "อธิบายไวยากรณ์" },
+  "explainGrammarAria": {
+    "message": "อธิบายไวยากรณ์ภาษา$LANGUAGE$",
+    "placeholders": { "language": { "content": "$1", "example": "อังกฤษ" } }
+  },
+  "analyzingGrammar": { "message": "กำลังวิเคราะห์ไวยากรณ์…" },
+  "grammarFailed": { "message": "ไม่สามารถอธิบายไวยากรณ์ได้" },
+  "retry": { "message": "ลองอีกครั้ง" },
+  "grammarBreakdown": { "message": "โครงสร้างไวยากรณ์" },
+  "showGrammar": { "message": "แสดงไวยากรณ์" },
+  "hideGrammar": { "message": "ซ่อนไวยากรณ์" },
+  "stopReading": { "message": "หยุดอ่าน" },
+  "loadingAudio": { "message": "กำลังโหลดเสียง…" },
+  "readAloud": { "message": "อ่านออกเสียง" },
+  "standaloneEmpty": {
+    "message": "เลือกข้อความบนหน้าเว็บหรือ PDF จากนั้นคลิกขวาแล้วเลือก “$MENU$”",
+    "placeholders": { "menu": { "content": "$1", "example": "แปลด้วย TransMatrix" } }
+  },
+  "noticeTruncated": {
+    "message": "ข้อความที่เลือกยาวเกิน $MAX$ ตัวอักษร ($LENGTH$ ตัวอักษร) จึงถูกตัดทอน",
+    "placeholders": {
+      "max": { "content": "$1", "example": "2000" },
+      "length": { "content": "$2", "example": "2400" }
+    }
+  },
+  "noticeAlreadyIn": {
+    "message": "ข้อความต้นฉบับเป็นภาษา$LANGUAGE$อยู่แล้ว",
+    "placeholders": { "language": { "content": "$1", "example": "ญี่ปุ่น" } }
+  },
+  "noticeDetectionUnavailable": { "message": "เบราว์เซอร์นี้ไม่รองรับการตรวจจับภาษาอัตโนมัติ โปรดเลือกภาษาต้นทางในการตั้งค่า TransMatrix" },
+  "noticeDetectionFailed": { "message": "ไม่สามารถตรวจจับภาษาต้นทางอัตโนมัติได้ โปรดเลือกภาษาต้นทางในการตั้งค่า TransMatrix" },
+  "noticeDetectorActivation": {
+    "message": "การดาวน์โหลดตัวตรวจจับภาษาต้องใช้การคลิก โปรดคลิก “$BUTTON$” เพื่อดำเนินการต่อ",
+    "placeholders": { "button": { "content": "$1", "example": "ดาวน์โหลดและลองใหม่" } }
+  },
+  "rowModelActivation": {
+    "message": "การดาวน์โหลดโมเดลต้องใช้การคลิก โปรดคลิก “$BUTTON$” เพื่อดำเนินการต่อ",
+    "placeholders": { "button": { "content": "$1", "example": "ดาวน์โหลดและลองใหม่" } }
+  },
+  "noticeModelActivation": {
+    "message": "การดาวน์โหลดโมเดล AI ของ $BROWSER$ ต้องใช้การคลิก โปรดคลิก “$BUTTON$” เพื่อเริ่มดาวน์โหลด",
+    "placeholders": {
+      "browser": { "content": "$1", "example": "Chrome" },
+      "button": { "content": "$2", "example": "ดาวน์โหลดและลองใหม่" }
+    }
+  },
+  "grammarUnavailable": { "message": "ไม่สามารถอธิบายไวยากรณ์ได้หากไม่มีโมเดลเหตุผล" },
+  "grammarGenerateFailed": { "message": "ไม่สามารถสร้างคำอธิบายไวยากรณ์ได้" },
+  "fallbackInvalidUrl": {
+    "message": "URL เซิร์ฟเวอร์โลคอล “$URL$” ไม่ถูกต้อง (ต้องเป็น localhost หรือ 127.0.0.1) กำลังสลับไปใช้ $ENGINE$ AI",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://example.com" },
+      "engine": { "content": "$2", "example": "ในตัว Chrome" }
+    }
+  },
+  "fallbackUnreachable": {
+    "message": "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์โลคอลที่ $URL$ ได้ กำลังสลับไปใช้ $ENGINE$ AI",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "ในตัว Chrome" }
+    }
+  },
+  "fallbackUnreachableDetail": {
+    "message": "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์โลคอลที่ $URL$ ได้ ($DETAIL$) กำลังสลับไปใช้ $ENGINE$ AI",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "detail": { "content": "$2", "example": "Failed to fetch" },
+      "engine": { "content": "$3", "example": "ในตัว Chrome" }
+    }
+  },
+  "fallbackModelNotLoaded": {
+    "message": "โมเดลโลคอล “$MODEL$” ยังไม่ได้โหลดบน $URL$ กำลังสลับไปใช้ $ENGINE$ AI",
+    "placeholders": {
+      "model": { "content": "$1", "example": "qwen3-4b" },
+      "url": { "content": "$2", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$3", "example": "ในตัว Chrome" }
+    }
+  },
+  "fallbackNoModel": {
+    "message": "ยังไม่มีโมเดลโลคอลโหลดอยู่บน $URL$ กำลังสลับไปใช้ $ENGINE$ AI",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "ในตัว Chrome" }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 import type { UiLanguage } from './i18n';
 import type { SupertonicVoiceId } from './tts/languages';
 
-export type LanguageCode = 'zh' | 'en' | 'fr' | 'de' | 'it' | 'ja' | 'ko' | 'pt' | 'ru' | 'es';
+export type LanguageCode = 'zh' | 'en' | 'fr' | 'de' | 'it' | 'ja' | 'ko' | 'pt' | 'ru' | 'es' | 'th';
 export type SourceLanguage = 'auto' | LanguageCode;
 export type EngineMode = 'chrome' | 'local';
 export type TranslationRowStatus = 'idle' | 'loading' | 'thinking' | 'streaming' | 'done' | 'error';

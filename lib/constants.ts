@@ -7,6 +7,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageInfo[] = [
   { code: 'it', name: 'Italian' }, { code: 'ja', name: 'Japanese' },
   { code: 'ko', name: 'Korean' }, { code: 'pt', name: 'Portuguese' },
   { code: 'ru', name: 'Russian' }, { code: 'es', name: 'Spanish' },
+  { code: 'th', name: 'Thai' },
 ];
 export const SUPPORTED_LANGUAGE_CODES: readonly LanguageCode[] = SUPPORTED_LANGUAGES.map((l) => l.code);
 export const MAX_TARGET_LANGUAGES = 3;

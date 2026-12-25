@@ -42,6 +42,7 @@ describe('public/_locales catalogs', () => {
       'it',
       'pt_BR',
       'ru',
+      'th',
     ]);
     expect(enKeys.length).toBeGreaterThan(80);
   });
@@ -101,6 +102,7 @@ describe('lib/i18n runtime helpers', () => {
     expect(mapLanguageTagToLocale('de-AT')).toBe('de');
     expect(mapLanguageTagToLocale('it-CH')).toBe('it');
     expect(mapLanguageTagToLocale('ru-RU')).toBe('ru');
+    expect(mapLanguageTagToLocale('th-TH')).toBe('th');
     expect(mapLanguageTagToLocale('en-GB')).toBe('en');
     expect(mapLanguageTagToLocale('nl-NL')).toBe('en');
     expect(mapLanguageTagToLocale('')).toBe('en');
@@ -134,6 +136,7 @@ describe('lib/i18n runtime helpers', () => {
     expect(getLanguageDisplayName('ja', 'zh_CN')).toBe('日语');
     expect(getLanguageDisplayName('ja', 'de')).toBe('Japanisch');
     expect(getLanguageDisplayName('fr', 'ru')).toBe('Французский');
+    expect(getLanguageDisplayName('th', 'th')).toBe('ไทย');
 
     for (const code of SUPPORTED_LANGUAGE_CODES) {
       expect(getLanguageDisplayName(code, 'en').length).toBeGreaterThan(0);

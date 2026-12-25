@@ -1,7 +1,7 @@
 import type { LanguageCode } from '../types';
 
 export type SupertonicLanguageCode = 'en' | 'fr' | 'de' | 'it' | 'ja' | 'ko' | 'pt' | 'ru' | 'es';
-export type ChromeTtsFallbackLanguageCode = 'zh';
+export type ChromeTtsFallbackLanguageCode = 'zh' | 'th';
 export type TtsLanguageCode = SupertonicLanguageCode | ChromeTtsFallbackLanguageCode;
 export type SupertonicVoiceId = 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'M1' | 'M2' | 'M3' | 'M4' | 'M5';
 export interface SupertonicLanguageInfo { readonly code: SupertonicLanguageCode; readonly name: string; }
@@ -42,7 +42,7 @@ export const TTS_SPEED_OPTIONS: readonly { readonly value: number; readonly labe
 
 export const isSupertonicLanguage = (v: unknown): v is SupertonicLanguageCode =>
   typeof v === 'string' && SUPERTONIC_LANGUAGE_SET.has(v);
-export const isChromeTtsFallbackLanguage = (v: unknown): v is ChromeTtsFallbackLanguageCode => v === 'zh';
+export const isChromeTtsFallbackLanguage = (v: unknown): v is ChromeTtsFallbackLanguageCode => v === 'zh' || v === 'th';
 export const isSupertonicVoice = (v: unknown): v is SupertonicVoiceId =>
   typeof v === 'string' && SUPERTONIC_VOICE_SET.has(v);
 export const sanitizeSupertonicVoice = (v: unknown): SupertonicVoiceId =>
@@ -55,7 +55,7 @@ export const isInstalledAudioLanguage = (
 
 const SCRIPT_RULES: ReadonlyArray<[RegExp, LanguageCode]> = [
   [/[\u3040-\u30ff]/, 'ja'], [/[\uac00-\ud7af\u1100-\u11ff]/, 'ko'],
-  [/[\u4e00-\u9fff]/, 'zh'], [/[\u0400-\u04ff]/, 'ru'],
+  [/[\u4e00-\u9fff]/, 'zh'], [/[\u0e00-\u0e7f]/, 'th'], [/[\u0400-\u04ff]/, 'ru'],
   [/[ß]/i, 'de'], [/[ãõ]/i, 'pt'], [/[ñ¿¡]/i, 'es'], [/[œæ]/i, 'fr'],
 ];
 

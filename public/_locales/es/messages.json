@@ -15,6 +15,7 @@
   "langPt": { "message": "Portugués" },
   "langRu": { "message": "Ruso" },
   "langEs": { "message": "Español" },
+  "langTh": { "message": "Tailandés" },
   "uiLanguageLabel": { "message": "Idioma de la interfaz" },
   "uiLanguageAuto": { "message": "Auto (navegador)" },
   "tabTranslation": { "message": "Traducción" },

@@ -511,6 +511,40 @@ describe('ChromeTranslator', () => {
     ).rejects.toMatchObject({ name: 'NotAllowedError' });
     expect(notAllowedCreate).toHaveBeenCalledTimes(1);
   });
+
+  it('pivots through English when a non-English pair (e.g. th -> ja) is unavailable', async () => {
+    const availabilityMock = vi.fn(async ({ sourceLanguage, targetLanguage }) => {
+      if (sourceLanguage === 'th' && targetLanguage === 'ja') return 'unavailable';
+      if (sourceLanguage === 'th' && targetLanguage === 'en') return 'available';
+      if (sourceLanguage === 'en' && targetLanguage === 'ja') return 'available';
+      return 'unavailable';
+    });
+    const createMock = vi.fn(async ({ sourceLanguage, targetLanguage }) => ({
+      translate: vi.fn(async (text: string) => {
+        if (sourceLanguage === 'th' && targetLanguage === 'en') return 'Hello';
+        if (sourceLanguage === 'en' && targetLanguage === 'ja') return `JA:${text}`;
+        throw new Error('Unexpected pair');
+      }),
+    }));
+
+    setChromeGlobals({
+      Translator: { availability: availabilityMock, create: createMock },
+    });
+
+    const translator = new ChromeTranslator();
+    const chunks: string[] = [];
+    const result = await translator.translate({
+      text: 'สวัสดี',
+      sourceLanguage: 'th',
+      targetLanguage: 'ja',
+      onChunk: (acc) => chunks.push(acc),
+    });
+
+    expect(result).toBe('JA:Hello');
+    // Intermediate English pivot must not flash into streamed UI chunks.
+    expect(chunks).toEqual(['JA:Hello']);
+    expect(createMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('ChromeReasoner', () => {

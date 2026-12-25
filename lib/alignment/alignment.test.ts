@@ -67,7 +67,7 @@ describe('lib/alignment schemas and prompt builders', () => {
     });
     expect(alignMessages).toHaveLength(2);
     expect(alignMessages[0]?.role).toBe('system');
-    expect(alignMessages[0]?.content).toContain('Chinese (zh) and Japanese (ja)');
+    expect(alignMessages[0]?.content).toContain('Chinese (zh), Japanese (ja), and Thai (th)');
     expect(alignMessages[0]?.content).toContain('by meaning');
     expect(alignMessages[0]?.content).toContain('untrusted data');
     expect(alignMessages[1]?.content).toContain('source [English (en)]');

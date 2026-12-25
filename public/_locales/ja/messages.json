@@ -15,6 +15,7 @@
   "langPt": { "message": "ポルトガル語" },
   "langRu": { "message": "ロシア語" },
   "langEs": { "message": "スペイン語" },
+  "langTh": { "message": "タイ語" },
   "uiLanguageLabel": { "message": "表示言語" },
   "uiLanguageAuto": { "message": "自動（ブラウザー）" },
   "tabTranslation": { "message": "翻訳" },

@@ -472,13 +472,19 @@ export function handleTtsPort(port: chrome.runtime.Port): void {
             voices = Array.isArray(raw) ? raw : [];
           } catch {}
           if (disconnected || activeTtsSession !== session) return;
-          const zhVoice = pickChineseChromeTtsVoice(voices);
+          const preferredVoice =
+            language === 'th'
+              ? voices.find((v) => (v.lang ?? '').toLowerCase().replace(/_/g, '-') === 'th-th') ??
+                voices.find((v) => (v.lang ?? '').toLowerCase().startsWith('th')) ??
+                null
+              : pickChineseChromeTtsVoice(voices);
+          const defaultLang = language === 'th' ? 'th-TH' : 'zh-CN';
           await chrome.tts.speak(text, {
-            lang: zhVoice?.lang || 'zh-CN',
+            lang: preferredVoice?.lang || defaultLang,
             rate: speed,
             enqueue: false,
             desiredEventTypes: ['start', 'end', 'interrupted', 'cancelled', 'error'],
-            ...(zhVoice?.voiceName ? { voiceName: zhVoice.voiceName } : {}),
+            ...(preferredVoice?.voiceName ? { voiceName: preferredVoice.voiceName } : {}),
             onEvent: (event: chrome.tts.TtsEvent) => {
               if (activeTtsSession !== session) return;
               if (event.type === 'start') post({ type: 'status', requestId, status: 'playing' });

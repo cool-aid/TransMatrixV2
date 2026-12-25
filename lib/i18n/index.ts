@@ -8,9 +8,10 @@ import ja from '../../public/_locales/ja/messages.json';
 import ko from '../../public/_locales/ko/messages.json';
 import ptBR from '../../public/_locales/pt_BR/messages.json';
 import ru from '../../public/_locales/ru/messages.json';
+import th from '../../public/_locales/th/messages.json';
 import zhCN from '../../public/_locales/zh_CN/messages.json';
 
-export type Locale = 'en' | 'zh_CN' | 'ja' | 'ko' | 'es' | 'fr' | 'de' | 'it' | 'pt_BR' | 'ru';
+export type Locale = 'en' | 'zh_CN' | 'ja' | 'ko' | 'es' | 'fr' | 'de' | 'it' | 'pt_BR' | 'ru' | 'th';
 export type UiLanguage = 'auto' | Locale;
 export type MessageKey = keyof typeof en;
 export type Substitution = string | number;
@@ -19,16 +20,16 @@ export interface CatalogEntry { message: string; description?: string; placehold
 export type Catalog = Record<string, CatalogEntry>;
 
 export const DEFAULT_LOCALE: Locale = 'en';
-export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'zh_CN', 'ja', 'ko', 'es', 'fr', 'de', 'it', 'pt_BR', 'ru'] as const;
+export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'zh_CN', 'ja', 'ko', 'es', 'fr', 'de', 'it', 'pt_BR', 'ru', 'th'] as const;
 export const UI_LANGUAGES: readonly UiLanguage[] = ['auto', ...SUPPORTED_LOCALES] as const;
 
 export const LOCALE_ENDONYMS: Readonly<Record<Locale, string>> = {
   en: 'English', zh_CN: '简体中文', ja: '日本語', ko: '한국어', es: 'Español',
-  fr: 'Français', de: 'Deutsch', it: 'Italiano', pt_BR: 'Português (Brasil)', ru: 'Русский',
+  fr: 'Français', de: 'Deutsch', it: 'Italiano', pt_BR: 'Português (Brasil)', ru: 'Русский', th: 'ไทย',
 };
 
 export const CATALOGS: Readonly<Record<Locale, Catalog>> = {
-  en, zh_CN: zhCN, ja, ko, es, fr, de, it, pt_BR: ptBR, ru,
+  en, zh_CN: zhCN, ja, ko, es, fr, de, it, pt_BR: ptBR, ru, th,
 };
 
 const LOCALE_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
@@ -109,7 +110,7 @@ export const t = (key: MessageKey, ...substitutions: Substitution[]): string =>
 
 const LANGUAGE_NAME_KEYS: Readonly<Record<LanguageCode, MessageKey>> = {
   zh: 'langZh', en: 'langEn', fr: 'langFr', de: 'langDe', it: 'langIt',
-  ja: 'langJa', ko: 'langKo', pt: 'langPt', ru: 'langRu', es: 'langEs',
+  ja: 'langJa', ko: 'langKo', pt: 'langPt', ru: 'langRu', es: 'langEs', th: 'langTh',
 };
 
 export function getLanguageDisplayName(code: LanguageCode, locale: Locale = getActiveLocale()): string {
