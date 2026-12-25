@@ -80,8 +80,10 @@ describe('lib/tts/languages (Supertonic 3)', () => {
     expect(isSupertonicLanguage('de')).toBe(true);
     expect(isSupertonicLanguage('ru')).toBe(true);
     expect(isSupertonicLanguage('zh')).toBe(false);
+    expect(isSupertonicLanguage('zh-Hant')).toBe(false);
     expect(isSupertonicLanguage('th')).toBe(false);
     expect(isChromeTtsFallbackLanguage('zh')).toBe(true);
+    expect(isChromeTtsFallbackLanguage('zh-Hant')).toBe(true);
     expect(isChromeTtsFallbackLanguage('th')).toBe(true);
     expect(isChromeTtsFallbackLanguage('en')).toBe(false);
 
@@ -95,6 +97,7 @@ describe('lib/tts/languages (Supertonic 3)', () => {
     expect(isInstalledAudioLanguage('en', false)).toBe(false);
     expect(isInstalledAudioLanguage('ja', false)).toBe(false);
     expect(isInstalledAudioLanguage('zh', false)).toBe(true);
+    expect(isInstalledAudioLanguage('zh-Hant', false)).toBe(true);
     expect(isInstalledAudioLanguage('th', false)).toBe(true);
     expect(isInstalledAudioLanguage('en', true)).toBe(true);
     expect(isInstalledAudioLanguage('ja', true)).toBe(true);

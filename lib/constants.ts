@@ -2,7 +2,8 @@ import { DEFAULT_TTS_SPEED, DEFAULT_TTS_VOICE } from './tts/languages';
 import type { LanguageCode, LanguageInfo, Settings } from './types';
 
 export const SUPPORTED_LANGUAGES: readonly LanguageInfo[] = [
-  { code: 'zh', name: 'Chinese' }, { code: 'en', name: 'English' },
+  { code: 'zh', name: 'Simplified Chinese' }, { code: 'zh-Hant', name: 'Traditional Chinese' },
+  { code: 'en', name: 'English' },
   { code: 'fr', name: 'French' }, { code: 'de', name: 'German' },
   { code: 'it', name: 'Italian' }, { code: 'ja', name: 'Japanese' },
   { code: 'ko', name: 'Korean' }, { code: 'pt', name: 'Portuguese' },

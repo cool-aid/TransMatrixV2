@@ -16,8 +16,8 @@ import type { Settings } from '@/lib/types';
 
 describe('TransMatrix v2 scaffold smoke tests', () => {
   it('defines expected language and engine constants', () => {
-    expect(SUPPORTED_LANGUAGES).toHaveLength(11);
-    expect(SUPPORTED_LANGUAGE_CODES).toHaveLength(11);
+    expect(SUPPORTED_LANGUAGES).toHaveLength(12);
+    expect(SUPPORTED_LANGUAGE_CODES).toHaveLength(12);
     expect(SUPPORTED_LANGUAGES.map((l) => l.code)).toEqual([...SUPPORTED_LANGUAGE_CODES]);
     expect(MAX_TARGET_LANGUAGES).toBe(3);
     expect(MAX_SELECTION_LENGTH).toBe(2000);

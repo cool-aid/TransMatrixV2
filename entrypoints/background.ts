@@ -391,10 +391,14 @@ export function handleStreamPort(port: chrome.runtime.Port): void {
 const PREFERRED_FEMALE_ZH_VOICE_RE =
   /ting-?ting|google\s*普通话|xiaoxiao|xiaoyi|huihui|yaoyao|lili|mei-?jia|sin-?ji|yating|hanhan|hsiaochen|hsiaoyu|female|女/i;
 const TOP_FEMALE_ZH_VOICE_RE = /ting-?ting|google\s*普通话|xiaoxiao/i;
+const TOP_FEMALE_ZH_HANT_VOICE_RE = /mei-?jia|hsiaochen|hsiaoyu|yating|sin-?ji/i;
 const NON_PREFERRED_ZH_VOICE_RE =
   /\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|kangkang|yunxi|yunjian|yunyang|zhiwei|danny|male)\b|男/i;
 
-export function pickChineseChromeTtsVoice(voices: chrome.tts.TtsVoice[]): chrome.tts.TtsVoice | null {
+export function pickChineseChromeTtsVoice(
+  voices: chrome.tts.TtsVoice[],
+  traditional = false,
+): chrome.tts.TtsVoice | null {
   const normalize = (lang?: string) => (lang ?? '').toLowerCase().replace(/_/g, '-');
   let bestVoice: chrome.tts.TtsVoice | null = null;
   let bestScore = -Infinity;
@@ -403,11 +407,21 @@ export function pickChineseChromeTtsVoice(voices: chrome.tts.TtsVoice[]): chrome
     if (!lang.startsWith('zh')) continue;
     const name = voice.voiceName ?? '';
     const gender = (voice as { gender?: string }).gender?.toLowerCase();
-    let score = lang === 'zh-cn' || lang.startsWith('zh-cn') || lang.startsWith('zh-hans') ? 30 : 10;
+    const isTraditionalLang =
+      lang === 'zh-tw' || lang.startsWith('zh-tw-') ||
+      lang === 'zh-hk' || lang.startsWith('zh-hk-') ||
+      lang === 'zh-mo' || lang.startsWith('zh-mo-') ||
+      lang.startsWith('zh-hant');
+    const isSimplifiedLang = lang === 'zh-cn' || lang.startsWith('zh-cn-') || lang.startsWith('zh-hans');
+    let score = traditional
+      ? (isTraditionalLang ? 40 : isSimplifiedLang ? 10 : 20)
+      : (isSimplifiedLang ? 30 : 10);
     if (gender === 'female') score += 80;
     else if (gender === 'male') score -= 100;
-    if (PREFERRED_FEMALE_ZH_VOICE_RE.test(name)) score += TOP_FEMALE_ZH_VOICE_RE.test(name) ? 120 : 100;
-    else if (NON_PREFERRED_ZH_VOICE_RE.test(name)) score -= 100;
+    if (PREFERRED_FEMALE_ZH_VOICE_RE.test(name)) {
+      const topRe = traditional ? TOP_FEMALE_ZH_HANT_VOICE_RE : TOP_FEMALE_ZH_VOICE_RE;
+      score += topRe.test(name) ? 120 : 100;
+    } else if (NON_PREFERRED_ZH_VOICE_RE.test(name)) score -= 100;
     if (score > bestScore) { bestScore = score; bestVoice = voice; }
   }
   return bestVoice;
@@ -477,8 +491,8 @@ export function handleTtsPort(port: chrome.runtime.Port): void {
               ? voices.find((v) => (v.lang ?? '').toLowerCase().replace(/_/g, '-') === 'th-th') ??
                 voices.find((v) => (v.lang ?? '').toLowerCase().startsWith('th')) ??
                 null
-              : pickChineseChromeTtsVoice(voices);
-          const defaultLang = language === 'th' ? 'th-TH' : 'zh-CN';
+              : pickChineseChromeTtsVoice(voices, language === 'zh-Hant');
+          const defaultLang = language === 'th' ? 'th-TH' : language === 'zh-Hant' ? 'zh-TW' : 'zh-CN';
           await chrome.tts.speak(text, {
             lang: preferredVoice?.lang || defaultLang,
             rate: speed,

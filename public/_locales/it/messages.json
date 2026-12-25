@@ -5,7 +5,8 @@
   "contextMenuTranslate": {
     "message": "Traduci con TransMatrix"
   },
-  "langZh": { "message": "Cinese" },
+  "langZh": { "message": "Cinese semplificato" },
+  "langZhHant": { "message": "Cinese tradizionale" },
   "langEn": { "message": "Inglese" },
   "langFr": { "message": "Francese" },
   "langDe": { "message": "Tedesco" },

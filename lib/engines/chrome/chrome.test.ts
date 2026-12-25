@@ -83,6 +83,9 @@ describe('ChromeDetector', () => {
 
   it('normalizes BCP-47 tags and picks highest-confidence supported language', async () => {
     expect(normalizeToSupportedLanguage('zh-Hans')).toBe('zh');
+    expect(normalizeToSupportedLanguage('zh-Hant')).toBe('zh-Hant');
+    expect(normalizeToSupportedLanguage('zh-TW')).toBe('zh-Hant');
+    expect(normalizeToSupportedLanguage('zh-HK')).toBe('zh-Hant');
     expect(normalizeToSupportedLanguage('en-US')).toBe('en');
     expect(normalizeToSupportedLanguage('nl-NL')).toBeNull();
 

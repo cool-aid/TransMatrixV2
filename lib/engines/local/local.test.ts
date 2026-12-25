@@ -817,7 +817,7 @@ describe('proxyClient & LocalTranslator', () => {
     };
     expect(startCall.type).toBe('start');
     expect(startCall.payload.rawPrompt).toContain(
-      '<start_of_turn>user\nYou are a professional English (en) to Chinese (zh-Hans) translator.',
+      '<start_of_turn>user\nYou are a professional English (en) to Simplified Chinese (zh-Hans) translator.',
     );
     expect(startCall.payload.rawPrompt).toContain('\n\n\nHello world<end_of_turn>\n<start_of_turn>model\n');
     expect(startCall.payload.stop).toEqual(['<end_of_turn>']);

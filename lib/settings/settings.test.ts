@@ -95,6 +95,7 @@ function createChromeMock(initialSync: Record<string, unknown> = {}, uiLanguage 
 describe('lib/settings validation', () => {
   it('validates supported language codes', () => {
     expect(isSupportedLanguage('zh')).toBe(true);
+    expect(isSupportedLanguage('zh-Hant')).toBe(true);
     expect(isSupportedLanguage('es')).toBe(true);
     expect(isSupportedLanguage('auto')).toBe(false);
     expect(isSupportedLanguage('nl')).toBe(false);
@@ -104,6 +105,9 @@ describe('lib/settings validation', () => {
   it('resolves browser UI languages to supported codes and defaults to en', () => {
     expect(resolveDefaultGrammarLanguage('zh-CN')).toBe('zh');
     expect(resolveDefaultGrammarLanguage('zh-Hans-SG')).toBe('zh');
+    expect(resolveDefaultGrammarLanguage('zh-TW')).toBe('zh-Hant');
+    expect(resolveDefaultGrammarLanguage('zh-HK')).toBe('zh-Hant');
+    expect(resolveDefaultGrammarLanguage('zh-Hant')).toBe('zh-Hant');
     expect(resolveDefaultGrammarLanguage('en-US')).toBe('en');
     expect(resolveDefaultGrammarLanguage('pt_BR')).toBe('pt');
     expect(resolveDefaultGrammarLanguage('JA')).toBe('ja');
@@ -215,7 +219,7 @@ describe('lib/settings validation', () => {
       localServerUrl: DEFAULT_LOCAL_SERVER_URL,
       localModel: '',
       grammarEnabled: false,
-      grammarLanguage: 'zh',
+      grammarLanguage: 'zh-Hant',
       ttsSpeed: 1,
       ttsVoice: 'F1',
     });

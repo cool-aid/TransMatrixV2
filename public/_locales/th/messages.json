@@ -1,7 +1,8 @@
 {
   "extDescription": { "message": "แปลข้อความที่เลือกเป็นหลายภาษาพร้อมกันด้วย AI บนอุปกรณ์" },
   "contextMenuTranslate": { "message": "แปลด้วย TransMatrix" },
-  "langZh": { "message": "จีน" },
+  "langZh": { "message": "จีนตัวย่อ" },
+  "langZhHant": { "message": "จีนตัวเต็ม" },
   "langEn": { "message": "อังกฤษ" },
   "langFr": { "message": "ฝรั่งเศส" },
   "langDe": { "message": "เยอรมัน" },

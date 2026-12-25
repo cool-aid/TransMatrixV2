@@ -37,7 +37,7 @@ function formatStageLabel(locale: Locale, currentFile?: string): string {
 }
 
 export function TtsSection({ locale, ttsSpeed, ttsVoice, onChangeSpeed, onChangeVoice }: TtsSectionProps) {
-  const supportedLanguageNames = SUPERTONIC_LANGUAGES.map((l) => getLanguageDisplayName(l.code, locale)).join(locale === 'zh_CN' || locale === 'ja' ? '、' : ', ');
+  const supportedLanguageNames = SUPERTONIC_LANGUAGES.map((l) => getLanguageDisplayName(l.code, locale)).join(locale === 'zh_CN' || locale === 'zh_TW' || locale === 'ja' ? '、' : ', ');
   const [installed, setInstalled] = useState(false);
   const [download, setDownload] = useState<TtsModelDownloadProgress | null>(null);
   const [removing, setRemoving] = useState(false);

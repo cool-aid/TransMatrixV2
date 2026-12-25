@@ -191,7 +191,7 @@ describe('TransMatrix popup UI', () => {
 
     // Try removing the last remaining language -> blocked with inline feedback
     spies.set.mockClear();
-    fireEvent.click(within(targetGroup).getByRole('button', { name: /Chinese/i }));
+    fireEvent.click(within(targetGroup).getByRole('button', { name: /^Simplified Chinese$/i }));
     expect(screen.getByText('Select at least 1 target language.')).toBeTruthy();
     expect(spies.set).not.toHaveBeenCalled();
 

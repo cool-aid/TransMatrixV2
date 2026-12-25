@@ -60,17 +60,14 @@ export function LanguageSection({ locale, sourceLanguage, targetLanguages, onCha
                   class={`lang-tile${selected ? ' is-selected' : ''}${!selected && atMax ? ' is-capped' : ''}`}
                   onClick={() => handleToggleTarget(lang.code)}
                 >
-                  <span class="lang-tile-left">
-                    <span class="lang-code-badge" aria-hidden="true">{lang.code.toUpperCase()}</span>
-                    <span class="lang-tile-name">{getLanguageDisplayName(lang.code, locale)}</span>
-                  </span>
-                  <span class="lang-tile-mark" aria-hidden="true">
-                    {selected && (
-                      <svg width="11" height="11" viewBox="0 0 13 13" fill="none">
+                  <span class="lang-tile-name">{getLanguageDisplayName(lang.code, locale)}</span>
+                  {selected && (
+                    <span class="lang-tile-mark" aria-hidden="true">
+                      <svg width="10" height="10" viewBox="0 0 13 13" fill="none">
                         <path d="M2.5 6.75L5.25 9.5L10.5 3.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                       </svg>
-                    )}
-                  </span>
+                    </span>
+                  )}
                 </button>
               );
             })}

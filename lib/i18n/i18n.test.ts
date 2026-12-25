@@ -30,10 +30,11 @@ describe('public/_locales catalogs', () => {
   const enCatalog = loadRawCatalog('en');
   const enKeys = Object.keys(enCatalog).sort();
 
-  it('includes all 10 required locale directories as valid JSON', () => {
+  it('includes all required locale directories as valid JSON', () => {
     expect(SUPPORTED_LOCALES).toEqual([
       'en',
       'zh_CN',
+      'zh_TW',
       'ja',
       'ko',
       'es',
@@ -87,11 +88,14 @@ describe('lib/i18n runtime helpers', () => {
     vi.unstubAllGlobals();
   });
 
-  it('maps browser language tags to the 10 supported locales with English fallback', () => {
+  it('maps browser language tags to the supported locales with English fallback', () => {
     expect(mapLanguageTagToLocale('zh')).toBe('zh_CN');
     expect(mapLanguageTagToLocale('zh-CN')).toBe('zh_CN');
     expect(mapLanguageTagToLocale('zh-Hans-SG')).toBe('zh_CN');
-    expect(mapLanguageTagToLocale('zh_TW')).toBe('zh_CN');
+    expect(mapLanguageTagToLocale('zh_TW')).toBe('zh_TW');
+    expect(mapLanguageTagToLocale('zh-HK')).toBe('zh_TW');
+    expect(mapLanguageTagToLocale('zh-Hant')).toBe('zh_TW');
+    expect(mapLanguageTagToLocale('zh-Hant-MO')).toBe('zh_TW');
     expect(mapLanguageTagToLocale('pt')).toBe('pt_BR');
     expect(mapLanguageTagToLocale('pt-BR')).toBe('pt_BR');
     expect(mapLanguageTagToLocale('pt-PT')).toBe('pt_BR');
@@ -119,12 +123,14 @@ describe('lib/i18n runtime helpers', () => {
     });
     expect(resolveLocale('auto')).toBe('es');
     expect(localeToLangTag('zh_CN')).toBe('zh-CN');
+    expect(localeToLangTag('zh_TW')).toBe('zh-TW');
     expect(localeToLangTag('pt_BR')).toBe('pt-BR');
   });
 
   it('performs named and positional placeholder substitution without double-expanding $', () => {
     expect(translate('en', 'targetCountActive', 2, 3)).toBe('2 / 3 active');
     expect(translate('zh_CN', 'targetCountActive', 2, 3)).toBe('2 / 3 已启用');
+    expect(translate('zh_TW', 'targetCountActive', 2, 3)).toBe('2 / 3 已啟用');
     expect(translate('en', 'connectedReady', '$2 price')).toBe(
       'Connected — $2 price is loaded and ready.',
     );
@@ -134,6 +140,12 @@ describe('lib/i18n runtime helpers', () => {
   it('localizes all 10 language display names and preserves endonyms in switcher options', () => {
     expect(getLanguageDisplayName('ja', 'en')).toBe('Japanese');
     expect(getLanguageDisplayName('ja', 'zh_CN')).toBe('日语');
+    expect(getLanguageDisplayName('zh', 'en')).toBe('Simplified Chinese');
+    expect(getLanguageDisplayName('zh', 'zh_CN')).toBe('简体中文');
+    expect(getLanguageDisplayName('zh', 'zh_TW')).toBe('簡體中文');
+    expect(getLanguageDisplayName('zh-Hant', 'en')).toBe('Traditional Chinese');
+    expect(getLanguageDisplayName('zh-Hant', 'zh_TW')).toBe('繁體中文');
+    expect(getLanguageDisplayName('zh-Hant', 'zh_CN')).toBe('繁体中文');
     expect(getLanguageDisplayName('ja', 'de')).toBe('Japanisch');
     expect(getLanguageDisplayName('fr', 'ru')).toBe('Французский');
     expect(getLanguageDisplayName('th', 'th')).toBe('ไทย');
@@ -164,6 +176,7 @@ describe('lib/i18n runtime helpers', () => {
 
   it('sanitizes uiLanguage and defaults invalid values to auto', () => {
     expect(sanitizeSettings({ uiLanguage: 'zh_CN' }).uiLanguage).toBe('zh_CN');
+    expect(sanitizeSettings({ uiLanguage: 'zh_TW' }).uiLanguage).toBe('zh_TW');
     expect(sanitizeSettings({ uiLanguage: 'pt_BR' }).uiLanguage).toBe('pt_BR');
     expect(sanitizeSettings({ uiLanguage: 'bogus' }).uiLanguage).toBe('auto');
     expect(sanitizeSettings({}).uiLanguage).toBe('auto');

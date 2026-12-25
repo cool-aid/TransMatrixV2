@@ -5,7 +5,8 @@
   "contextMenuTranslate": {
     "message": "TransMatrix로 번역"
   },
-  "langZh": { "message": "중국어" },
+  "langZh": { "message": "중국어 (간체)" },
+  "langZhHant": { "message": "중국어 (번체)" },
   "langEn": { "message": "영어" },
   "langFr": { "message": "프랑스어" },
   "langDe": { "message": "독일어" },

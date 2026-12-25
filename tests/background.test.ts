@@ -887,6 +887,10 @@ describe('background service worker', () => {
 
     expect(pickChineseChromeTtsVoice([eddy, grandpa, tingting])).toBe(tingting);
     expect(pickChineseChromeTtsVoice([kangkang, googleZh])).toBe(googleZh);
+
+    const meijia: chrome.tts.TtsVoice = { voiceName: 'Meijia', lang: 'zh-TW' };
+    expect(pickChineseChromeTtsVoice([tingting, meijia], true)).toBe(meijia);
+    expect(pickChineseChromeTtsVoice([tingting, meijia], false)).toBe(tingting);
   });
 
   it('updates the context menu title when uiLanguage changes', () => {

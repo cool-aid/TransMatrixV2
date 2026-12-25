@@ -27,9 +27,15 @@ const V1_KEY_SET: ReadonlySet<string> = new Set<string>([
 export const isSupportedLanguage = (value: unknown): value is LanguageCode =>
   typeof value === 'string' && SUPPORTED_LANGUAGE_SET.has(value);
 
+const TRADITIONAL_CHINESE_SUBTAGS = new Set(['hant', 'tw', 'hk', 'mo']);
+
 export function resolveDefaultGrammarLanguage(uiLanguage?: string): LanguageCode {
   const raw = uiLanguage !== undefined ? uiLanguage : getBrowserLanguageTag();
-  const base = raw?.trim().toLowerCase().split(/[-_]/)[0];
+  const parts = raw?.trim().toLowerCase().replace(/_/g, '-').split('-');
+  const base = parts?.[0];
+  if (base === 'zh' && parts?.slice(1).some((part) => TRADITIONAL_CHINESE_SUBTAGS.has(part))) {
+    return 'zh-Hant';
+  }
   return base && isSupportedLanguage(base) ? base : DEFAULT_SETTINGS.grammarLanguage;
 }
 

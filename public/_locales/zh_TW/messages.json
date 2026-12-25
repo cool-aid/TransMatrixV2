@@ -1,0 +1,339 @@
+{
+  "extDescription": {
+    "message": "使用裝置端 AI 將選取的文字同時翻譯成多種語言。"
+  },
+  "contextMenuTranslate": {
+    "message": "使用 TransMatrix 翻譯"
+  },
+  "langZh": { "message": "簡體中文" },
+  "langZhHant": { "message": "繁體中文" },
+  "langEn": { "message": "英文" },
+  "langFr": { "message": "法文" },
+  "langDe": { "message": "德文" },
+  "langIt": { "message": "義大利文" },
+  "langJa": { "message": "日文" },
+  "langKo": { "message": "韓文" },
+  "langPt": { "message": "葡萄牙文" },
+  "langRu": { "message": "俄文" },
+  "langEs": { "message": "西班牙文" },
+  "langTh": { "message": "泰文" },
+  "uiLanguageLabel": { "message": "介面語言" },
+  "uiLanguageAuto": { "message": "自動（瀏覽器）" },
+  "tabTranslation": { "message": "翻譯" },
+  "tabEngine": { "message": "引擎" },
+  "tabAudio": { "message": "語音" },
+  "tabsAriaLabel": { "message": "設定分頁" },
+  "routeAuto": { "message": "自動" },
+  "saveSaving": { "message": "正在儲存…" },
+  "saveSaved": { "message": "已儲存" },
+  "saveFailed": { "message": "儲存失敗" },
+  "loadingSettings": { "message": "正在載入設定…" },
+  "loadSettingsFailed": { "message": "載入設定失敗。" },
+  "languagesHeading": { "message": "語言" },
+  "targetCountAria": {
+    "message": "已選取 $COUNT$ / $MAX$ 種語言",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "targetCountActive": {
+    "message": "$COUNT$ / $MAX$ 已啟用",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" },
+      "max": { "content": "$2", "example": "3" }
+    }
+  },
+  "sourceLanguage": { "message": "來源語言" },
+  "autoDetect": { "message": "自動偵測" },
+  "targetLanguages": { "message": "目標語言" },
+  "pickRange": {
+    "message": "選擇 1–$MAX$ 種",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "targetMinWarning": { "message": "請至少選取 1 種目標語言。" },
+  "targetMaxWarning": {
+    "message": "最多可選取 $MAX$ 種目標語言。",
+    "placeholders": { "max": { "content": "$1", "example": "3" } }
+  },
+  "engineHeading": { "message": "翻譯引擎" },
+  "engineChrome": { "message": "Chrome 內建" },
+  "engineLocalMode": { "message": "本機模式" },
+  "engineOnDevice": { "message": "裝置端" },
+  "engineZeroConfig": { "message": "免設定瀏覽器 AI" },
+  "engineChromeHint": {
+    "message": "使用 Chrome 裝置端 Translator、LanguageDetector 與 Prompt API。"
+  },
+  "engineCapabilitiesAria": { "message": "包含的 Chrome API" },
+  "capabilityTranslator": { "message": "多語言並行輸出" },
+  "capabilityDetector": { "message": "自動偵測來源語言" },
+  "capabilityPrompt": { "message": "語法與語意解析" },
+  "grammarHeading": { "message": "語法解析" },
+  "grammarHint": { "message": "為原文顯示「解析語法」按鈕。" },
+  "explanationLanguage": { "message": "解析語言" },
+  "localPanelAria": { "message": "本機模式設定" },
+  "localServerUrl": { "message": "本機伺服器 URL" },
+  "localSetupInfoAria": { "message": "本機伺服器設定說明" },
+  "localSetupTitle": { "message": "本機伺服器設定" },
+  "localSetupIntro": { "message": "支援任何執行在 localhost 或 127.0.0.1 上且相容 OpenAI API 的本機伺服器。" },
+  "localSetupOllamaTip": { "message": "設定 OLLAMA_ORIGINS=\"chrome-extension://*\" 以允許擴充功能存取。" },
+  "localSetupLmStudioTip": { "message": "最易上手的桌面應用程式——安裝後載入模型並啟動本機伺服器。" },
+  "localSetupOthers": { "message": "其他" },
+  "localSetupOtherTip": { "message": "使用伺服器相容 OpenAI 的 /v1 位址。" },
+  "localSetupFooter": { "message": "推薦模型：index-translate-9b。初次使用本機模型？點選上方工具安裝，載入模型並輸入位址後點選「重新整理」。" },
+  "localUrlError": { "message": "伺服器位址必須使用 localhost 或 127.0.0.1" },
+  "localUrlHint": { "message": "請求會透過 localhost 或 127.0.0.1 保留在本機裝置上。" },
+  "loadedModel": { "message": "已載入模型" },
+  "refresh": { "message": "重新整理" },
+  "refreshing": { "message": "正在重新整理…" },
+  "modelNotLoadedOption": {
+    "message": "$MODEL$（未載入）",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "loadingModels": { "message": "正在載入模型…" },
+  "noModelsLoaded": { "message": "未載入任何模型" },
+  "listModelsFailed": { "message": "無法連線至本機伺服器以取得已載入模型。" },
+  "noModelsOnServerRefresh": { "message": "本機伺服器上未載入任何模型。請先載入模型，然後點選「重新整理」。" },
+  "modelsAvailable": {
+    "message": "可用本機模型數：$COUNT$",
+    "placeholders": { "count": { "content": "$1", "example": "2" } }
+  },
+  "testConnection": { "message": "測試連線" },
+  "testingConnection": { "message": "正在測試…" },
+  "connectedReady": {
+    "message": "已連線 — $MODEL$ 已載入並準備就緒。",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "serverReachableModelNotLoaded": { "message": "已連線至伺服器，但所選模型尚未載入。" },
+  "modelNotLoadedOnServer": {
+    "message": "模型「$MODEL$」未在本機伺服器上載入。",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "noModelsOnServer": { "message": "本機伺服器目前未載入任何模型。" },
+  "couldNotReachServer": { "message": "無法連線至本機伺服器。" },
+  "couldNotReachServerDetail": {
+    "message": "無法連線至本機伺服器（$DETAIL$）。",
+    "placeholders": { "detail": { "content": "$1", "example": "Failed to fetch" } }
+  },
+  "readAloudHeading": { "message": "朗讀" },
+  "ttsModelReady": { "message": "模型已就緒" },
+  "ttsNotInstalled": { "message": "未安裝" },
+  "ttsVoice": { "message": "音色" },
+  "ttsReadingSpeed": { "message": "朗讀速度" },
+  "ttsVoiceFemale": {
+    "message": "女聲 $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "F1" }
+    }
+  },
+  "ttsVoiceMale": {
+    "message": "男聲 $NUMBER$ ($ID$)",
+    "placeholders": {
+      "number": { "content": "$1", "example": "1" },
+      "id": { "content": "$2", "example": "M1" }
+    }
+  },
+  "ttsSpeedNormal": {
+    "message": "$SPEED$（正常）",
+    "placeholders": { "speed": { "content": "$1", "example": "1.0×" } }
+  },
+  "ttsVoiceModel": { "message": "語音模型" },
+  "ttsPackageHint": {
+    "message": "適用於 $LANGUAGES$ 的裝置端 Supertonic 3 語音。中文與泰文使用 Chrome 內建語音引擎。",
+    "placeholders": { "languages": { "content": "$1", "example": "English, Japanese, Korean" } }
+  },
+  "ttsStarting": { "message": "正在啟動…" },
+  "ttsDownloading": { "message": "正在下載" },
+  "ttsStageStarting": { "message": "開始下載" },
+  "ttsStageConfig": { "message": "設定與音色預設" },
+  "ttsStageTokenizer": { "message": "分詞器" },
+  "ttsStageVoices": {
+    "message": "音色預設 ($DONE$/$TOTAL$)",
+    "placeholders": {
+      "done": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "10" }
+    }
+  },
+  "ttsStageSaving": {
+    "message": "正在儲存 $FILE$",
+    "placeholders": { "file": { "content": "$1", "example": "Vocoder" } }
+  },
+  "ttsStageFinalizing": { "message": "正在完成本機儲存" },
+  "ttsDownloadAria": { "message": "正在下載 Supertonic 3 模型" },
+  "cancel": { "message": "取消" },
+  "ttsCancelAria": { "message": "取消下載 Supertonic 3 模型" },
+  "remove": { "message": "移除" },
+  "removing": { "message": "正在移除…" },
+  "ttsRemoveAria": { "message": "移除 Supertonic 3 模型" },
+  "install": { "message": "安裝" },
+  "ttsInstallAria": { "message": "安裝 Supertonic 3 模型" },
+  "ttsInstallFailed": { "message": "安裝 Supertonic 3 模型失敗。" },
+  "ttsWorkerNoResponse": { "message": "背景服務未回應。請重新載入擴充功能後再試。" },
+  "ttsStartFailed": { "message": "啟動模型下載失敗。" },
+  "ttsRemoveFailed": { "message": "移除 Supertonic 3 模型失敗。" },
+  "ttsSynthesisFailed": { "message": "語音合成失敗。" },
+  "ttsChromeUnavailable": { "message": "Chrome TTS 引擎無法使用。" },
+  "ttsSupertonicUnavailable": { "message": "Supertonic 3 語音引擎無法使用。" },
+  "downloadingDetector": { "message": "正在下載語言偵測器…" },
+  "downloadingLanguageModel": {
+    "message": "正在下載 $MODEL$…",
+    "placeholders": { "model": { "content": "$1", "example": "Gemini Nano" } }
+  },
+  "downloadingPair": {
+    "message": "正在下載 $SOURCE$ → $TARGET$ 語言包…",
+    "placeholders": {
+      "source": { "content": "$1", "example": "English" },
+      "target": { "content": "$2", "example": "Japanese" }
+    }
+  },
+  "downloadingPack": { "message": "正在下載翻譯語言包…" },
+  "engineLocalWithModel": {
+    "message": "本機 · $MODEL$",
+    "placeholders": { "model": { "content": "$1", "example": "qwen3-4b" } }
+  },
+  "engineLocal": { "message": "本機" },
+  "sourceAutoLabel": {
+    "message": "$LANGUAGE$ · 自動",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "detecting": { "message": "偵測中…" },
+  "listen": { "message": "朗讀" },
+  "stop": { "message": "停止" },
+  "loadingShort": { "message": "載入中…" },
+  "listenAria": {
+    "message": "朗讀$LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "stopReadingAria": {
+    "message": "停止朗讀$LABEL$",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "loadingAudioAria": {
+    "message": "正在載入$LABEL$音訊",
+    "placeholders": { "label": { "content": "$1", "example": "Japanese translation" } }
+  },
+  "translationFailed": { "message": "翻譯失敗。" },
+  "thinking": { "message": "思考中…" },
+  "translating": { "message": "翻譯中…" },
+  "windowAria": { "message": "TransMatrix 翻譯視窗" },
+  "switchToLocal": { "message": "切換至本機模式" },
+  "switchToChrome": { "message": "切換至 Chrome 內建模式" },
+  "engineBadgeAria": {
+    "message": "目前引擎：$ENGINE$。點選切換引擎。",
+    "placeholders": { "engine": { "content": "$1", "example": "Chrome Built-in" } }
+  },
+  "closeWindowAria": { "message": "關閉翻譯視窗" },
+  "closeTitle": { "message": "關閉 (Esc)" },
+  "reasonerUnavailable": {
+    "message": "語法解析與短語對齊需要 Chrome 內建 LanguageModel（Gemini Nano）或本機模式。"
+  },
+  "audioPlaybackError": {
+    "message": "音訊播放錯誤：$ERROR$",
+    "placeholders": { "error": { "content": "$1", "example": "Audio synthesis failed." } }
+  },
+  "downloadRetry": { "message": "下載並重試" },
+  "preparingTranslation": { "message": "正在準備翻譯…" },
+  "originalTextAria": { "message": "原文" },
+  "originalBadge": { "message": "原文" },
+  "matching": { "message": "比對中…" },
+  "rowTranslationAria": {
+    "message": "$LANGUAGE$譯文",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "copy": { "message": "複製" },
+  "copied": { "message": "已複製" },
+  "copyAria": {
+    "message": "複製$LANGUAGE$譯文",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "explainGrammar": { "message": "解析語法" },
+  "explainGrammarAria": {
+    "message": "解析$LANGUAGE$語法",
+    "placeholders": { "language": { "content": "$1", "example": "English" } }
+  },
+  "analyzingGrammar": { "message": "正在分析語法…" },
+  "grammarFailed": { "message": "語法解析失敗。" },
+  "retry": { "message": "重試" },
+  "grammarBreakdown": { "message": "語法解析" },
+  "showGrammar": { "message": "展開語法" },
+  "hideGrammar": { "message": "收合語法" },
+  "stopReading": { "message": "停止朗讀" },
+  "loadingAudio": { "message": "正在載入音訊…" },
+  "readAloud": { "message": "朗讀" },
+  "standaloneEmpty": {
+    "message": "在任意網頁或 PDF 上選取文字，然後按一下右鍵並選擇「$MENU$」。",
+    "placeholders": { "menu": { "content": "$1", "example": "Translate with TransMatrix" } }
+  },
+  "noticeTruncated": {
+    "message": "選取文字超過 $MAX$ 個字元（共 $LENGTH$ 個字元），已自動截斷。",
+    "placeholders": {
+      "max": { "content": "$1", "example": "2000" },
+      "length": { "content": "$2", "example": "2400" }
+    }
+  },
+  "noticeAlreadyIn": {
+    "message": "原文已經是$LANGUAGE$。",
+    "placeholders": { "language": { "content": "$1", "example": "Japanese" } }
+  },
+  "noticeDetectionUnavailable": {
+    "message": "此瀏覽器不支援自動語言偵測。請在 TransMatrix 設定中明確選擇來源語言。"
+  },
+  "noticeDetectionFailed": {
+    "message": "無法自動偵測來源語言。請在 TransMatrix 設定中明確選擇來源語言。"
+  },
+  "noticeDetectorActivation": {
+    "message": "下載語言偵測器需要使用者點擊操作。請點選「$BUTTON$」繼續。",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "rowModelActivation": {
+    "message": "下載模型需要使用者點擊操作。請點選「$BUTTON$」繼續。",
+    "placeholders": { "button": { "content": "$1", "example": "Download & retry" } }
+  },
+  "noticeModelActivation": {
+    "message": "下載 $BROWSER$ AI 模型需要使用者點擊操作。請點選「$BUTTON$」開始下載。",
+    "placeholders": {
+      "browser": { "content": "$1", "example": "Chrome" },
+      "button": { "content": "$2", "example": "Download & retry" }
+    }
+  },
+  "grammarUnavailable": { "message": "沒有推理模型時無法提供語法解析。" },
+  "grammarGenerateFailed": { "message": "產生語法解析失敗。" },
+  "fallbackInvalidUrl": {
+    "message": "本機伺服器 URL「$URL$」無效（必須為 localhost 或 127.0.0.1），已回退至 $ENGINE$ AI。",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://example.com" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachable": {
+    "message": "無法存取本機伺服器 $URL$，已回退至 $ENGINE$ AI。",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackUnreachableDetail": {
+    "message": "無法存取本機伺服器 $URL$（$DETAIL$），已回退至 $ENGINE$ AI。",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "detail": { "content": "$2", "example": "Failed to fetch" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackModelNotLoaded": {
+    "message": "本機伺服器 $URL$ 上未載入模型「$MODEL$」，已回退至 $ENGINE$ AI。",
+    "placeholders": {
+      "model": { "content": "$1", "example": "qwen3-4b" },
+      "url": { "content": "$2", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$3", "example": "Chrome Built-in" }
+    }
+  },
+  "fallbackNoModel": {
+    "message": "本機伺服器 $URL$ 上未載入任何模型，已回退至 $ENGINE$ AI。",
+    "placeholders": {
+      "url": { "content": "$1", "example": "http://localhost:1234/v1" },
+      "engine": { "content": "$2", "example": "Chrome Built-in" }
+    }
+  }
+}

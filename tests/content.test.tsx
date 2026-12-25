@@ -515,7 +515,7 @@ describe('TransMatrix content UI', () => {
       emitRuntimeMessage({ type: 'TRANSLATE_SELECTION', text: 'Hello' });
     });
 
-    const copyZhBtn = await screen.findByRole('button', { name: /Copy Chinese translation/i });
+    const copyZhBtn = await screen.findByRole('button', { name: /Copy Simplified Chinese translation/i });
     await act(async () => {
       fireEvent.click(copyZhBtn);
     });
@@ -830,7 +830,7 @@ describe('TransMatrix content UI', () => {
     });
 
     const sourceRow = (await screen.findByLabelText('Original text')) as HTMLElement;
-    const zhRow = screen.getByLabelText('Chinese translation') as HTMLElement;
+    const zhRow = screen.getByLabelText('Simplified Chinese translation') as HTMLElement;
     const jaRow = screen.getByLabelText('Japanese translation') as HTMLElement;
 
     // Verbatim character preservation including spaces & punctuation
@@ -1342,7 +1342,7 @@ describe('TransMatrix content UI', () => {
       name: 'Listen to Japanese translation',
     });
     const listenZhBtn = await screen.findByRole('button', {
-      name: 'Listen to Chinese translation',
+      name: 'Listen to Simplified Chinese translation',
     });
 
     await act(async () => {

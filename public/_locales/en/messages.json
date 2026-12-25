@@ -7,7 +7,8 @@
     "message": "Translate with TransMatrix",
     "description": "Right-click context menu item and floating trigger tooltip. Keep the brand name TransMatrix."
   },
-  "langZh": { "message": "Chinese", "description": "Language name." },
+  "langZh": { "message": "Simplified Chinese", "description": "Language name." },
+  "langZhHant": { "message": "Traditional Chinese", "description": "Language name." },
   "langEn": { "message": "English", "description": "Language name." },
   "langFr": { "message": "French", "description": "Language name." },
   "langDe": { "message": "German", "description": "Language name." },

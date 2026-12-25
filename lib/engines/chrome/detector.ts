@@ -6,9 +6,15 @@ import type { ChromeLanguageDetector } from './types';
 
 const SUPPORTED_CODE_SET = new Set<string>(SUPPORTED_LANGUAGE_CODES);
 
+const TRADITIONAL_CHINESE_SUBTAGS = new Set(['hant', 'tw', 'hk', 'mo']);
+
 export function normalizeToSupportedLanguage(tag: string): LanguageCode | null {
   if (typeof tag !== 'string') return null;
-  const base = tag.trim().split('-')[0]?.toLowerCase();
+  const parts = tag.trim().toLowerCase().replace(/_/g, '-').split('-');
+  const base = parts[0];
+  if (base === 'zh' && parts.slice(1).some((part) => TRADITIONAL_CHINESE_SUBTAGS.has(part))) {
+    return 'zh-Hant';
+  }
   return base && SUPPORTED_CODE_SET.has(base) ? (base as LanguageCode) : null;
 }
 

@@ -10,8 +10,9 @@ import ptBR from '../../public/_locales/pt_BR/messages.json';
 import ru from '../../public/_locales/ru/messages.json';
 import th from '../../public/_locales/th/messages.json';
 import zhCN from '../../public/_locales/zh_CN/messages.json';
+import zhTW from '../../public/_locales/zh_TW/messages.json';
 
-export type Locale = 'en' | 'zh_CN' | 'ja' | 'ko' | 'es' | 'fr' | 'de' | 'it' | 'pt_BR' | 'ru' | 'th';
+export type Locale = 'en' | 'zh_CN' | 'zh_TW' | 'ja' | 'ko' | 'es' | 'fr' | 'de' | 'it' | 'pt_BR' | 'ru' | 'th';
 export type UiLanguage = 'auto' | Locale;
 export type MessageKey = keyof typeof en;
 export type Substitution = string | number;
@@ -20,16 +21,16 @@ export interface CatalogEntry { message: string; description?: string; placehold
 export type Catalog = Record<string, CatalogEntry>;
 
 export const DEFAULT_LOCALE: Locale = 'en';
-export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'zh_CN', 'ja', 'ko', 'es', 'fr', 'de', 'it', 'pt_BR', 'ru', 'th'] as const;
+export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'zh_CN', 'zh_TW', 'ja', 'ko', 'es', 'fr', 'de', 'it', 'pt_BR', 'ru', 'th'] as const;
 export const UI_LANGUAGES: readonly UiLanguage[] = ['auto', ...SUPPORTED_LOCALES] as const;
 
 export const LOCALE_ENDONYMS: Readonly<Record<Locale, string>> = {
-  en: 'English', zh_CN: '简体中文', ja: '日本語', ko: '한국어', es: 'Español',
+  en: 'English', zh_CN: '简体中文', zh_TW: '繁體中文', ja: '日本語', ko: '한국어', es: 'Español',
   fr: 'Français', de: 'Deutsch', it: 'Italiano', pt_BR: 'Português (Brasil)', ru: 'Русский', th: 'ไทย',
 };
 
 export const CATALOGS: Readonly<Record<Locale, Catalog>> = {
-  en, zh_CN: zhCN, ja, ko, es, fr, de, it, pt_BR: ptBR, ru, th,
+  en, zh_CN: zhCN, zh_TW: zhTW, ja, ko, es, fr, de, it, pt_BR: ptBR, ru, th,
 };
 
 const LOCALE_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
@@ -47,10 +48,15 @@ export function getBrowserLanguageTag(): string | undefined {
   return undefined;
 }
 
+const TRADITIONAL_CHINESE_SUBTAGS = new Set(['hant', 'tw', 'hk', 'mo']);
+
 export function mapLanguageTagToLocale(tag: string | null | undefined): Locale {
   if (typeof tag !== 'string') return DEFAULT_LOCALE;
-  const base = tag.trim().toLowerCase().replace(/_/g, '-').split('-')[0];
-  if (base === 'zh') return 'zh_CN';
+  const parts = tag.trim().toLowerCase().replace(/_/g, '-').split('-');
+  const base = parts[0];
+  if (base === 'zh') {
+    return parts.slice(1).some((part) => TRADITIONAL_CHINESE_SUBTAGS.has(part)) ? 'zh_TW' : 'zh_CN';
+  }
   if (base === 'pt') return 'pt_BR';
   return base && isLocale(base) ? base : DEFAULT_LOCALE;
 }
@@ -109,7 +115,7 @@ export const t = (key: MessageKey, ...substitutions: Substitution[]): string =>
   translate(getActiveLocale(), key, ...substitutions);
 
 const LANGUAGE_NAME_KEYS: Readonly<Record<LanguageCode, MessageKey>> = {
-  zh: 'langZh', en: 'langEn', fr: 'langFr', de: 'langDe', it: 'langIt',
+  zh: 'langZh', 'zh-Hant': 'langZhHant', en: 'langEn', fr: 'langFr', de: 'langDe', it: 'langIt',
   ja: 'langJa', ko: 'langKo', pt: 'langPt', ru: 'langRu', es: 'langEs', th: 'langTh',
 };
 
