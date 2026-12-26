@@ -31,6 +31,12 @@
   - 选中文本上限为 **2,000 个字符**，超出时自动截断并提示。
   - 翻译结果在当前浏览器会话中跨标签页和页面导航进行内存缓存（基于 `chrome.storage.session` 的 100 条 LRU 缓存），重复选中相同文本时可直接返回缓存结果，无需再次调用模型。
 
+## 安装
+
+### Chrome 应用商店（推荐）
+
+直接从 [Chrome 应用商店](https://chromewebstore.google.com/detail/transmatrix-%E2%80%93-on-device-m/acdgfonpcgbejllbhpbgccgfiachfddb) 安装（支持 Google Chrome 和 Microsoft Edge）。
+
 ## 快速上手（分步指南）
 
 ### 环境要求

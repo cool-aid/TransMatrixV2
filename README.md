@@ -31,6 +31,12 @@ On-device multi-language translation extension for Chrome (Manifest V3) powered 
   - Selections are capped at **2,000 characters** with a truncation notice.
   - Results are cached in memory for the current browser session across tabs and page navigations (`chrome.storage.session`-backed 100-entry LRU) so repeat selections return cached results without re-invoking the model.
 
+## Install
+
+### Chrome Web Store (Recommended)
+
+Install directly from the [Chrome Web Store](https://chromewebstore.google.com/detail/transmatrix-%E2%80%93-on-device-m/acdgfonpcgbejllbhpbgccgfiachfddb) (works on Google Chrome and Microsoft Edge).
+
 ## Getting Started (Step-by-Step)
 
 ### Prerequisites
