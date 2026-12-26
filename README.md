@@ -1,13 +1,16 @@
 # TransMatrix v2
 
+English | [简体中文](README.zh-CN.md)
+
 On-device multi-language translation extension for Chrome (Manifest V3) powered by Chrome's built-in AI APIs and optional local LLM inference via LM Studio, Ollama, or other local OpenAI-compatible servers.
 
 ## Features
 
 - **Local-Only & Private:** Selected text is sent only to Chrome's built-in AI APIs or a validated `localhost` / `127.0.0.1` endpoint with HTTP redirects rejected (no external network requests for translation).
-- **Parallel Multi-Language Translation:** Choose a source language (`Auto Detect` or any of the 10 supported languages) and 1 to 3 target languages simultaneously (`zh`, `en`, `fr`, `de`, `it`, `ja`, `ko`, `pt`, `ru`, `es`).
+- **Parallel Multi-Language Translation:** Choose a source language (`Auto Detect` or any of the 12 supported languages) and 1 to 3 target languages simultaneously (`zh`, `zh-Hant`, `en`, `fr`, `de`, `it`, `ja`, `ko`, `pt`, `ru`, `es`, `th`).
 - **Chrome 138+ Built-in AI (Default, No Flags Required):**
   - Uses Chrome's non-experimental `LanguageDetector` and `Translator` APIs (no flags required) and `LanguageModel` (Gemini Nano) where available on desktop Chrome 138+ (Windows, macOS, Linux). Also supports Edge built-in AI (`Phi-4-mini`).
+  - Automatically **pivots through English** (`source → en → target`) when a direct Chrome built-in language pair is unavailable and both English legs are supported.
   - Displays download progress when language packs or Gemini Nano need to be downloaded, with an inline **Download & retry** button if a download requires a fresh user click.
 - **Local Mode (LM Studio / Ollama / llama.cpp):**
   - Connects through the extension background service worker to a local OpenAI-compatible server (default `http://localhost:1234/v1`).
@@ -19,8 +22,8 @@ On-device multi-language translation extension for Chrome (Manifest V3) powered 
   - Disabled by default; enable in settings and choose your explanation language.
   - Adds an **Explain grammar** button on each translation row to list key grammar points with 2–3 example sentences.
 - **Read Aloud (Text-to-Speech):**
-  - **Chinese (`zh`)** uses Chrome's built-in speech engine (`chrome.tts`) with no extra download.
-  - The other 9 languages use the optional on-device **Supertonic 3 Multilingual** voice model (~401 MB) with selectable voices (`F1`–`F5`, `M1`–`M5`) and reading speed (`0.75×`–`1.5×`).
+  - **Simplified Chinese (`zh`), Traditional Chinese (`zh-Hant`), and Thai (`th`)** use Chrome's built-in speech engine (`chrome.tts`) with no extra download.
+  - The other 9 languages (`en`, `ja`, `ko`, `fr`, `de`, `es`, `it`, `pt`, `ru`) use the optional on-device **Supertonic 3 Multilingual** voice model (~401 MB) with selectable voices (`F1`–`F5`, `M1`–`M5`) and reading speed (`0.75×`–`1.5×`).
 - **Usability & Isolation:**
   - Incremental streaming output, per-row **Copy** button, **Esc** / outside-click / × dismissal, draggable viewport-clamped window, and right-click context menu (**"Translate with TransMatrix"**).
   - Standalone translator popup window fallback for local `file://` PDFs and restricted browser pages.
@@ -89,16 +92,16 @@ If you see a notice saying `Grammar explanations and phrase matching require Chr
 
 Click the pinned **TransMatrix** toolbar icon. Settings save automatically as you change them across **three tabs**:
 
-- **Header — Interface language:** Leave on **Auto (Browser)** or pick your preferred UI language using the globe dropdown in the top-right corner.
+- **Header — Interface language:** Leave on **Auto (Browser)** or pick your preferred UI language (12 locales: `en`, `zh_CN`, `zh_TW`, `ja`, `ko`, `es`, `fr`, `de`, `it`, `pt_BR`, `ru`, `th`) using the globe dropdown in the top-right corner.
 - **Translation tab:**
   1. **Source language:** Leave on **Auto Detect** (recommended) or pick a specific language.
-  2. **Target languages:** Select **1 to 3** languages to translate into at the same time (supported: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish).
+  2. **Target languages:** Select **1 to 3** languages to translate into at the same time (supported: Simplified Chinese, Traditional Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish, Thai).
   3. **Grammar explanations** *(optional, off by default)*: Toggle on to show an **Explain grammar** button in the translation window, then choose your **Explanation language**.
 - **Engine tab:**
   - **Chrome Built-in** *(default)*: On-device, zero-config browser AI.
   - **Local Mode** *(optional)*: Connect to a local OpenAI-compatible LLM server. See **Step 5** if you want to set this up.
 - **Audio tab** *(optional — Read Aloud)*:
-  - **Chinese (`zh`)** works immediately using Chrome's built-in speech engine (`chrome.tts`) with no download.
+  - **Simplified Chinese (`zh`), Traditional Chinese (`zh-Hant`), and Thai (`th`)** work immediately using Chrome's built-in speech engine (`chrome.tts`) with no download.
   - For the other 9 languages (**English, Japanese, Korean, French, German, Spanish, Italian, Portuguese, Russian**):
     1. Click **Install** under **Supertonic 3 Multilingual** (~401 MB). Wait for the progress bar to finish (status changes to **Model ready**).
     2. Choose your preferred **Voice** (`Female 1–5` / `Male 1–5`) and **Reading speed** (`0.75×` to `1.5×`, default `1.0× (Normal)`).
@@ -148,7 +151,7 @@ Use this if you want higher-quality translations, grammar explanations on browse
 | "Download & retry" prompt appears | Chrome requires a direct click to begin downloading a language pack or model. Click **Download & retry** in the window. |
 | Auto-detect says unavailable | Open the popup → **Translation** tab and select a specific **Source language** instead of **Auto Detect**. |
 | Local Mode says "Could not reach local server" | Confirm LM Studio / Ollama is running, the URL uses `localhost` or `127.0.0.1` ending in `/v1`, and for Ollama that `OLLAMA_ORIGINS="chrome-extension://*"` is set. Click **Test connection** again. |
-| No speaker button on non-Chinese rows | Open the popup → **Audio** tab and click **Install** for the **Supertonic 3 Multilingual** voice model. |
+| No speaker button on English / Japanese / Korean / European language rows | Open the popup → **Audio** tab and click **Install** for the **Supertonic 3 Multilingual** voice model. |
 
 ## Development Commands
 
@@ -176,7 +179,7 @@ npm run build
 - `lib/engines/` — Chrome `Detector`, plus `Translator` and `Reasoner` implementations for `chrome/` and `local/`, and `EngineRegistry` pre-flight fallback resolution.
 - `lib/pipeline/` — `TranslationOrchestrator` coordinating truncation, L1/L2 caching, language detection, parallel streaming translation, background alignment, and grammar explanations.
 - `lib/alignment/` — JSON schemas, CJK-aware prompts, strict runtime payload validators, and verbatim span verification.
-- `lib/tts/` — Supertonic 3 multilingual voice package store, ONNX engine wrapper, and `chrome.tts` fallback for Chinese.
+- `lib/tts/` — Supertonic 3 multilingual voice package store, ONNX engine wrapper, and `chrome.tts` fallback for Simplified Chinese, Traditional Chinese, and Thai.
 - `lib/settings/` — Typed settings persistence, v1 migration, and canonical local-URL validation.
 - `lib/cache/` — Selection normalization/truncation, deterministic cache keys, and bounded LRU `SessionCache`.
 - `lib/messaging/` — Typed runtime messages and streaming port protocol.
