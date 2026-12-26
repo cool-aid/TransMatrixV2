@@ -14,7 +14,7 @@ export default defineConfig({
   manifest: {
     name: 'TransMatrix – On-Device Multi-Language Translator, Grammar & Read Aloud',
     short_name: 'TransMatrix',
-    version: '2.0.0',
+    version: '2.1.0',
     default_locale: 'en',
     description: '__MSG_extDescription__',
     permissions: ['storage', 'unlimitedStorage', 'contextMenus', 'offscreen', 'tts'],
