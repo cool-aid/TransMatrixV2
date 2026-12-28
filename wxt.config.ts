@@ -14,7 +14,7 @@ export default defineConfig({
   manifest: {
     name: '__MSG_extName__',
     short_name: 'TransMatrix',
-    version: '2.1.0',
+    version: '2.1.1',
     default_locale: 'en',
     description: '__MSG_extDescription__',
     permissions: ['storage', 'unlimitedStorage', 'contextMenus', 'offscreen', 'tts'],
