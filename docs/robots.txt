@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cool-aid.github.io/TransMatrixV2/sitemap.xml

@@ -12,7 +12,7 @@ export default defineConfig({
     },
   }),
   manifest: {
-    name: 'TransMatrix – On-Device Multi-Language Translator, Grammar & Read Aloud',
+    name: '__MSG_extName__',
     short_name: 'TransMatrix',
     version: '2.1.0',
     default_locale: 'en',

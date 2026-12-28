@@ -24,6 +24,8 @@ On-device multi-language translation extension for Chrome (Manifest V3) powered 
 - **Read Aloud (Text-to-Speech):**
   - **Simplified Chinese (`zh`), Traditional Chinese (`zh-Hant`), and Thai (`th`)** use Chrome's built-in speech engine (`chrome.tts`) with no extra download.
   - The other 9 languages (`en`, `ja`, `ko`, `fr`, `de`, `es`, `it`, `pt`, `ru`) use the optional on-device **Supertonic 3 Multilingual** voice model (~401 MB) with selectable voices (`F1`–`F5`, `M1`–`M5`) and reading speed (`0.75×`–`1.5×`).
+- **Japanese Furigana & Chinese Pinyin Annotations:**
+  - Powered locally by bundled `kuromoji` and `pinyin-pro` dictionaries for reading aids directly inside the translation window.
 - **Usability & Isolation:**
   - Incremental streaming output, per-row **Copy** button, **Esc** / outside-click / × dismissal, draggable viewport-clamped window, and right-click context menu (**"Translate with TransMatrix"**).
   - Standalone translator popup window fallback for local `file://` PDFs and restricted browser pages.
@@ -189,6 +191,15 @@ npm run build
 - `lib/settings/` — Typed settings persistence, v1 migration, and canonical local-URL validation.
 - `lib/cache/` — Selection normalization/truncation, deterministic cache keys, and bounded LRU `SessionCache`.
 - `lib/messaging/` — Typed runtime messages and streaming port protocol.
+
+## Works Seamlessly With ClipLens
+
+Need to translate text inside webpage images, manga panels, slides, or paused videos? Pair TransMatrix with [**ClipLens**](https://chromewebstore.google.com/detail/cliplens/eainlaeccbdcdpnblbopmchflbmpmejh) ([GitHub](https://github.com/cool-aid/ClipLens))—a 100% offline, on-device OCR extension that adds a selectable light-DOM text layer so you can drag-select text directly from images and video frames and translate it immediately with TransMatrix.
+
+## Documentation & Privacy
+
+- [Landing Page](https://cool-aid.github.io/TransMatrixV2/)
+- [Privacy Policy](https://cool-aid.github.io/TransMatrixV2/privacy.html)
 
 ## License
 
