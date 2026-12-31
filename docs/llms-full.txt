@@ -3,7 +3,7 @@
 > TransMatrix is a free, local-only, privacy-first Chrome Manifest V3 extension that translates selected text into 1 to 3 languages simultaneously using Chrome Built-in AI (Translator, LanguageDetector, Gemini Nano) or optional local OpenAI-compatible LLM servers (LM Studio, Ollama, llama.cpp), with cross-language phrase highlighting, grammar explanations, Japanese furigana, Chinese pinyin, and offline read aloud.
 
 - **Last updated:** 2026-12-31
-- **Current version:** 2.1.1
+- **Current version:** 2.1.2
 - **Canonical URL:** https://cool-aid.github.io/TransMatrixV2/
 - **Chrome Web Store:** https://chromewebstore.google.com/detail/transmatrix-%E2%80%93-on-device-m/acdgfonpcgbejllbhpbgccgfiachfddb
 - **GitHub Repository:** https://github.com/cool-aid/TransMatrixV2
