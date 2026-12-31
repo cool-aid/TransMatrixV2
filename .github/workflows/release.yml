@@ -68,7 +68,7 @@ jobs:
         with:
           file-path: ${{ steps.package.outputs.zip_path }}
           extension-id: acdgfonpcgbejllbhpbgccgfiachfddb
-          publisher-id: 6c7fed1e-10eb-449a-83bc-3fe6feeef6c5
+          publisher-id: ${{ secrets.CHROME_PUBLISHER_ID }}
           client-id: ${{ secrets.CHROME_CLIENT_ID }}
           client-secret: ${{ secrets.CHROME_CLIENT_SECRET }}
           refresh-token: ${{ secrets.CHROME_REFRESH_TOKEN }}
