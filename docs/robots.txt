@@ -1,4 +1,51 @@
 User-agent: *
 Allow: /
 
+# Explicitly allow AI search, retrieval, and citation crawlers
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: GoogleOther
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: DuckAssistBot
+Allow: /
+
+User-agent: meta-externalagent
+Allow: /
+
+# LLM-readable summaries:
+# https://cool-aid.github.io/TransMatrixV2/llms.txt
+# https://cool-aid.github.io/TransMatrixV2/llms-full.txt
+
 Sitemap: https://cool-aid.github.io/TransMatrixV2/sitemap.xml

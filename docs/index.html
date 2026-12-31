@@ -6,25 +6,49 @@
     <title>TransMatrix — Offline Multi-Language Translator, Grammar &amp; Read Aloud</title>
     <meta
       name="description"
-      content="Translate selected text into up to 3 languages simultaneously using offline Chrome Built-in AI (Gemini Nano) or local Ollama/LM Studio servers. Includes grammar explanations, furigana, pinyin, and read aloud."
+      content="Translate selected text into up to 3 languages simultaneously using offline Chrome Built-in AI (Gemini Nano) or local Ollama/LM Studio servers. Includes grammar explanations, furigana, pinyin, and offline read aloud."
+    />
+    <meta
+      name="robots"
+      content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
     />
     <link rel="canonical" href="https://cool-aid.github.io/TransMatrixV2/" />
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href="https://cool-aid.github.io/TransMatrixV2/llms.txt"
+      title="TransMatrix LLM Summary"
+    />
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href="https://cool-aid.github.io/TransMatrixV2/llms-full.txt"
+      title="TransMatrix Full LLM Context"
+    />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TransMatrix" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content="TransMatrix — Offline Multi-Language Translator &amp; Grammar" />
     <meta
       property="og:description"
-      content="Parallel 3-language translation powered by Chrome Built-in AI or local LM Studio/Ollama. Zero cloud uploads, cross-language hover highlighting, grammar notes, furigana, pinyin &amp; TTS."
+      content="Parallel 3-language translation powered by Chrome Built-in AI or local LM Studio/Ollama. Zero cloud uploads, cross-language hover highlighting, grammar notes, furigana, pinyin &amp; offline TTS."
     />
     <meta property="og:url" content="https://cool-aid.github.io/TransMatrixV2/" />
     <meta
       property="og:image"
       content="https://raw.githubusercontent.com/cool-aid/TransMatrixV2/main/store/marquee-promo-tile-1400x560.png"
     />
+    <meta
+      property="og:image:alt"
+      content="TransMatrix offline multi-language Chrome translator extension preview"
+    />
+    <meta property="og:image:width" content="1400" />
+    <meta property="og:image:height" content="560" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="TransMatrix — Offline Multi-Language Translator &amp; Grammar" />
     <meta
       name="twitter:description"
-      content="On-device Chrome extension for parallel multi-language translation with Chrome Built-in AI, Ollama/LM Studio, grammar explanations, and read aloud."
+      content="On-device Chrome extension for parallel multi-language translation with Chrome Built-in AI, Ollama/LM Studio, grammar explanations, and offline read aloud."
     />
     <meta
       name="twitter:image"
@@ -33,69 +57,162 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "TransMatrix – Offline Multi-Language Translator & Grammar",
-        "alternateName": "TransMatrix",
-        "applicationCategory": "BrowserApplication",
-        "operatingSystem": "Google Chrome 138+, Microsoft Edge, Chromium",
-        "url": "https://cool-aid.github.io/TransMatrixV2/",
-        "downloadUrl": "https://chromewebstore.google.com/detail/transmatrix-%E2%80%93-on-device-m/acdgfonpcgbejllbhpbgccgfiachfddb",
-        "softwareVersion": "2.1.1",
-        "description": "On-device Chrome Manifest V3 extension that translates selected text into 1 to 3 languages simultaneously using Chrome Built-in AI (Translator, LanguageDetector, Gemini Nano) or local OpenAI-compatible servers (LM Studio, Ollama, llama.cpp), with phrase alignment, grammar explanations, Japanese furigana, Chinese pinyin, and offline read aloud.",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        },
-        "featureList": [
-          "Parallel translation into 1 to 3 target languages simultaneously (12 languages supported)",
-          "Chrome 138+ Built-in AI by default (zero flags required) and Edge Phi-4-mini support",
-          "Optional Local Mode for LM Studio, Ollama, and llama.cpp on localhost / 127.0.0.1",
-          "Cross-language hover phrase highlighting with verbatim span verification",
-          "Opt-in grammar explanations with example sentences",
-          "Japanese furigana (kuromoji) and Chinese pinyin (pinyin-pro) reading annotations",
-          "Read aloud via chrome.tts (ZH, ZH-Hant, TH) and optional on-device Supertonic 3 voices (9 languages)",
-          "Standalone translator window for local file:// PDFs and restricted browser pages",
-          "Works seamlessly with ClipLens light-DOM OCR overlays"
-        ]
-      }
-    </script>
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        "mainEntity": [
+        "@graph": [
           {
-            "@type": "Question",
-            "name": "Does TransMatrix send my selected text to the cloud?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "No. Selected text is processed locally using Chrome Built-in AI or a local OpenAI-compatible server you configure on localhost or 127.0.0.1 (such as LM Studio, Ollama, or llama.cpp). HTTP redirects are rejected."
+            "@type": "Person",
+            "@id": "https://cool-aid.github.io/TransMatrixV2/#developer",
+            "name": "cool-aid",
+            "url": "https://github.com/cool-aid",
+            "sameAs": ["https://github.com/cool-aid"]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://cool-aid.github.io/TransMatrixV2/#website",
+            "name": "TransMatrix",
+            "url": "https://cool-aid.github.io/TransMatrixV2/",
+            "inLanguage": "en",
+            "publisher": {
+              "@id": "https://cool-aid.github.io/TransMatrixV2/#developer"
             }
           },
           {
-            "@type": "Question",
-            "name": "Can I use TransMatrix with Ollama or LM Studio?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Open the Engine tab, select Local Mode, enter your localhost or 127.0.0.1 /v1 URL (for example http://localhost:1234/v1 for LM Studio or http://localhost:11434/v1 for Ollama), pick a loaded model, and test the connection."
+            "@type": "WebPage",
+            "@id": "https://cool-aid.github.io/TransMatrixV2/#webpage",
+            "url": "https://cool-aid.github.io/TransMatrixV2/",
+            "name": "TransMatrix — Offline Multi-Language Translator, Grammar & Read Aloud",
+            "description": "Translate selected text into up to 3 languages simultaneously using offline Chrome Built-in AI (Gemini Nano) or local Ollama/LM Studio servers.",
+            "inLanguage": "en",
+            "datePublished": "2026-12-23",
+            "dateModified": "2026-12-31",
+            "isPartOf": {
+              "@id": "https://cool-aid.github.io/TransMatrixV2/#website"
+            },
+            "about": {
+              "@id": "https://cool-aid.github.io/TransMatrixV2/#app"
             }
           },
           {
-            "@type": "Question",
-            "name": "Do I need to change chrome://flags?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "No. On desktop Chrome 138+ (Windows, macOS, Linux), TransMatrix uses Chrome's non-experimental Translator and LanguageDetector APIs with zero flags required."
-            }
+            "@type": "SoftwareApplication",
+            "@id": "https://cool-aid.github.io/TransMatrixV2/#app",
+            "name": "TransMatrix – Offline Multi-Language Translator & Grammar",
+            "alternateName": "TransMatrix",
+            "applicationCategory": "BrowserApplication",
+            "operatingSystem": "Google Chrome 138+, Microsoft Edge, Chromium",
+            "softwareRequirements": "Desktop Google Chrome 138+ or Microsoft Edge with Manifest V3 support",
+            "url": "https://cool-aid.github.io/TransMatrixV2/",
+            "downloadUrl": "https://chromewebstore.google.com/detail/transmatrix-%E2%80%93-on-device-m/acdgfonpcgbejllbhpbgccgfiachfddb",
+            "installUrl": "https://chromewebstore.google.com/detail/transmatrix-%E2%80%93-on-device-m/acdgfonpcgbejllbhpbgccgfiachfddb",
+            "codeRepository": "https://github.com/cool-aid/TransMatrixV2",
+            "sameAs": [
+              "https://chromewebstore.google.com/detail/transmatrix-%E2%80%93-on-device-m/acdgfonpcgbejllbhpbgccgfiachfddb",
+              "https://github.com/cool-aid/TransMatrixV2"
+            ],
+            "screenshot": "https://raw.githubusercontent.com/cool-aid/TransMatrixV2/main/store/marquee-promo-tile-1400x560.png",
+            "license": "https://polyformproject.org/licenses/noncommercial/1.0.0/",
+            "isAccessibleForFree": true,
+            "softwareVersion": "2.1.1",
+            "dateModified": "2026-12-31",
+            "author": {
+              "@id": "https://cool-aid.github.io/TransMatrixV2/#developer"
+            },
+            "description": "On-device Chrome Manifest V3 extension that translates selected text into 1 to 3 languages simultaneously using Chrome Built-in AI (Translator, LanguageDetector, Gemini Nano) or local OpenAI-compatible servers (LM Studio, Ollama, llama.cpp), with phrase alignment, grammar explanations, Japanese furigana, Chinese pinyin, and offline read aloud.",
+            "permissions": "storage, unlimitedStorage, contextMenus, offscreen, tts (empty host_permissions)",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Parallel translation into 1 to 3 target languages simultaneously (12 languages supported)",
+              "Chrome 138+ Built-in AI by default (zero flags required) and Edge Phi-4-mini support",
+              "Optional Local Mode for LM Studio, Ollama, and llama.cpp on localhost / 127.0.0.1",
+              "Cross-language hover phrase highlighting with verbatim span verification",
+              "Opt-in grammar explanations with example sentences",
+              "Japanese furigana (kuromoji) and Chinese pinyin (pinyin-pro) reading annotations",
+              "Read aloud via chrome.tts (ZH, ZH-Hant, TH) and optional on-device Supertonic 3 voices (9 languages)",
+              "Standalone translator window for local file:// PDFs and restricted browser pages",
+              "Works seamlessly with GrainRead light-DOM OCR overlays"
+            ]
           },
           {
-            "@type": "Question",
-            "name": "How can I translate text inside images or paused videos?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Pair TransMatrix with ClipLens, a 100% offline OCR extension that mounts selectable text in the page's light DOM. Select the recognized text on any image or paused video frame and translate it directly with TransMatrix."
-            }
+            "@type": "HowTo",
+            "@id": "https://cool-aid.github.io/TransMatrixV2/#howto",
+            "name": "How to Translate Webpages Offline Into Multiple Languages in Chrome",
+            "description": "Translate selected webpage text into up to 3 languages simultaneously using Chrome Built-in AI or local Ollama/LM Studio servers with TransMatrix.",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "position": 1,
+                "name": "Install TransMatrix",
+                "text": "Add TransMatrix for free from the Chrome Web Store on desktop Google Chrome 138+ or Microsoft Edge."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 2,
+                "name": "Pick target languages and AI engine",
+                "text": "Click the toolbar popup to choose 1 to 3 target languages out of 12 supported languages. Use Chrome Built-in AI by default with zero flags, or enable Local Mode in the Engine tab for LM Studio (http://localhost:1234/v1) or Ollama (http://localhost:11434/v1)."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 3,
+                "name": "Select text to translate and study",
+                "text": "Highlight text on any webpage and click the floating TransMatrix trigger (or right-click Translate with TransMatrix on local PDFs). Hover phrases for cross-language alignment, toggle grammar notes, view furigana or pinyin, and play offline Read Aloud."
+              }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://cool-aid.github.io/TransMatrixV2/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Does TransMatrix send my selected text to the cloud?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Selected text is processed locally using Chrome Built-in AI or a validated localhost or 127.0.0.1 OpenAI-compatible server that you configure (such as LM Studio, Ollama, or llama.cpp). HTTP redirects are rejected, and there are no TransMatrix servers or analytics."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I use TransMatrix with Ollama or LM Studio?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Open the Engine tab in the popup, select Local Mode, enter your localhost or 127.0.0.1 /v1 URL (for example http://localhost:1234/v1 for LM Studio or http://localhost:11434/v1 for Ollama with OLLAMA_ORIGINS=\"chrome-extension://*\"), pick a loaded model, and test the connection."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need to change chrome://flags?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. On desktop Google Chrome 138+ (Windows, macOS, Linux), TransMatrix uses Chrome's non-experimental Translator and LanguageDetector APIs with zero flags required."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does offline Read Aloud work?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "TransMatrix uses built-in chrome.tts for Simplified Chinese, Traditional Chinese, and Thai. For English, Japanese, Korean, French, German, Spanish, Italian, Portuguese, and Russian, you can optionally install the on-device Supertonic 3 Multilingual ONNX voice model (~401 MB) from the Audio tab, cached locally in IndexedDB."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does TransMatrix work on local PDFs and restricted browser pages?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Right-click selected text on a local file:// PDF or restricted page and choose Translate with TransMatrix to open the standalone translator window."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How can I translate text inside images or paused videos?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Pair TransMatrix with GrainRead, a 100% offline OCR extension that mounts selectable text in the webpage's light DOM. Select the recognized text on any image or paused video frame and translate it directly with TransMatrix."
+                }
+              }
+            ]
           }
         ]
       }
@@ -134,11 +251,11 @@
         line-height: 1.6;
       }
       main {
-        max-width: 820px;
+        max-width: 840px;
         margin: 0 auto;
       }
       header {
-        margin-bottom: 2.5rem;
+        margin-bottom: 2.2rem;
       }
       .eyebrow {
         display: inline-block;
@@ -150,6 +267,11 @@
         border-radius: 999px;
         margin-bottom: 0.85rem;
       }
+      .meta-line {
+        font-size: 0.88rem;
+        color: var(--muted);
+        margin: 0.9rem 0 0;
+      }
       h1 {
         font-size: clamp(1.9rem, 4vw, 2.6rem);
         line-height: 1.15;
@@ -157,9 +279,19 @@
         letter-spacing: -0.02em;
       }
       .lead {
-        font-size: 1.12rem;
+        font-size: 1.1rem;
         color: var(--muted);
         margin: 0 0 1.4rem;
+      }
+      .capsule {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1rem 1.15rem;
+        margin: 0 0 1.25rem;
+      }
+      .capsule p {
+        margin: 0;
       }
       .cta-row {
         display: flex;
@@ -189,7 +321,7 @@
       }
       h2 {
         font-size: 1.4rem;
-        margin: 0 0 0.8rem;
+        margin: 0 0 0.85rem;
         padding-bottom: 0.45rem;
         border-bottom: 1px solid var(--border);
       }
@@ -213,31 +345,43 @@
         font-size: 0.95rem;
         color: var(--muted);
       }
+      ol.steps {
+        padding-left: 1.35rem;
+        margin: 0.5rem 0 0;
+      }
+      ol.steps li {
+        margin-bottom: 0.65rem;
+      }
       table {
         width: 100%;
         border-collapse: collapse;
         font-size: 0.95rem;
       }
-      th, td {
+      th,
+      td {
         text-align: left;
         padding: 0.6rem 0.75rem;
         border-bottom: 1px solid var(--border);
+        vertical-align: top;
       }
       th {
         background: var(--surface);
       }
-      details {
+      .faq-list {
+        display: grid;
+        gap: 0.85rem;
+      }
+      .faq-item {
         border: 1px solid var(--border);
         border-radius: 8px;
-        padding: 0.75rem 1rem;
-        margin-bottom: 0.65rem;
+        padding: 0.9rem 1.1rem;
       }
-      summary {
-        font-weight: 600;
-        cursor: pointer;
+      .faq-item h3 {
+        margin: 0 0 0.4rem;
+        font-size: 1.02rem;
       }
-      details p {
-        margin: 0.55rem 0 0;
+      .faq-item p {
+        margin: 0;
         color: var(--muted);
       }
       a {
@@ -283,10 +427,24 @@
             >Privacy Policy</a
           >
         </div>
+        <p class="meta-line">
+          Version 2.1.1 &middot; Free (PolyForm Noncommercial 1.0.0) &middot; Updated
+          <time datetime="2026-12-31">December 31, 2026</time>
+        </p>
       </header>
 
-      <section>
-        <h2>Why Choose TransMatrix</h2>
+      <section aria-labelledby="what-is-transmatrix">
+        <h2 id="what-is-transmatrix">What Is TransMatrix?</h2>
+        <div class="capsule">
+          <p>
+            <strong>TransMatrix</strong> is a free, local-only Chrome extension for desktop Chrome
+            138+ and Microsoft Edge that translates selected webpage text into 1 to 3 target
+            languages side by side across 12 languages. It runs offline using Chrome Built-in AI
+            (zero flags) or local OpenAI-compatible servers (LM Studio, Ollama, llama.cpp) with
+            cross-language phrase highlighting, grammar explanations, furigana, pinyin, and offline
+            TTS.
+          </p>
+        </div>
         <div class="grid">
           <div class="card">
             <h3>Parallel 1–3 Target Languages</h3>
@@ -313,14 +471,104 @@
             <h3>Offline Read Aloud</h3>
             <p>
               Built-in <code>chrome.tts</code> for Chinese &amp; Thai, plus an optional on-device
-              Supertonic 3 voice model for 9 additional languages.
+              Supertonic 3 voice model (~401 MB ONNX) for 9 additional languages.
             </p>
           </div>
         </div>
       </section>
 
-      <section>
-        <h2>Quick Comparison</h2>
+      <section aria-labelledby="how-it-works">
+        <h2 id="how-it-works">How Does TransMatrix Work?</h2>
+        <ol class="steps">
+          <li>
+            <strong>Install TransMatrix:</strong> Add TransMatrix for free from the
+            <a
+              href="https://chromewebstore.google.com/detail/transmatrix-%E2%80%93-on-device-m/acdgfonpcgbejllbhpbgccgfiachfddb"
+              >Chrome Web Store</a
+            >
+            on desktop Google Chrome 138+ or Microsoft Edge.
+          </li>
+          <li>
+            <strong>Pick target languages and AI engine:</strong> Click the toolbar popup to choose
+            1 to 3 target languages out of 12 supported languages. Use Chrome Built-in AI by default
+            with zero flags, or enable Local Mode in the <strong>Engine</strong> tab for LM Studio
+            (<code>http://localhost:1234/v1</code>) or Ollama
+            (<code>http://localhost:11434/v1</code>).
+          </li>
+          <li>
+            <strong>Select text to translate and study:</strong> Highlight text on any webpage and
+            click the floating TransMatrix trigger (or right-click
+            <strong>Translate with TransMatrix</strong> on local PDFs). Hover phrases for
+            cross-language alignment, toggle grammar notes, view furigana or pinyin, and play
+            offline Read Aloud.
+          </li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="technical-specs">
+        <h2 id="technical-specs">Technical Specifications &amp; Supported Languages</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Specification</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Browser Support</td>
+              <td>
+                Desktop Google Chrome 138+ (Windows, macOS, Linux, zero flags) and Microsoft Edge
+                (built-in Phi-4-mini)
+              </td>
+            </tr>
+            <tr>
+              <td>AI Engines</td>
+              <td>
+                Chrome Built-in AI (<code>Translator</code>, <code>LanguageDetector</code>,
+                <code>LanguageModel</code> / Gemini Nano) + optional Local Mode
+                (<code>localhost</code> / <code>127.0.0.1</code> OpenAI-compatible <code>/v1</code>,
+                redirects rejected)
+              </td>
+            </tr>
+            <tr>
+              <td>Translation Languages (12)</td>
+              <td>
+                Simplified Chinese, Traditional Chinese, English, French, German, Italian, Japanese,
+                Korean, Portuguese, Russian, Spanish, Thai (1–3 simultaneous outputs)
+              </td>
+            </tr>
+            <tr>
+              <td>Reading &amp; Study Aids</td>
+              <td>
+                Cross-language phrase hover alignment, opt-in grammar notes with 2–3 examples,
+                Japanese furigana (<code>kuromoji</code>), Chinese pinyin (<code>pinyin-pro</code>)
+              </td>
+            </tr>
+            <tr>
+              <td>Offline Read Aloud (TTS)</td>
+              <td>
+                Built-in <code>chrome.tts</code> (ZH, ZH-Hant, TH) + optional on-device Supertonic 3
+                Multilingual ONNX (~401 MB, IndexedDB) for EN, JA, KO, FR, DE, ES, IT, PT, RU
+              </td>
+            </tr>
+            <tr>
+              <td>UI Locales</td>
+              <td>12 languages (DE, EN, ES, FR, IT, JA, KO, PT-BR, RU, TH, ZH-CN, ZH-TW)</td>
+            </tr>
+            <tr>
+              <td>Manifest Permissions</td>
+              <td>
+                <code>storage</code>, <code>unlimitedStorage</code>, <code>contextMenus</code>,
+                <code>offscreen</code>, <code>tts</code> (empty <code>host_permissions</code>)
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="comparison">
+        <h2 id="comparison">How Does TransMatrix Compare to Cloud Translators?</h2>
         <table>
           <thead>
             <tr>
@@ -337,7 +585,7 @@
             </tr>
             <tr>
               <td>API keys / subscriptions</td>
-              <td>None required</td>
+              <td>None required (free &amp; local)</td>
               <td>Often rate-limited or paid</td>
             </tr>
             <tr>
@@ -352,58 +600,98 @@
             </tr>
             <tr>
               <td>Language-learner tools</td>
-              <td>Phrase alignment, grammar, furigana, pinyin, TTS</td>
+              <td>Phrase alignment, grammar, furigana, pinyin, offline TTS</td>
               <td>Usually basic text replacement</td>
+            </tr>
+            <tr>
+              <td>Local <code>file://</code> PDF support</td>
+              <td>Yes (standalone translator window)</td>
+              <td>Often blocked on local PDFs</td>
             </tr>
           </tbody>
         </table>
       </section>
 
-      <section>
-        <h2>Works Seamlessly With ClipLens</h2>
+      <section aria-labelledby="companion">
+        <h2 id="companion">Works Seamlessly With GrainRead</h2>
         <p>
           Translate text inside webpage images, slides, manga panels, or paused videos by pairing
-          TransMatrix with <a href="https://cool-aid.github.io/ClipLens/">ClipLens</a>
-          (<a href="https://chromewebstore.google.com/detail/cliplens/eainlaeccbdcdpnblbopmchflbmpmejh"
+          TransMatrix with <a href="https://cool-aid.github.io/GrainRead/">GrainRead</a>
+          (<a href="https://chromewebstore.google.com/detail/grainread/eainlaeccbdcdpnblbopmchflbmpmejh"
             >Chrome Web Store</a
           >) — a 100% offline OCR extension whose light-DOM text layer works natively with
           TransMatrix.
         </p>
       </section>
 
-      <section>
-        <h2>FAQ</h2>
-        <details>
-          <summary>Does TransMatrix send my selected text to the cloud?</summary>
-          <p>
-            No. Selected text is sent only to Chrome's built-in on-device AI APIs or a validated
-            <code>localhost</code> / <code>127.0.0.1</code> OpenAI-compatible server that you
-            configure. HTTP redirects are rejected.
-          </p>
-        </details>
-        <details>
-          <summary>Which local LLM servers are supported?</summary>
-          <p>
-            Any OpenAI-compatible server running on <code>localhost</code> or
-            <code>127.0.0.1</code>, including LM Studio (<code>http://localhost:1234/v1</code>),
-            Ollama (<code>http://localhost:11434/v1</code> with
-            <code>OLLAMA_ORIGINS="chrome-extension://*"</code>), and llama.cpp.
-          </p>
-        </details>
-        <details>
-          <summary>Does it work on local PDFs and restricted browser pages?</summary>
-          <p>
-            Yes. Right-click selected text and choose <strong>Translate with TransMatrix</strong> to
-            open the standalone translator window.
-          </p>
-        </details>
+      <section aria-labelledby="faq">
+        <h2 id="faq">Frequently Asked Questions</h2>
+        <div class="faq-list">
+          <article class="faq-item">
+            <h3>Does TransMatrix send my selected text to the cloud?</h3>
+            <p>
+              No. Selected text is processed locally using Chrome Built-in AI or a validated
+              <code>localhost</code> or <code>127.0.0.1</code> OpenAI-compatible server that you
+              configure (such as LM Studio, Ollama, or llama.cpp). HTTP redirects are rejected, and
+              there are no TransMatrix servers or analytics.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>Can I use TransMatrix with Ollama or LM Studio?</h3>
+            <p>
+              Yes. Open the <strong>Engine</strong> tab in the popup, select
+              <strong>Local Mode</strong>, enter your <code>localhost</code> or
+              <code>127.0.0.1</code> <code>/v1</code> URL (for example
+              <code>http://localhost:1234/v1</code> for LM Studio or
+              <code>http://localhost:11434/v1</code> for Ollama with
+              <code>OLLAMA_ORIGINS="chrome-extension://*"</code>), pick a loaded model, and test
+              the connection.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>Do I need to change <code>chrome://flags</code>?</h3>
+            <p>
+              No. On desktop Google Chrome 138+ (Windows, macOS, Linux), TransMatrix uses Chrome's
+              non-experimental <code>Translator</code> and <code>LanguageDetector</code> APIs with
+              zero flags required.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>How does offline Read Aloud work?</h3>
+            <p>
+              TransMatrix uses built-in <code>chrome.tts</code> for Simplified Chinese, Traditional
+              Chinese, and Thai. For English, Japanese, Korean, French, German, Spanish, Italian,
+              Portuguese, and Russian, you can optionally install the on-device
+              <strong>Supertonic 3 Multilingual</strong> ONNX voice model (~401 MB) from the Audio
+              tab, cached locally in IndexedDB.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>Does TransMatrix work on local PDFs and restricted browser pages?</h3>
+            <p>
+              Yes. Right-click selected text on a local <code>file://</code> PDF or restricted page
+              and choose <strong>Translate with TransMatrix</strong> to open the standalone
+              translator window.
+            </p>
+          </article>
+          <article class="faq-item">
+            <h3>How can I translate text inside images or paused videos?</h3>
+            <p>
+              Pair TransMatrix with <a href="https://cool-aid.github.io/GrainRead/">GrainRead</a>, a
+              100% offline OCR extension that mounts selectable text in the webpage's light DOM.
+              Select the recognized text on any image or paused video frame and translate it
+              directly with TransMatrix.
+            </p>
+          </article>
+        </div>
       </section>
 
       <footer>
-        <span>TransMatrix v2 &middot; PolyForm Noncommercial License 1.0.0</span>
+        <span>TransMatrix v2.1.1 &middot; PolyForm Noncommercial License 1.0.0</span>
         <span>
           <a href="https://cool-aid.github.io/TransMatrixV2/privacy.html">Privacy Policy</a> &middot;
           <a href="https://cool-aid.github.io/TransMatrixV2/llms.txt">llms.txt</a> &middot;
+          <a href="https://cool-aid.github.io/TransMatrixV2/llms-full.txt">llms-full.txt</a> &middot;
           <a href="https://github.com/cool-aid/TransMatrixV2">GitHub</a>
         </span>
       </footer>

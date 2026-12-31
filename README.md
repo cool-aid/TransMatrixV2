@@ -192,14 +192,16 @@ npm run build
 - `lib/cache/` — Selection normalization/truncation, deterministic cache keys, and bounded LRU `SessionCache`.
 - `lib/messaging/` — Typed runtime messages and streaming port protocol.
 
-## Works Seamlessly With ClipLens
+## Works Seamlessly With GrainRead
 
-Need to translate text inside webpage images, manga panels, slides, or paused videos? Pair TransMatrix with [**ClipLens**](https://chromewebstore.google.com/detail/cliplens/eainlaeccbdcdpnblbopmchflbmpmejh) ([GitHub](https://github.com/cool-aid/ClipLens))—a 100% offline, on-device OCR extension that adds a selectable light-DOM text layer so you can drag-select text directly from images and video frames and translate it immediately with TransMatrix.
+Need to translate text inside webpage images, manga panels, slides, or paused videos? Pair TransMatrix with [**GrainRead**](https://chromewebstore.google.com/detail/grainread/eainlaeccbdcdpnblbopmchflbmpmejh) ([Landing Page](https://cool-aid.github.io/GrainRead/) · [GitHub](https://github.com/cool-aid/GrainRead))—a 100% offline, on-device OCR extension that adds a selectable light-DOM text layer so you can drag-select text directly from images and video frames and translate it immediately with TransMatrix.
 
 ## Documentation & Privacy
 
 - [Landing Page](https://cool-aid.github.io/TransMatrixV2/)
 - [Privacy Policy](https://cool-aid.github.io/TransMatrixV2/privacy.html)
+- [LLM Summary (`llms.txt`)](https://cool-aid.github.io/TransMatrixV2/llms.txt)
+- [Full LLM Context (`llms-full.txt`)](https://cool-aid.github.io/TransMatrixV2/llms-full.txt)
 
 ## License
 
